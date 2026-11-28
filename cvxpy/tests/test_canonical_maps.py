@@ -38,7 +38,7 @@ from cvxpy.reductions.solvers.qp_solvers.qp_solver import QpSolver
 from cvxpy.reductions.solvers.solver import Solver
 from cvxpy.tests.base_test import BaseTest
 
-CONIC = [s for s in (cp.CLARABEL, cp.SCS) if s in INSTALLED_SOLVERS]
+CONIC = [s for s in (cp.CLARABEL, cp.SCS, cp.COSMO) if s in INSTALLED_SOLVERS]
 QP = [s for s in (cp.OSQP,) if s in INSTALLED_SOLVERS]
 # Interfaces taking the split form A x = b, h - G x in K.
 SPLIT = [s for s in (cp.ECOS, cp.QOCO) if s in INSTALLED_SOLVERS]
@@ -46,6 +46,7 @@ ECOS = [s for s in SPLIT if s == cp.ECOS]
 # Data keys under which each converted interface's apply() stores its inputs.
 DATA_KEYS = {
     cp.CLARABEL: {'P': 'P', 'q': 'c', 'A': 'A', 'b': 'b'},
+    cp.COSMO: {'P': 'P', 'q': 'c', 'A': 'A', 'b': 'b'},
     cp.SCS: {'P': 'P', 'c': 'c', 'A': 'A', 'b': 'b'},
     cp.DIFFCP: {'c': 'c', 'A': 'A', 'b': 'b'},
 }
@@ -61,6 +62,8 @@ def _solver_vectors(solver, raw):
         return np.array(raw.x), np.array(raw.z)
     if solver == cp.OSQP:
         return raw.x, raw.y
+    if solver == cp.COSMO:
+        return np.array(raw.get_x()), np.array(raw.get_y())
     if solver == cp.ECOS:
         return raw['x'], np.concatenate([raw['y'], raw['z']])
     if solver == cp.QOCO:
@@ -105,7 +108,7 @@ def _reference_inputs(param_prog, solver):
         p = param_prog.cone_dims.zero
         ref.update(c=c, A=A[:p], b=b[:p], G=A[p:], h=b[p:])
     else:
-        ref.update({'q' if solver == cp.CLARABEL else 'c': c, 'A': A, 'b': b})
+        ref.update({'q' if solver in (cp.CLARABEL, cp.COSMO) else 'c': c, 'A': A, 'b': b})
     return ref
 
 
