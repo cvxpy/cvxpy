@@ -26,6 +26,17 @@ from cvxpy.reductions.solvers.conic_solvers.conic_solver import ConicSolver
 from cvxpy.utilities.citations import CITATION_DICT
 
 
+def triu_to_full_symmetric(P):
+    """Return the full symmetric matrix, as CSR, from either triangle or the full matrix of P.
+
+    Clarabel symmetrises an upper-triangular P that arrives on the CPU, but its GPU path reads a
+    device-resident P as the full matrix (``gpu_data_copy!`` in Clarabel.jl), so passing only the
+    upper triangle would count each off-diagonal entry once instead of twice.
+    """
+    upper = sp.triu(P)
+    return (upper + sp.triu(upper, k=1).T).tocsr()
+
+
 def dims_to_solver_cones(jl, cone_dims):
 
     jl.seval("""cones = Clarabel.SupportedCone[]""")
@@ -163,7 +174,7 @@ class CUCLARABEL(ConicSolver):
         else:
             P = sp.csr_array((nvars, nvars))
 
-        P = sp.triu(P).tocsr()
+        P = triu_to_full_symmetric(P)
 
         cones = data[ConicSolver.DIMS]
 
@@ -193,8 +204,9 @@ class CUCLARABEL(ConicSolver):
 
         dims_to_solver_cones(jl, cones)
 
+        jl.verbose = bool(verbose)
         results = jl.seval("""
-        settings = Clarabel.Settings(direct_solve_method = :cudss)
+        settings = Clarabel.Settings(direct_solve_method = :cudss, verbose = verbose)
         solver   = Clarabel.Solver(settings)
         solver   = Clarabel.setup!(solver, P,q,A,b,cones)
         Clarabel.solve!(solver)
