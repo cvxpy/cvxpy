@@ -213,11 +213,17 @@ def quad_over_lin_canon(expr,
                         imag_args: list[Expression | None], real2imag):
     """Convert quad_over_lin to real.
     """
+    assert imag_args[1] is None
+    assert real_args[0] is not None or imag_args[0] is not None
     if imag_args[0] is None:
-        matrix = real_args[0]
-    else:
-        matrix = bmat([real_args[0], imag_args[0]])
-    return expr.copy([matrix, real_args[1]]), None
+        return expr.copy([real_args[0], real_args[1]]), None
+    if real_args[0] is None:
+        return expr.copy([imag_args[0], real_args[1]]), None
+    return (
+        expr.copy([real_args[0], real_args[1]])
+        + expr.copy([imag_args[0], real_args[1]]),
+        None,
+    )
 
 
 def matrix_frac_canon(expr,
