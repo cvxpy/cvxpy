@@ -25,6 +25,7 @@ from cvxpy.expressions import cvxtypes
 from cvxpy.expressions.constants import Constant
 from cvxpy.expressions.constants.parameter import Parameter
 from cvxpy.expressions.variable import Variable
+from cvxpy.reductions.param_transforms import ParameterTransform, ParameterTransformKind
 from cvxpy.reductions.reduction import Reduction
 from cvxpy.reductions.solution import Solution
 
@@ -138,6 +139,18 @@ def lower_value(variable, value=None) -> np.ndarray:
             return np.asarray(value)
     else:
         return value
+
+
+def reduced_param_indices(param) -> np.ndarray:
+    """Indices with which ``lower_value`` gathers a parameter's free entries.
+
+    They address the Fortran-flattened value, or for a sparse parameter, its
+    stored entries (which are already the free entries).
+    """
+    if param.attributes['sparsity']:
+        return np.arange(param._reduced_size)
+    flat_idx = np.arange(param.size).reshape(param.shape, order='F')
+    return np.asarray(lower_value(param, flat_idx)).ravel(order='F').astype(np.int64)
 
 
 def build_dim_reduced_expression(leaf, reduced_leaf):
@@ -304,11 +317,19 @@ class CvxAttr2Constr(Reduction):
     def param_id_map(self):
         return {orig.id: [new.id] for orig, new in self._parameters.items()}
 
-    def update_parameters(self, problem) -> None:
-        """Update reduced parameter values from original parameters."""
-        for param, reduced_param in self._parameters.items():
-            if param.value is not None:
-                reduced_param.value = lower_value(param)
+    @property
+    def param_transforms(self):
+        """Gather the free entries of each structured parameter."""
+        return [ParameterTransform(param.id, reduced.id, ParameterTransformKind.GATHER,
+                                   reduced_param_indices(param))
+                for param, reduced in self._parameters.items()]
+
+    def transform_parameters(self):
+        params = {}
+        for param, reduced in self._parameters.items():
+            params[param.id] = param
+            params[reduced.id] = reduced
+        return params
 
     def var_backward(self, del_vars):
         """Transform variable gradients from outer (original) to inner (reduced)."""
