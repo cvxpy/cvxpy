@@ -17,8 +17,8 @@ import numpy as np
 
 from cvxpy.expressions.expression import Expression
 from cvxpy.reductions.canonicalization import Canonicalization
-from cvxpy.reductions.param_transforms import ParameterTransform, ParameterTransformKind
 from cvxpy.reductions.dgp2dcp.canonicalizers import DgpCanonMethods
+from cvxpy.reductions.param_transforms import ParameterTransform, ParameterTransformKind
 
 
 class Dgp2Dcp(Canonicalization):
