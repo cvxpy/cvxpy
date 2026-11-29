@@ -62,7 +62,7 @@ from cvxpy.reductions.complex2real.canonicalizers.pnorm_canon import (
 from cvxpy.reductions.complex2real.canonicalizers.psd_canon import psd_canon
 from cvxpy.reductions.complex2real.canonicalizers.soc_canon import soc_canon
 from cvxpy.reductions.complex2real.canonicalizers.variable_canon import (
-    variable_canon,)
+    FULL_SIZE_SPLIT_ATTRS, variable_canon,)
 
 CANON_METHODS = {
     AddExpression: separable_canon,
@@ -121,6 +121,20 @@ CANON_METHODS = {
     von_neumann_entr: von_neumann_entr_canon,
     quantum_rel_entr: quantum_rel_entr_canon
 }
+
+
+def assign_param_part(target, source, part) -> None:
+    """Set ``target``'s value to ``part`` (``np.real`` or ``np.imag``) of ``source``'s.
+
+    ``target`` must share ``source``'s structure (``FULL_SIZE_SPLIT_ATTRS``).
+    A sparse ``source`` passes on only its stored entries. Nothing is
+    assigned if ``source`` has no value.
+    """
+    if source.sparse_idx is None:
+        if source.value is not None:
+            target.value = part(source.value)
+    elif source.value_sparse is not None:
+        target.value_sparse = part(source.value_sparse)
 
 
 class Complex2RealCanonMethods(dict):
@@ -229,11 +243,15 @@ class Complex2RealCanonMethods(dict):
                 return real_param, imag_matrix
             return real_param, imag_param
 
+        # The parts of a sparse or diagonal parameter share its structure, so
+        # that only its free entries enter the compiled parameter vector.
+        structure = {attr: expr.attributes[attr] for attr in FULL_SIZE_SPLIT_ATTRS
+                     if expr.attributes.get(attr)}
+
         if expr.is_imag():
             # Purely imaginary parameter
-            imag_param = Parameter(expr.shape, name=f"{expr.name()}_imag")
-            if expr.value is not None:
-                imag_param.value = np.imag(expr.value)
+            imag_param = Parameter(expr.shape, name=f"{expr.name()}_imag", **structure)
+            assign_param_part(imag_param, expr, np.imag)
             self._parameters[expr] = (None, imag_param)
             return None, imag_param
 
@@ -263,10 +281,9 @@ class Complex2RealCanonMethods(dict):
             return real_param, imag_matrix
 
         # General complex parameter
-        real_param = Parameter(expr.shape, name=f"{expr.name()}_real")
-        imag_param = Parameter(expr.shape, name=f"{expr.name()}_imag")
-        if expr.value is not None:
-            real_param.value = np.real(expr.value)
-            imag_param.value = np.imag(expr.value)
+        real_param = Parameter(expr.shape, name=f"{expr.name()}_real", **structure)
+        imag_param = Parameter(expr.shape, name=f"{expr.name()}_imag", **structure)
+        assign_param_part(real_param, expr, np.real)
+        assign_param_part(imag_param, expr, np.imag)
         self._parameters[expr] = (real_param, imag_param)
         return real_param, imag_param

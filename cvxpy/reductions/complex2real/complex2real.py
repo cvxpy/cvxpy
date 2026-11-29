@@ -15,6 +15,7 @@ limitations under the License.
 """
 
 import numpy as np
+import scipy.sparse as sp
 
 from cvxpy import problems
 from cvxpy import settings as s
@@ -36,6 +37,7 @@ from cvxpy.reductions.complex2real.canonicalizers import (
 )
 from cvxpy.reductions.complex2real.canonicalizers import (
     Complex2RealCanonMethods,
+    assign_param_part,
 )
 from cvxpy.reductions.complex2real.canonicalizers.psd_canon import (
     complex_psd_matrix,
@@ -107,7 +109,8 @@ class Complex2Real(Reduction):
 
         For Hermitian parameters, the imaginary part uses a compact
         representation (strict upper triangle only), so we extract those
-        elements from the skew-symmetric imaginary part.
+        elements from the skew-symmetric imaginary part. Sparse parameters
+        pass on only their stored entries.
         """
         if self.canon_methods is None:
             return
@@ -115,7 +118,7 @@ class Complex2Real(Reduction):
             if param in self.canon_methods._parameters:
                 real_param, imag_param = self.canon_methods._parameters[param]
                 if real_param is not None:
-                    real_param.value = np.real(param.value)
+                    assign_param_part(real_param, param, np.real)
                 if imag_param is not None:
                     if param.is_hermitian():
                         # Hermitian: extract strict upper triangle of imaginary part
@@ -123,7 +126,7 @@ class Complex2Real(Reduction):
                         imag_full = np.imag(param.value)
                         imag_param.value = imag_full[np.triu_indices(n, k=1)]
                     else:
-                        imag_param.value = np.imag(param.value)
+                        assign_param_part(imag_param, param, np.imag)
 
     def var_backward(self, del_vars):
         """Split complex gradients into real/imag gradients for backward diff.
@@ -211,7 +214,8 @@ class Complex2Real(Reduction):
                     grad = grad + 1j * full_imag_grad
                 else:
                     grad = grad + 1j * imag_grad
-            if isinstance(grad, np.ndarray) or grad != 0.0:
+            # Parts with a diag attribute have SciPy sparse gradients.
+            if isinstance(grad, np.ndarray) or sp.issparse(grad) or grad != 0.0:
                 result[param.id] = grad
         return result
 
