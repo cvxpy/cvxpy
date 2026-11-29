@@ -16,6 +16,11 @@ limitations under the License.
 
 from abc import ABCMeta, abstractmethod
 
+from cvxpy.reductions.param_transforms import (
+    ParameterTransform,
+    update_transformed_parameters,
+)
+
 
 class Reduction(metaclass=ABCMeta):
     """Abstract base class for reductions.
@@ -72,17 +77,37 @@ class Reduction(metaclass=ABCMeta):
     def update_parameters(self, problem) -> None:
         """Update transformed parameter values at solve time.
 
-        Called in the DPP fast path before solving. Reductions that transform
-        parameters (e.g., Dgp2Dcp applies log(), Complex2Real splits into
-        real/imag) override this method to update the transformed parameter
-        values from the original parameter values.
+        Called in the DPP fast path before solving. Evaluates this
+        reduction's ``param_transforms`` with NumPy/SciPy, assigning the
+        parameters it created from the parameters it replaced.
 
         Parameters
         ----------
         problem : Problem
             The original problem with parameter values set.
         """
-        pass
+        transforms = self.param_transforms
+        if transforms:
+            update_transformed_parameters(transforms, self.transform_parameters())
+
+    @property
+    def param_transforms(self) -> list[ParameterTransform]:
+        """The parameter transformations this reduction performs, in order.
+
+        Reductions that replace parameters (e.g., Dgp2Dcp applies log(),
+        Complex2Real splits into real/imag, CvxAttr2Constr gathers the free
+        entries of structured parameters) override this. Each entry reads one
+        source ID and writes one target ID; see
+        :class:`~cvxpy.reductions.param_transforms.ParameterTransform`.
+        """
+        return []
+
+    def transform_parameters(self) -> dict:
+        """The ``Parameter`` objects named in ``param_transforms``, by ID.
+
+        IDs without an entry are intermediate values.
+        """
+        return {}
 
     @property
     def var_id_map(self):
