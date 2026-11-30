@@ -256,11 +256,7 @@ def _build_solving_chain(
         if not ignore_dpp:
             warn(DPP_ERROR_MSG)
         params = problem.parameters()
-        # Initial Jacobian construction can dominate large parameterized
-        # problems. Leave them on the tensor path unless explicitly requested.
-        use_engine = requested_backend == DIFFENGINE_CANON_BACKEND or (
-            requested_backend is None and sum(p.size for p in params) < DPP_PARAM_THRESHOLD
-        )
+        use_engine = requested_backend in (None, DIFFENGINE_CANON_BACKEND)
         if use_engine and _diffengine_eligible(problem, gp, solver_instance):
             canon_backend = DIFFENGINE_CANON_BACKEND
             reductions.insert(0, CallbackParamFold() if params else EvalParams())
