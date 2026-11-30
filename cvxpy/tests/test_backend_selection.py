@@ -64,8 +64,9 @@ class TestBackendSelectionDPP:
         stuffing = [r for r in chain.reductions if isinstance(r, ConeMatrixStuffing)][0]
         assert stuffing.canon_backend == s.COO_CANON_BACKEND
 
-    def test_large_non_dpp(self):
-        """A large product of parameters stays on the tensor path."""
+    def test_large_non_dpp(self, monkeypatch):
+        """A large parameter product uses DIFFENGINE, not the DPP-only COO heuristic."""
+        monkeypatch.delenv("CVXPY_DEFAULT_CANON_BACKEND", raising=False)
         A = cp.Parameter((100, 20))  # 2000 params
         B = cp.Parameter((20, 20))  # 400 more params
         x = cp.Variable(20)
@@ -77,10 +78,11 @@ class TestBackendSelectionDPP:
 
         chain = prob._construct_chain(solver=cp.CLARABEL)
         stuffing = [r for r in chain.reductions if isinstance(r, ConeMatrixStuffing)][0]
-        assert stuffing.canon_backend is None
+        assert stuffing.canon_backend == s.DIFFENGINE_CANON_BACKEND
 
-    def test_large_ignore_dpp(self):
-        """Ignoring DPP on a large matrix keeps the default tensor backend."""
+    def test_large_ignore_dpp(self, monkeypatch):
+        """Ignoring DPP on a large parameter matrix selects DIFFENGINE by default."""
+        monkeypatch.delenv("CVXPY_DEFAULT_CANON_BACKEND", raising=False)
         A = cp.Parameter((100, 20))  # 2000 params
         x = cp.Variable(20)
         prob = cp.Problem(cp.Minimize(cp.sum_squares(A @ x)))
@@ -89,7 +91,7 @@ class TestBackendSelectionDPP:
 
         chain = prob._construct_chain(solver=cp.CLARABEL, ignore_dpp=True)
         stuffing = [r for r in chain.reductions if isinstance(r, ConeMatrixStuffing)][0]
-        assert stuffing.canon_backend is None
+        assert stuffing.canon_backend == s.DIFFENGINE_CANON_BACKEND
 
 
 class TestBackendSelectionUserOverride:
