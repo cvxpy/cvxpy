@@ -255,28 +255,17 @@ def _build_solving_chain(
             raise DPPError(DPP_ERROR_MSG)
         if not ignore_dpp:
             warn(DPP_ERROR_MSG)
-        # The diff engine keeps parameters symbolic and re-evaluates them on
-        # each solve. Where it does not apply, fall back to EvalParams plus
-        # the tensor backends.
-        diffengine_ok = _diffengine_eligible(problem, gp, solver_instance)
-        symbolic = requested_backend in (None, DIFFENGINE_CANON_BACKEND)
-        if problem.parameters() and diffengine_ok and symbolic:
-            # Parameters stay symbolic through canonicalization, so the
-            # compiled program is cacheable. The canonicalizers that consume
-            # parameter values (quad_form with a parametric P, perspective
-            # over a parametric f) opt out through _supports_diffengine.
-            # Non-affine parametric constants fold to CallbackParam leaves
-            # so Dcp2Cone never epigraph-relaxes them unsoundly.
-            reductions = [CallbackParamFold()] + reductions
+        params = problem.parameters()
+        # Initial Jacobian construction can dominate large parameterized
+        # problems. Leave them on the tensor path unless explicitly requested.
+        use_engine = requested_backend == DIFFENGINE_CANON_BACKEND or (
+            requested_backend is None and sum(p.size for p in params) < DPP_PARAM_THRESHOLD
+        )
+        if use_engine and _diffengine_eligible(problem, gp, solver_instance):
             canon_backend = DIFFENGINE_CANON_BACKEND
+            reductions.insert(0, CallbackParamFold() if params else EvalParams())
         else:
-            # Parameter-free, ineligible for the symbolic route, or a tensor
-            # backend was requested: EvalParams bakes in the parameter values,
-            # as it did before DIFFENGINE existed. Requested backends are
-            # honored; otherwise DIFFENGINE is the default where it applies.
-            reductions = [EvalParams()] + reductions
-            if requested_backend is None and diffengine_ok:
-                canon_backend = DIFFENGINE_CANON_BACKEND
+            reductions.insert(0, EvalParams())
     else:
         if canon_backend is None:
             total_param_size = sum(p.size for p in problem.parameters())

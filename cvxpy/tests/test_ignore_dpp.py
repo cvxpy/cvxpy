@@ -43,9 +43,12 @@ def _stuffing_backend(chain) -> str | None:
 
 
 class TestIgnoreDppSelection(BaseTest):
-    """The ignore_dpp / non-DPP branch defaults to the DIFFENGINE backend and
-    keeps the parameters symbolic, falling back to EvalParams plus the tensor
-    backends only where DIFFENGINE is not eligible."""
+    """Test automatic selection independently of the runner's backend override."""
+
+    def setUp(self):
+        super().setUp()
+        self.enterContext(mock.patch.dict(os.environ))
+        os.environ.pop("CVXPY_DEFAULT_CANON_BACKEND", None)
 
     def test_default_backend(self) -> None:
         """Which backend the ignore_dpp / non-DPP branch picks by default,
@@ -80,7 +83,7 @@ class TestIgnoreDppSelection(BaseTest):
                 else:
                     self.assertEqual(backend, expected)
 
-    def test_parametric_ignore_dpp_stays_symbolic(self) -> None:
+    def test_symbolic_resolve(self) -> None:
         """Parametric problems keep their parameters symbolic: the chain
         folds non-affine parametric constants (no EvalParams), and values
         track the parameter across re-solves."""
@@ -97,7 +100,7 @@ class TestIgnoreDppSelection(BaseTest):
             self.assertNotIn(EvalParams, chain_types)
             self.assertAlmostEqual(x.value, val * val, places=5)
 
-    def test_symbolic_data_matches_dpp_tensor_path(self) -> None:
+    def test_tensor_parity(self) -> None:
         """Stuffed data on the symbolic DIFFENGINE route equals the DPP
         tensor path at the same parameter values."""
         p = cp.Parameter(2)
@@ -117,15 +120,8 @@ class TestIgnoreDppSelection(BaseTest):
             elif isinstance(expected, np.ndarray):
                 self.assertItemsAlmostEqual(data_de[key], expected, places=10)
 
-    def test_explicit_tensor_backend_with_params_falls_back(self) -> None:
-        """An explicit tensor backend keeps the EvalParams path.
-
-        The problem is a parametrized non-DPP problem solved with
-        ignore_dpp=True and canon_backend set to CPP or SCIPY. The chain should
-        bake the parameters in with EvalParams, without CallbackParamFold, and
-        stuff with the requested backend. Each re-solve should track the new
-        parameter value, which is the solution on the default DIFFENGINE route.
-        """
+    def test_tensor_override(self) -> None:
+        """An explicit tensor backend evaluates p*p anew on each solve."""
         p = cp.Parameter()
         x = cp.Variable()
         prob = cp.Problem(cp.Minimize(cp.square(x - p * p)))
@@ -140,7 +136,7 @@ class TestIgnoreDppSelection(BaseTest):
                 self.assertEqual(_stuffing_backend(chain), backend)
                 self.assertAlmostEqual(x.value, val * val, places=5)
 
-    def test_env_default_backend_opts_out(self) -> None:
+    def test_env_override(self) -> None:
         """CVXPY_DEFAULT_CANON_BACKEND opts out of DIFFENGINE like an explicit
         canon_backend.
 
@@ -163,7 +159,7 @@ class TestIgnoreDppSelection(BaseTest):
                 prob.solve(solver=SOLVER, ignore_dpp=True)
                 self.assertAlmostEqual(x.value, 4.0, places=5)
 
-    def test_direct_cone_solver_falls_back(self) -> None:
+    def test_direct_cones(self) -> None:
         """ExtractDirectCones detects its cones in the parameter tensors,
         which the symbolic program does not have; solvers advertising
         DIR_CONE_KINDS therefore stay on the tensor path."""
@@ -180,7 +176,7 @@ class TestIgnoreDppSelection(BaseTest):
         self.assertTrue(any(isinstance(r, EvalParams) for r in chain.reductions))
 
     @unittest.skipUnless(s.DIFFCP in INSTALLED_SOLVERS, 'diffcp is not installed')
-    def test_tensor_consuming_solver_falls_back(self) -> None:
+    def test_diffcp_fallback(self) -> None:
         """diffcp reads the parameter tensors directly (keep_zeros), which a
         re-extracted program cannot honor, so it stays on the tensor path."""
         A = np.array([[1.0, 2.0], [3.0, 4.0]])
@@ -196,7 +192,7 @@ class TestIgnoreDppSelection(BaseTest):
         ref.solve(solver=SOLVER)
         self.assertAlmostEqual(prob.value, ref.value, places=4)
 
-    def test_parametric_pow_cone_alpha(self) -> None:
+    def test_power_cone_alpha(self) -> None:
         """PowCone3D's alpha lives outside the constraint args and survives
         EvalParams; it must flow to the solver identically on the default
         DIFFENGINE route."""
@@ -210,17 +206,9 @@ class TestIgnoreDppSelection(BaseTest):
         prob.solve(solver=SOLVER, ignore_dpp=True)
         self.assertEqual(_stuffing_backend(prob._cache.solving_chain), DIFFENGINE)
 
-        x2 = cp.Variable(pos=True)
-        y2 = cp.Variable(pos=True)
-        z2 = cp.Variable()
-        base = cp.Problem(cp.Maximize(z2),
-                          [cp.constraints.PowCone3D(x2, y2, z2, 0.4),
-                           x2 <= 2, y2 <= 3])
-        base.solve(solver=SOLVER, canon_backend=s.CPP_CANON_BACKEND,
-                   ignore_dpp=True)
-        self.assertAlmostEqual(prob.value, base.value, places=4)
+        self.assertAlmostEqual(prob.value, 2**0.4 * 3**0.6, places=4)
 
-    def test_parametric_quad_form_falls_back(self) -> None:
+    def test_quad_form_fallback(self) -> None:
         """The cone quad_form canon factorizes P.value, so a parametric P (in
         a constraint, or scaled in the objective) is not eligible for the
         symbolic route: it falls back, and re-solves track fresh values."""
@@ -258,7 +246,7 @@ class TestIgnoreDppSelection(BaseTest):
         # x = 2 at its bound, then min over t <= 4 of 4/t + t is 4 at t = 2.
         self.assertAlmostEqual(prob.value, 4.0, places=3)
 
-    def test_parametric_perspective_falls_back(self) -> None:
+    def test_perspective_fallback(self) -> None:
         """perspective_canon compiles expr.f through its own chain, freezing
         the parameter values in force at canonicalization time, so a
         perspective with parameters in f is not eligible for the symbolic
