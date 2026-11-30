@@ -91,6 +91,22 @@ class TestDiffengineBackend(BaseTest):
     and solutions as the default tensor backends, and loud rejection of what
     the engine cannot convert."""
 
+    def test_constant_column_tensors(self) -> None:
+        """Downstream reductions read the unformatted tensors directly. Check
+        their single columns include both offsets and use column-major order.
+        """
+        x = cp.Variable(2)
+        Q = np.array([[4., -1.], [-1., 2.]])
+        A = np.array([[2., -4.], [0., 3.]])
+        b = np.array([-7., 5.])
+        prob = cp.Problem(cp.Minimize(cp.quad_form(x, Q) + [3, -2] @ x + 6),
+                          [A @ x + b >= 0])
+        prog, _ = ConeMatrixStuffing(quad_obj=True, canon_backend=DIFFENGINE).apply(prob)
+        np.testing.assert_array_equal(prog.q.toarray(), [[3], [-2], [6]])
+        np.testing.assert_array_equal(prog.A.toarray(),
+                                      np.column_stack((A, b)).reshape(-1, 1, order="F"))
+        np.testing.assert_array_equal(prog.P.toarray(), (2 * Q).reshape(-1, 1, order="F"))
+
     def test_sum_keepdims(self) -> None:
         """An axis sum with keepdims=True keeps the reduced axis, as a column
         for axis=1 and a row for axis=0."""
