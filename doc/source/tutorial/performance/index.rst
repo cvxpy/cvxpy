@@ -205,8 +205,9 @@ A parameter-free problem has nothing to put in the parameter tensors, and on an
 ``ignore_dpp=True`` or non-DPP solve they would have to be rebuilt on every solve, so CVXPY
 selects DIFFENGINE in both cases instead: it keeps the parameters symbolic
 in a compiled program and re-evaluates it when their values change, so re-solves skip
-canonicalization. CVXPY falls back to the tensor backends for anything DIFFENGINE cannot
-express, so you do not have to check.
+canonicalization. CVXPY keeps the tensor path for unsupported problems and for large
+parameter sets (at least 1,000 scalar entries), where building the engine's initial
+Jacobian can cost more than substituting the parameter values.
 
 To keep the previous behavior, name a tensor backend with ``canon_backend=`` or the
 ``CVXPY_DEFAULT_CANON_BACKEND`` environment variable. CVXPY then uses that backend in both

@@ -339,9 +339,10 @@ class TestDiffengineSelection(BaseTest):
         self.assertAlmostEqual(prob.value, 0.0)
         self.assertItemsAlmostEqual(x.value, np.ones(3), places=4)
 
-    def test_backend_switch_invalidates_cache(self) -> None:
-        """An explicit canon_backend on a re-solve must not silently reuse the
-        chain cached for a different backend."""
+    def test_backend_switch(self) -> None:
+        """Switch a parameter-free solve to SciPy and back; each chain must match the request."""
+        self.enterContext(unittest.mock.patch.dict(os.environ))
+        os.environ.pop("CVXPY_DEFAULT_CANON_BACKEND", None)
         x = cp.Variable(3)
         prob = cp.Problem(cp.Minimize(cp.sum_squares(x - 1)), [x >= 0])
         prob.solve(solver=SOLVER)
@@ -353,14 +354,8 @@ class TestDiffengineSelection(BaseTest):
         prob.solve(solver=SOLVER)
         self.assertEqual(self._stuffing_backend(prob._cache.solving_chain), first)
 
-    def test_env_default_backend_opts_out_of_param_free_default(self) -> None:
-        """CVXPY_DEFAULT_CANON_BACKEND overrides the parameter-free default.
-
-        A parameter-free DPP problem defaults to DIFFENGINE. With the variable
-        set to SCIPY, the chain leaves canon_backend unset, so stuffing
-        resolves it to SCIPY from the environment. The solve should still
-        reach x = 1.
-        """
+    def test_env_backend(self) -> None:
+        """An environment override compiles a parameter-free solve with SciPy's tensor path."""
         x = cp.Variable(3)
         prob = cp.Problem(cp.Minimize(cp.sum_squares(x - 1)), [x >= 0])
         with unittest.mock.patch.dict(

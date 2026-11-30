@@ -143,18 +143,17 @@ class TestDcp(BaseTest):
         x.value = 3
         self.assertAlmostEqual(problem.solve(cp.SCS), 6)
 
-    def test_non_dpp_chain_keeps_params_symbolic(self) -> None:
+    def test_tensor_non_dpp(self) -> None:
+        """A tensor backend must evaluate a parameter product before matrix stuffing."""
         x = cp.Parameter()
         x.value = 5
         y = cp.Variable()
         problem = cp.Problem(cp.Minimize(x * x), [x == y])
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            _, chain, _ = problem.get_problem_data(cp.SCS)
+            _, chain, _ = problem.get_problem_data(cp.SCS, canon_backend=s.SCIPY_CANON_BACKEND)
         self.assertFalse(problem.is_dpp())
-        stuffing = [r for r in chain.reductions
-                    if isinstance(r, cp.reductions.ConeMatrixStuffing)][0]
-        self.assertEqual(stuffing.canon_backend, s.DIFFENGINE_CANON_BACKEND)
+        self.assertIn(cp.reductions.EvalParams, [type(r) for r in chain.reductions])
 
     def test_chain_data_for_dpp_problem_does_not_eval_params(self) -> None:
         x = cp.Parameter()

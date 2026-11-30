@@ -64,8 +64,8 @@ class TestBackendSelectionDPP:
         stuffing = [r for r in chain.reductions if isinstance(r, ConeMatrixStuffing)][0]
         assert stuffing.canon_backend == s.COO_CANON_BACKEND
 
-    def test_non_dpp_with_large_params_uses_cpp(self):
-        """Non-DPP problem with many params should NOT select COO."""
+    def test_large_non_dpp(self):
+        """A large product of parameters stays on the tensor path."""
         A = cp.Parameter((100, 20))  # 2000 params
         B = cp.Parameter((20, 20))  # 400 more params
         x = cp.Variable(20)
@@ -77,11 +77,10 @@ class TestBackendSelectionDPP:
 
         chain = prob._construct_chain(solver=cp.CLARABEL)
         stuffing = [r for r in chain.reductions if isinstance(r, ConeMatrixStuffing)][0]
-        # Non-DPP doesn't trigger COO; the branch defaults to DIFFENGINE.
-        assert stuffing.canon_backend == s.DIFFENGINE_CANON_BACKEND
+        assert stuffing.canon_backend is None
 
-    def test_ignore_dpp_skips_coo_selection(self):
-        """With ignore_dpp=True, large DPP should NOT select COO."""
+    def test_large_ignore_dpp(self):
+        """Ignoring DPP on a large matrix keeps the default tensor backend."""
         A = cp.Parameter((100, 20))  # 2000 params
         x = cp.Variable(20)
         prob = cp.Problem(cp.Minimize(cp.sum_squares(A @ x)))
@@ -90,9 +89,7 @@ class TestBackendSelectionDPP:
 
         chain = prob._construct_chain(solver=cp.CLARABEL, ignore_dpp=True)
         stuffing = [r for r in chain.reductions if isinstance(r, ConeMatrixStuffing)][0]
-        # ignore_dpp means we don't use DPP-based selection; the branch
-        # defaults to the DIFFENGINE backend instead.
-        assert stuffing.canon_backend == s.DIFFENGINE_CANON_BACKEND
+        assert stuffing.canon_backend is None
 
 
 class TestBackendSelectionUserOverride:
