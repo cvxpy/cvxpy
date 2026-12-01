@@ -2140,6 +2140,47 @@ class TestProblem(BaseTest):
         solution2 = problem.solve(solver=cp.SCS, eps=1e-5)
         self.assertAlmostEqual(solution1, solution2)
 
+    def test_indicator_non_dcp_constraint(self) -> None:
+        """An indicator of a constraint that is not DCP is not convex.
+
+        ``norm(x) >= 1`` describes a nonconvex set. Its indicator must not be
+        reported convex, and a problem that uses it must fail the DCP check
+        instead of being solved as a relaxation. The indicator of the convex
+        set ``norm(x) <= 1`` stays convex.
+        """
+        x = cp.Variable(2)
+        self.assertTrue(cp.transforms.indicator([cp.norm(x) <= 1]).is_convex())
+        expr = cp.transforms.indicator([cp.norm(x) >= 1])
+        self.assertFalse(expr.is_convex())
+        problem = cp.Problem(cp.Minimize(cp.sum_squares(x) + expr))
+        self.assertFalse(problem.is_dcp())
+        with self.assertRaises(DCPError):
+            problem.solve(solver=cp.CLARABEL)
+
+    def test_indicator_copy(self) -> None:
+        """Copy an indicator of two constraints, then evaluate its parameters.
+
+        The copy must hold the same constraints and tolerance. EvalParams
+        rebuilds every expression that contains a parameter through ``copy``,
+        so a solve with ``ignore_dpp=True`` runs the same code on a whole
+        problem. Maximizing ``x + y`` subject to ``p * x <= 1`` and ``y <= 2``
+        gives 2.5 at ``p = 2``.
+        """
+        x = cp.Variable()
+        y = cp.Variable()
+        p = cp.Parameter(value=2.0)
+        expr = cp.transforms.indicator([p * x <= 1, y <= 2], err_tol=1e-4)
+        copy = expr.copy()
+        self.assertIsInstance(copy, cp.transforms.indicator)
+        self.assertEqual(len(copy.args), 2)
+        for copied, original in zip(copy.args, expr.args):
+            self.assertIs(copied, original)
+        self.assertEqual(copy.err_tol, 1e-4)
+
+        problem = cp.Problem(cp.Minimize(-x - y + expr))
+        result = problem.solve(solver=cp.CLARABEL, ignore_dpp=True)
+        self.assertAlmostEqual(result, -2.5)
+
     def test_rmul_scalar_mats(self) -> None:
         """Test that rmul works with 1x1 matrices.
         """

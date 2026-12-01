@@ -25,6 +25,7 @@ from cvxpy.expressions.expression import Expression
 from cvxpy.expressions.variable import Variable
 from cvxpy.problems.objective import Maximize, Minimize
 from cvxpy.problems.problem import Problem
+from cvxpy.utilities import scopes
 
 
 def partial_optimize(
@@ -132,14 +133,18 @@ class PartialProblem(Expression):
 
     def is_convex(self) -> bool:
         """Is the expression convex?
+
+        During DPP analysis the inner problem must also be DPP.
         """
-        return self.args[0].is_dcp() and \
+        return self.args[0].is_dcp(dpp=scopes.dpp_scope_active()) and \
             type(self.args[0].objective) == Minimize
 
     def is_concave(self) -> bool:
         """Is the expression concave?
+
+        During DPP analysis the inner problem must also be DPP.
         """
-        return self.args[0].is_dcp() and \
+        return self.args[0].is_dcp(dpp=scopes.dpp_scope_active()) and \
             type(self.args[0].objective) == Maximize
 
     def is_linearizable_convex(self) -> bool:
