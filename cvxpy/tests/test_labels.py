@@ -19,6 +19,7 @@ Tests for the label feature that allows custom names for expressions and constra
 import numpy as np
 
 import cvxpy as cp
+from cvxpy.transforms.partial_optimize import partial_optimize
 
 # Basic Behavior
 
@@ -177,7 +178,7 @@ def test_partial_problem_format_labeled():
     x = cp.Variable(name="x")
     objective = cp.Minimize(cp.sum_squares(x).set_label("cost"))
     constraint = (x >= 0).set_label("nonnegative")
-    problem = cp.partial_optimize(
+    problem = partial_optimize(
         cp.Problem(objective, [constraint]),
         opt_vars=[x],
     )
