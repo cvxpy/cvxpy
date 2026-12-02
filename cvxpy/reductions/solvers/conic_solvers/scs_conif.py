@@ -19,6 +19,8 @@ import numpy as np
 import cvxpy.settings as s
 from cvxpy.constraints import SOC, ExpCone, PowCone3D, SvecPSD
 from cvxpy.expressions.expression import Expression
+from cvxpy.reductions.dcp2cone.cone_matrix_stuffing import ParamConeProg
+from cvxpy.reductions.parameter_maps import ParameterMaps
 from cvxpy.reductions.solution import Solution, failure_solution
 from cvxpy.reductions.solvers import utilities
 from cvxpy.reductions.solvers.conic_solvers.conic_solver import (
@@ -125,6 +127,10 @@ class SCS(ConicSolver):
         """SCS >= 3.0.0 supports a quadratic objective.
         """
         return True
+
+    def get_parameter_maps(self, problem: ParamConeProg) -> ParameterMaps:
+        """Inputs ``P`` (upper triangle, if quadratic), ``c``, ``A``, ``b``, ``d``."""
+        return self._conic_parameter_maps(problem)
 
     def apply(self, problem):
         """Returns a new problem and data for inverting the new solution.
