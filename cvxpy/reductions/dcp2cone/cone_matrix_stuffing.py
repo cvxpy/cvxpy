@@ -36,6 +36,7 @@ from cvxpy.constraints import (
 )
 from cvxpy.cvxcore.python import canonInterface
 from cvxpy.expressions.variable import Variable
+from cvxpy.lin_ops.lin_op import CONSTANT_ID
 from cvxpy.problems.objective import Minimize
 from cvxpy.problems.param_prob import ParamProb
 from cvxpy.reductions import InverseData, Solution, cvx_attr2constr
@@ -47,6 +48,8 @@ from cvxpy.reductions.matrix_stuffing import (
     extract_mip_idx,
     extract_upper_bounds,
 )
+from cvxpy.reductions.parameter_maps import StuffedTensor, prepare_tensor
+from cvxpy.reductions.parameter_transforms import pack_param_vec
 from cvxpy.reductions.solvers.solving_chain_utils import get_canon_backend
 from cvxpy.reductions.utilities import (
     ReducedMat,
@@ -372,6 +375,49 @@ class ParamConeProg(ConeProg):
     def has_quad_obj(self) -> bool:
         """Does the objective have a quadratic term?"""
         return self.P is not None
+
+    def param_vec(self) -> np.ndarray:
+        """The current parameter values, packed without the constant.
+
+        This is the vector the parameter maps of the solver interfaces act
+        on. Unset parameters contribute NaN, as in ``apply_parameters``, so
+        that data can be compiled before values are assigned.
+        """
+        param_id_to_col = {pid: col for pid, col in self.param_id_to_col.items()
+                           if pid != CONSTANT_ID}
+        values = {}
+        for pid in param_id_to_col:
+            value = self.id_to_param[pid].value
+            values[pid] = np.full(self.param_id_to_size[pid], np.nan) if value is None \
+                else value
+        return pack_param_vec(values, param_id_to_col, self.param_id_to_size,
+                              self.total_param_size)
+
+    def input_tensors(self) -> tuple[int, StuffedTensor | None, StuffedTensor | None,
+                                     StuffedTensor | None]:
+        """The stuffed tensors, reduced to their nonzero rows (cached).
+
+        Returns ``(n_params, q, A, P)`` with the tensors as
+        :class:`~cvxpy.reductions.parameter_maps.StuffedTensor` objects (or
+        ``None``). Each tensor has ``n_params + 1`` columns, the last holding
+        the constant offset. ``A`` stacks the ``[A | b]`` entries in Fortran
+        order; ``q`` stacks ``q`` and ``d``.
+        """
+        cache = self.__dict__.get('_input_tensors')
+        if cache is None:
+            A, P = prepare_tensor(self.A), prepare_tensor(self.P)
+            cache = (self.total_param_size, prepare_tensor(self.q), A, P)
+            self._input_tensors = cache
+            # TRANSITIONAL: interfaces that evaluate parameter maps do not
+            # call apply_parameters(), which used to fill these caches.
+            # CVXPYlayers still reads them, so fill them from the same work.
+            # Remove once nothing outside apply_parameters() reads
+            # reduced_A/reduced_P.
+            if A is not None:
+                self.reduced_A.cache_reduced(A.nonzero_rows, A.reduced)
+            if P is not None:
+                self.reduced_P.cache_reduced(P.nonzero_rows, P.reduced)
+        return cache
 
     # Returns (q, d, A, b): objective vector, offset, constraint matrix, rhs.
     @overload

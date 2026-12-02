@@ -23,6 +23,10 @@ structured parameters. Each reduction declares these functions as a list of
 :class:`ParameterTransform` entries, which the DPP fast path evaluates to
 update the new parameters before a re-solve.
 
+The parameters that remain after all reductions are the compiled program's
+parameters; :func:`pack_param_vec` packs their values into the vector the
+solver interfaces' parameter maps act on.
+
 This module depends on NumPy/SciPy only, so every reduction can import it.
 """
 from __future__ import annotations
@@ -123,3 +127,20 @@ def update_transformed_parameters(transforms, params: dict[int, Any]) -> None:
             param.value_sparse = sp.coo_array((value, param.sparse_idx), shape=param.shape)
         else:
             param.value = np.reshape(value, param.shape, order='F')
+
+
+def pack_param_vec(values: dict[int, Any], param_id_to_col: dict[int, int],
+                   param_id_to_size: dict[int, int], total_param_size: int) -> np.ndarray:
+    """Pack compiled parameter values into ``param_vec`` (no constant sentinel)."""
+    param_vec = np.zeros(total_param_size)
+    for pid, col in param_id_to_col.items():
+        value = values[pid]
+        if value is None:
+            raise ValueError(f"Parameter {pid} has no value.")
+        if sp.issparse(value):
+            # A parameter without a sparsity attribute may hold a SciPy
+            # sparse value.
+            value = value.toarray()
+        size = param_id_to_size[pid]
+        param_vec[col:col + size] = np.asarray(value, dtype=float).ravel(order='F')
+    return param_vec
