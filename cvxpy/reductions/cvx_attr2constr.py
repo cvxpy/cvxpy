@@ -25,7 +25,7 @@ from cvxpy.expressions import cvxtypes
 from cvxpy.expressions.constants import Constant
 from cvxpy.expressions.constants.parameter import Parameter
 from cvxpy.expressions.variable import Variable
-from cvxpy.reductions.param_transforms import ParameterTransform, ParameterTransformKind
+from cvxpy.reductions.parameter_transforms import ParameterTransform, ParameterTransformKind
 from cvxpy.reductions.reduction import Reduction
 from cvxpy.reductions.solution import Solution
 
@@ -318,7 +318,7 @@ class CvxAttr2Constr(Reduction):
         return {orig.id: [new.id] for orig, new in self._parameters.items()}
 
     @property
-    def param_transforms(self):
+    def parameter_transforms(self):
         """Gather the free entries of each structured parameter."""
         return [ParameterTransform(param.id, reduced.id, ParameterTransformKind.GATHER,
                                    reduced_param_indices(param))

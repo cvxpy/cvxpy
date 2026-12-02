@@ -18,10 +18,10 @@ import numpy as np
 import scipy.sparse as sp
 
 import cvxpy as cp
-from cvxpy.reductions.param_transforms import (
+from cvxpy.reductions.parameter_transforms import (
     ParameterTransform,
     ParameterTransformKind,
-    evaluate_param_transforms,
+    evaluate_parameter_transforms,
 )
 from cvxpy.tests.base_test import BaseTest
 
@@ -35,7 +35,7 @@ class TestParamTransforms(BaseTest):
 
         ``problem`` has been compiled before and has new parameter values, so
         ``get_problem_data`` takes the fast path, which updates the compiled
-        parameters through the reductions' ``param_transforms``. A new
+        parameters through the reductions' ``parameter_transforms``. A new
         ``Problem`` with the same objective and constraints compiles from
         the current values instead, through each reduction's ``apply``.
         """
@@ -82,7 +82,7 @@ class TestParamTransforms(BaseTest):
                         + cp.real(cp.sum(cp.multiply(Pcd, V)))),
             [y >= -1, x <= 2, xc >= -5, Z >> 0, cp.trace(Z) == 1])
         _, chain, _ = problem.get_problem_data(cp.CLARABEL)
-        self.assertEqual({t.kind for t in chain.param_transforms},
+        self.assertEqual({t.kind for t in chain.parameter_transforms},
                          {K.GATHER, K.REAL, K.IMAG})
 
         A = rng.standard_normal((3, 3))
@@ -113,7 +113,7 @@ class TestParamTransforms(BaseTest):
         problem = cp.Problem(cp.Minimize(cp.sum(cp.multiply(a, x)) + cp.sum(D @ cp.inv_pos(x))),
                              [cp.prod(x) >= 1])
         _, chain, _ = problem.get_problem_data(cp.CLARABEL, gp=True)
-        self.assertEqual({t.kind for t in chain.param_transforms}, {K.LOG})
+        self.assertEqual({t.kind for t in chain.parameter_transforms}, {K.LOG})
 
         a.value = np.array([3.0, 0.5])
         D.value = np.array([[2.0, 1.0], [0.5, 5.0]])
@@ -149,7 +149,7 @@ class TestParamTransforms(BaseTest):
             self.assertItemsAlmostEqual(V_cached, V.value, places=5)
 
     def test_evaluate_intermediate_and_unset(self) -> None:
-        """``evaluate_param_transforms`` chains through intermediate IDs and
+        """``evaluate_parameter_transforms`` chains through intermediate IDs and
         propagates unset values.
 
         ID 2 is the imaginary part of source 1 and is gathered into 3; source
@@ -158,7 +158,7 @@ class TestParamTransforms(BaseTest):
         transforms = [ParameterTransform(1, 2, K.IMAG),
                       ParameterTransform(2, 3, K.GATHER, np.array([2, 1])),
                       ParameterTransform(4, 5, K.LOG)]
-        values = evaluate_param_transforms(transforms, {1: np.array([1j, 2 + 3j, -4j]),
+        values = evaluate_parameter_transforms(transforms, {1: np.array([1j, 2 + 3j, -4j]),
                                                         4: None})
         self.assertItemsAlmostEqual(values[2], [1, 3, -4])
         self.assertItemsAlmostEqual(values[3], [-4, 3])

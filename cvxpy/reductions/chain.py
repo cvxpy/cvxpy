@@ -154,13 +154,13 @@ class Chain(Reduction):
         return result
 
     @property
-    def param_transforms(self):
+    def parameter_transforms(self):
         """The reductions' parameter transformations, in reduction order.
 
         Intermediate IDs are retained: an entry may read the target of an
         earlier entry.
         """
-        return [t for r in self.reductions for t in r.param_transforms]
+        return [t for r in self.reductions for t in r.parameter_transforms]
 
     def invert(self, solution, inverse_data):
         """Returns a solution to the original problem given the inverse_data.
