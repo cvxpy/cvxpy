@@ -69,7 +69,7 @@ def transform_source_value(param):
     return param.value
 
 
-def apply_param_transform(transform: ParameterTransform, value):
+def apply_parameter_transform(transform: ParameterTransform, value):
     """Evaluate a single transformation with NumPy/SciPy."""
     kind = transform.kind
     if kind == ParameterTransformKind.GATHER:
@@ -88,7 +88,7 @@ def apply_param_transform(transform: ParameterTransform, value):
     raise ValueError(f"Unknown parameter transform kind {kind}.")
 
 
-def evaluate_param_transforms(transforms, values: dict[int, Any]) -> dict[int, Any]:
+def evaluate_parameter_transforms(transforms, values: dict[int, Any]) -> dict[int, Any]:
     """Evaluate ``transforms`` in order, starting from ``values``.
 
     ``values`` maps parameter IDs to values (see :func:`transform_source_value`).
@@ -98,7 +98,7 @@ def evaluate_param_transforms(transforms, values: dict[int, Any]) -> dict[int, A
     values = dict(values)
     for t in transforms:
         src = values.get(t.source_id)
-        values[t.target_id] = None if src is None else apply_param_transform(t, src)
+        values[t.target_id] = None if src is None else apply_parameter_transform(t, src)
     return values
 
 
@@ -112,7 +112,7 @@ def update_transformed_parameters(transforms, params: dict[int, Any]) -> None:
     targets = {t.target_id for t in transforms}
     values = {pid: transform_source_value(p) for pid, p in params.items()
               if pid not in targets}
-    values = evaluate_param_transforms(transforms, values)
+    values = evaluate_parameter_transforms(transforms, values)
     for pid in targets:
         param = params.get(pid)
         value = values.get(pid)

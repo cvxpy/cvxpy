@@ -18,7 +18,7 @@ import numpy as np
 from cvxpy.expressions.expression import Expression
 from cvxpy.reductions.canonicalization import Canonicalization
 from cvxpy.reductions.dgp2dcp.canonicalizers import DgpCanonMethods
-from cvxpy.reductions.param_transforms import ParameterTransform, ParameterTransformKind
+from cvxpy.reductions.parameter_transforms import ParameterTransform, ParameterTransformKind
 
 
 class Dgp2Dcp(Canonicalization):
@@ -85,7 +85,7 @@ class Dgp2Dcp(Canonicalization):
                 for orig, new in self.canon_methods._parameters.items()}
 
     @property
-    def param_transforms(self):
+    def parameter_transforms(self):
         """Parameters are replaced by their logarithms."""
         if self.canon_methods is None:
             return []

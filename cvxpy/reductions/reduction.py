@@ -16,7 +16,7 @@ limitations under the License.
 
 from abc import ABCMeta, abstractmethod
 
-from cvxpy.reductions.param_transforms import (
+from cvxpy.reductions.parameter_transforms import (
     ParameterTransform,
     update_transformed_parameters,
 )
@@ -78,7 +78,7 @@ class Reduction(metaclass=ABCMeta):
         """Update transformed parameter values at solve time.
 
         Called in the DPP fast path before solving. Evaluates this
-        reduction's ``param_transforms`` with NumPy/SciPy, assigning the
+        reduction's ``parameter_transforms`` with NumPy/SciPy, assigning the
         parameters it created from the parameters it replaced.
 
         Parameters
@@ -86,24 +86,24 @@ class Reduction(metaclass=ABCMeta):
         problem : Problem
             The original problem with parameter values set.
         """
-        transforms = self.param_transforms
+        transforms = self.parameter_transforms
         if transforms:
             update_transformed_parameters(transforms, self.transform_parameters())
 
     @property
-    def param_transforms(self) -> list[ParameterTransform]:
+    def parameter_transforms(self) -> list[ParameterTransform]:
         """The parameter transformations this reduction performs, in order.
 
         Reductions that replace parameters (e.g., Dgp2Dcp applies log(),
         Complex2Real splits into real/imag, CvxAttr2Constr gathers the free
         entries of structured parameters) override this. Each entry reads one
         source ID and writes one target ID; see
-        :class:`~cvxpy.reductions.param_transforms.ParameterTransform`.
+        :class:`~cvxpy.reductions.parameter_transforms.ParameterTransform`.
         """
         return []
 
     def transform_parameters(self) -> dict:
-        """The ``Parameter`` objects named in ``param_transforms``, by ID.
+        """The ``Parameter`` objects named in ``parameter_transforms``, by ID.
 
         IDs without an entry are intermediate values.
         """

@@ -41,7 +41,7 @@ from cvxpy.reductions.complex2real.canonicalizers import (
 from cvxpy.reductions.complex2real.canonicalizers.psd_canon import (
     complex_psd_matrix,
 )
-from cvxpy.reductions.param_transforms import ParameterTransform, ParameterTransformKind
+from cvxpy.reductions.parameter_transforms import ParameterTransform, ParameterTransformKind
 from cvxpy.reductions.reduction import Reduction
 
 
@@ -67,7 +67,7 @@ class Complex2Real(Reduction):
         # Set in apply() to enable DPP for complex parameters.
         self.canon_methods = None
         # Intermediate transform IDs for the imaginary parts of Hermitian
-        # parameters, stable across calls to param_transforms.
+        # parameters, stable across calls to parameter_transforms.
         self._imag_ids = {}
 
     def accepts(self, problem) -> bool:
@@ -104,7 +104,7 @@ class Complex2Real(Reduction):
         return result
 
     @property
-    def param_transforms(self):
+    def parameter_transforms(self):
         """Complex parameters split into real and imaginary parameters.
 
         For Hermitian parameters the imaginary part is the strict upper
