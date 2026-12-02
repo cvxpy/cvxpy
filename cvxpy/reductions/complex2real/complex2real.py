@@ -118,7 +118,7 @@ class Complex2Real(Reduction):
             if param in self.canon_methods._parameters:
                 real_param, imag_param = self.canon_methods._parameters[param]
                 if real_param is not None:
-                    assign_param_part(real_param, param, np.real)
+                    assign_param_part(real_param, param, imag=False)
                 if imag_param is not None:
                     if param.is_hermitian():
                         # Hermitian: extract strict upper triangle of imaginary part
@@ -126,7 +126,7 @@ class Complex2Real(Reduction):
                         imag_full = np.imag(param.value)
                         imag_param.value = imag_full[np.triu_indices(n, k=1)]
                     else:
-                        assign_param_part(imag_param, param, np.imag)
+                        assign_param_part(imag_param, param, imag=True)
 
     def var_backward(self, del_vars):
         """Split complex gradients into real/imag gradients for backward diff.

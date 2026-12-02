@@ -123,13 +123,19 @@ CANON_METHODS = {
 }
 
 
-def assign_param_part(target, source, part) -> None:
-    """Set ``target``'s value to ``part`` (``np.real`` or ``np.imag``) of ``source``'s.
+def assign_param_part(target: Parameter, source: Parameter, imag: bool) -> None:
+    """Set ``target``'s value to the real (or, if ``imag``, imaginary) part of ``source``'s.
 
     ``target`` must share ``source``'s structure (``FULL_SIZE_SPLIT_ATTRS``).
     A sparse ``source`` passes on only its stored entries. Nothing is
     assigned if ``source`` has no value.
+
+    The part is taken here, rather than by the caller, because which value
+    to take it of depends on ``source``'s sparsity: for a sparse ``source``
+    it must be taken of ``value_sparse``, since reading ``source.value``
+    would materialize the dense array.
     """
+    part = np.imag if imag else np.real
     if source.sparse_idx is None:
         if source.value is not None:
             target.value = part(source.value)
@@ -251,7 +257,7 @@ class Complex2RealCanonMethods(dict):
         if expr.is_imag():
             # Purely imaginary parameter
             imag_param = Parameter(expr.shape, name=f"{expr.name()}_imag", **structure)
-            assign_param_part(imag_param, expr, np.imag)
+            assign_param_part(imag_param, expr, imag=True)
             self._parameters[expr] = (None, imag_param)
             return None, imag_param
 
@@ -283,7 +289,7 @@ class Complex2RealCanonMethods(dict):
         # General complex parameter
         real_param = Parameter(expr.shape, name=f"{expr.name()}_real", **structure)
         imag_param = Parameter(expr.shape, name=f"{expr.name()}_imag", **structure)
-        assign_param_part(real_param, expr, np.real)
-        assign_param_part(imag_param, expr, np.imag)
+        assign_param_part(real_param, expr, imag=False)
+        assign_param_part(imag_param, expr, imag=True)
         self._parameters[expr] = (real_param, imag_param)
         return real_param, imag_param
