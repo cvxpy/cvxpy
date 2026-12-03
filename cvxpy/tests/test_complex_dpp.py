@@ -16,8 +16,10 @@ limitations under the License.
 
 import numpy as np
 import pytest
+import scipy.sparse as sp
 
 import cvxpy as cp
+import cvxpy.settings as s
 from cvxpy.reductions.complex2real.complex2real import Complex2Real
 from cvxpy.reductions.eval_params import EvalParams
 
@@ -189,3 +191,117 @@ class TestComplexDPP:
         # Real param: symmetric (n, n); Imag param: compact n*(n-1)//2
         assert real_param.shape == (n, n) and real_param.is_symmetric()
         assert imag_param.shape == (n * (n - 1) // 2,)
+
+    SPARSITY = ([0, 1, 2], [0, 2, 1])
+
+    @staticmethod
+    def _compile_parts(p):
+        """Compile a problem in the 3x3 parameter ``p``.
+
+        Returns the sorted sizes of the compiled parameters and the
+        ``(part, np.real or np.imag)`` pairs Complex2Real split ``p`` into.
+        """
+        x = cp.Variable(3)
+        prob = cp.Problem(cp.Minimize(cp.sum_squares(cp.real(p @ x) - 1)
+                                      + cp.sum_squares(cp.imag(p @ x) - 1)))
+        data, chain, _ = prob.get_problem_data(cp.CLARABEL)
+        real_param, imag_param = chain.get(Complex2Real).canon_methods._parameters[p]
+        parts = [(q, part) for q, part in [(real_param, np.real), (imag_param, np.imag)]
+                 if q is not None]
+        return sorted(data[s.PARAM_PROB].param_id_to_size.values()), parts
+
+    @staticmethod
+    def _assert_re_solve_matches_fresh(p, set_new_value):
+        """Solve, call ``set_new_value()``, and re-solve through the DPP fast
+        path; the solution must match a fresh solve with ``ignore_dpp=True``."""
+        x = cp.Variable(3)
+        objective = cp.Minimize(cp.sum_squares(cp.real(p @ x) - 1)
+                                + cp.sum_squares(cp.imag(p @ x) - 2)
+                                + 0.1 * cp.sum_squares(x))
+        prob = cp.Problem(objective)
+        prob.solve(solver=cp.CLARABEL)
+
+        set_new_value()
+        prob.solve(solver=cp.CLARABEL)
+        resolved = x.value.copy()
+
+        cp.Problem(objective).solve(solver=cp.CLARABEL, ignore_dpp=True)
+        np.testing.assert_allclose(resolved, x.value, atol=1e-5)
+
+    @pytest.mark.parametrize("attr, entries, n_parts", [
+        # The second entry has a zero real part, which the real part stores
+        # explicitly.
+        ("complex", [1 + 2j, 3j, -2 + 0.5j], 2),
+        ("imag", [2j, -1j, 0.5j], 1),
+    ])
+    def test_sparse_param_parts_keep_sparsity(self, attr, entries, n_parts):
+        """The real and imaginary parts of a sparse parameter keep its sparsity.
+
+        Compiles a problem with a sparse complex (or imaginary) parameter and
+        checks that each part it is split into has the original sparsity
+        pattern, holds that part of the stored entries, and occupies only the
+        3 stored entries in the compiled parameter vector (rather than all 9).
+        """
+        p = cp.Parameter((3, 3), sparsity=self.SPARSITY, **{attr: True})
+        p.value_sparse = sp.coo_array((entries, self.SPARSITY), shape=(3, 3))
+
+        sizes, parts = self._compile_parts(p)
+
+        assert sizes == [3] * n_parts
+        for q, part in parts:
+            assert q.sparse_idx is not None
+            assert all(np.array_equal(a, b) for a, b in zip(q.sparse_idx, p.sparse_idx))
+            np.testing.assert_array_equal(q.value_sparse.toarray(),
+                                          part(p.value_sparse.toarray()))
+
+    @pytest.mark.parametrize("attr, entries, n_parts", [
+        ("complex", [1 + 2j, 3j, -2 + 0.5j], 2),
+        ("imag", [2j, -1j, 0.5j], 1),
+    ])
+    def test_diag_param_parts_keep_diag(self, attr, entries, n_parts):
+        """The real and imaginary parts of a diagonal parameter are diagonal.
+
+        Compiles a problem with a diagonal complex (or imaginary) parameter
+        and checks that each part it is split into is diagonal, holds that
+        part of the value, and occupies only the 3 diagonal entries in the
+        compiled parameter vector (rather than all 9).
+        """
+        p = cp.Parameter((3, 3), diag=True, **{attr: True})
+        p.value = np.diag(entries)
+
+        sizes, parts = self._compile_parts(p)
+
+        assert sizes == [3] * n_parts
+        for q, part in parts:
+            assert q.attributes["diag"]
+            np.testing.assert_array_equal(q.value, part(p.value))
+
+    @pytest.mark.parametrize("attr, entries, new_entries", [
+        ("complex", [1 + 2j, 3j, -2 + 0.5j], [2 - 1j, 1 + 1j, 0.5 - 3j]),
+        ("imag", [2j, -1j, 0.5j], [-1j, 3j, 1.5j]),
+    ])
+    def test_sparse_param_re_solve(self, attr, entries, new_entries):
+        """A DPP re-solve picks up new stored entries of a sparse complex
+        parameter, which update its real and imaginary parts in place."""
+        p = cp.Parameter((3, 3), sparsity=self.SPARSITY, **{attr: True})
+        p.value_sparse = sp.coo_array((entries, self.SPARSITY), shape=(3, 3))
+
+        def set_new_value():
+            p.value_sparse = sp.coo_array((new_entries, self.SPARSITY), shape=(3, 3))
+
+        self._assert_re_solve_matches_fresh(p, set_new_value)
+
+    @pytest.mark.parametrize("attr, entries, new_entries", [
+        ("complex", [1 + 2j, 3j, -2 + 0.5j], [2 - 1j, 1 + 1j, 0.5 - 3j]),
+        ("imag", [2j, -1j, 0.5j], [-1j, 3j, 1.5j]),
+    ])
+    def test_diag_param_re_solve(self, attr, entries, new_entries):
+        """A DPP re-solve picks up a new value of a diagonal complex
+        parameter, which updates its real and imaginary parts in place."""
+        p = cp.Parameter((3, 3), diag=True, **{attr: True})
+        p.value = np.diag(entries)
+
+        def set_new_value():
+            p.value = np.diag(new_entries)
+
+        self._assert_re_solve_matches_fresh(p, set_new_value)
