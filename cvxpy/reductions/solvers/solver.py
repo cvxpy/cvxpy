@@ -17,10 +17,13 @@ limitations under the License.
 import abc
 import importlib.machinery
 import importlib.util
+from types import NotImplementedType
 
 from cvxpy import settings as s
 from cvxpy.reductions.cone2cone.approx import APPROX_CONE_CONVERSIONS
 from cvxpy.reductions.cone2cone.exact import EXACT_CONE_CONVERSIONS
+from cvxpy.reductions.dcp2cone.cone_matrix_stuffing import ConeProg, ParamConeProg
+from cvxpy.reductions.parameter_maps import ParameterMaps
 from cvxpy.reductions.reduction import Reduction
 from cvxpy.reductions.solvers.solver_inverse_data import SolverInverseData
 
@@ -200,6 +203,50 @@ class Solver(Reduction):
     def supports_quad_obj(self) -> bool:
         """Whether the solver supports quadratic objectives."""
         return False
+
+    def get_parameter_maps(self, problem: ParamConeProg
+                           ) -> ParameterMaps | NotImplementedType:
+        """Affine maps from ``param_vec`` to this interface's solver inputs.
+
+        Interfaces are converted one at a time: an interface that overrides
+        this returns a
+        :class:`~cvxpy.reductions.parameter_maps.ParameterMaps` in its
+        solver's input format (input names, signs, row grouping, and matrix
+        storage), and its ``apply`` evaluates those maps. The base
+        implementation returns ``NotImplemented``, which keeps the
+        interface's existing ``apply``.
+
+        Parameters
+        ----------
+        problem : ParamConeProg
+            The compiled program this interface's ``apply`` receives.
+        """
+        return NotImplemented
+
+    def cached_parameter_maps(self, problem: ConeProg
+                              ) -> ParameterMaps | NotImplementedType:
+        """``get_parameter_maps(problem)``, cached with the compiled program.
+
+        The cache holds either the maps or the ``NotImplemented`` sentinel, so
+        DPP re-solves neither rebuild nor re-query them. A program without
+        parameter tensors (one that re-extracts its matrices, such as the
+        DIFFENGINE backend's) has no maps, so ``NotImplemented`` is returned
+        for it.
+
+        The key is the interface class, which assumes that
+        ``get_parameter_maps`` depends only on the class and the compiled
+        program. Anything that changes the maps, such as whether the
+        objective is quadratic, must change the compilation (and so the
+        program the cache lives on). An interface whose maps depend on solver
+        options or instance state must extend the key.
+        """
+        if not isinstance(problem, ParamConeProg):
+            return NotImplemented
+        cache = problem.__dict__.setdefault('_parameter_maps_cache', {})
+        key = type(self)
+        if key not in cache:
+            cache[key] = self.get_parameter_maps(problem)
+        return cache[key]
 
     def can_solve(self, problem_form) -> bool:
         """Check if this solver can handle a problem with the given structure.
