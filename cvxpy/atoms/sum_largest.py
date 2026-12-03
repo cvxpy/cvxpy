@@ -59,7 +59,8 @@ class sum_largest(AxisAtom):
                 next_value = value[indices_next].min()
                 result += k_frac * next_value
 
-            return result
+            # keepdims=True gives the atom an all-ones shape.
+            return np.reshape(result, self.shape)
 
         # For axis reduction, normalize axis and move reduction axes to end
         if isinstance(self.axis, int):

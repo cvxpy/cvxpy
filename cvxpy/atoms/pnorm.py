@@ -145,12 +145,15 @@ class Pnorm(AxisAtom):
             values = np.array(values[0])
 
         if self.p < 1 and np.any(values < 0):
-            return -np.inf
+            return np.full(self.shape, -np.inf)
         if self.p < 0 and np.any(values == 0):
-            return 0.0
+            return np.zeros(self.shape)
 
-        return np.linalg.norm(values, float(self.p), axis=self.axis,
-                              keepdims=self.keepdims)
+        # Apply keepdims by reshaping to the atom's shape. Without an axis the
+        # values were flattened, so np.linalg.norm cannot keep their dimensions.
+        return np.reshape(
+            np.linalg.norm(values, float(self.p), axis=self.axis), self.shape
+        )
 
     def validate_arguments(self) -> None:
         super(Pnorm, self).validate_arguments()
