@@ -29,7 +29,7 @@ Elementwise multiplication can be applied with the :ref:`multiply` function.
 Indexing and slicing
 ^^^^^^^^^^^^^^^^^^^^
 
-Indexing in CVXPY follows exactly the same semantics as `NumPy ndarrays <https://docs.scipy.org/doc/numpy/reference/arrays.indexing.html>`_.
+Indexing in CVXPY follows exactly the same semantics as `NumPy ndarrays <https://numpy.org/doc/stable/user/basics.indexing.html>`_.
 For example, if ``expr`` has shape ``(5,)`` then ``expr[1]`` gives the second entry.
 More generally, ``expr[i:j:k]`` selects every kth
 element of ``expr``, starting at ``i`` and ending at ``j-1``.
@@ -399,6 +399,21 @@ and returns a scalar.
        |decr| for :math:`X_{ij} \leq 0`
 
        |decr| decr. in :math:`y`
+     - |convex| convex
+
+   * - :ref:`quantum_cond_entr(rho, dims, sys) <quantum-cond-entr>`
+
+     - :math:`N(\rho) - N(\operatorname{tr}_{\text{sys}}(\rho))`,
+       where :math:`N` is the von Neumann entropy
+     - :math:`\rho \in \mathbf{S}^{n}_+`
+     - |unknown| unknown sign
+     - |concave| concave
+
+   * - :ref:`quantum_rel_entr(X, Y) <quantum-rel-entr>`
+
+     - :math:`\operatorname{tr}\left(X(\operatorname{logm}(X) - \operatorname{logm}(Y))\right)`
+     - :math:`X, Y \in \mathbf{S}^{n}_+`
+     - |unknown| unknown sign
      - |convex| convex
 
    * - :ref:`std(X) <std>`

@@ -192,20 +192,24 @@ class Problem(u.Canonical):
     def _aggregate_metrics(self) -> dict:
         """
         Aggregates and caches metrics for expression trees in self.args. So far
-        metrics include the maximum dimensionality ('max_ndim') and whether
-        all sub-expressions support C++ ('all_support_cpp').
+        metrics include the maximum dimensionality ('max_ndim'), whether
+        all sub-expressions support C++ ('all_support_cpp'), and whether all
+        sub-expressions have a diff engine converter ('all_support_diffengine').
 
         """
         max_ndim = self.ndim
         cpp_support = self._supports_cpp()
+        diffengine_support = self._supports_diffengine()
 
         for arg in [self._objective] + self._constraints:
             max_ndim = max(max_ndim, arg._max_ndim())
             cpp_support = cpp_support and arg._all_support_cpp()
+            diffengine_support = diffengine_support and arg._all_support_diffengine()
 
         metrics = {
             "max_ndim": max_ndim,
-            "all_support_cpp": cpp_support
+            "all_support_cpp": cpp_support,
+            "all_support_diffengine": diffengine_support
         }
         return metrics
 
@@ -309,6 +313,14 @@ class Problem(u.Canonical):
         Returns True if all the arguments in the problem support cpp backend.
         """
         return all(expr._all_support_cpp() for expr in self.constraints + [self.objective.expr])
+
+    @perf.compute_once
+    def _supports_diffengine(self) -> bool:
+        """
+        Returns True if every expression in the problem has a diff engine converter.
+        """
+        return all(expr._all_support_diffengine()
+                   for expr in self.constraints + [self.objective.expr])
 
     @perf.compute_once
     def is_dgp(self, dpp: bool = False) -> bool:
@@ -601,6 +613,9 @@ class Problem(u.Canonical):
             The function tries the solvers in the given order and
             returns the first solver's solution that succeeds.
             For example, ['SCS', ('OSQP', {'max_iter':10000})]
+        warm_start : bool, optional
+            Allow the solver to reuse information from a previous solve when
+            supported. Defaults to ``True``. See :ref:`solver-warm-start` for details.
         verbose : bool, optional
             Overrides the default of hiding solver output, and prints
             logging information describing CVXPY's compilation process.
@@ -647,10 +662,7 @@ class Problem(u.Canonical):
             mydict = {"MSK_DPAR_INTPNT_CO_TOL_NEAR_REL":  10}
             prob.solve(solver='MOSEK', mosek_params=mydict).
 
-        You should refer to CVXPY's web documentation for details on how to pass solver
-        solver arguments, available at
-
-        https://www.cvxpy.org/tutorial/advanced/index.html#setting-solver-options
+        See :ref:`solveropts` for more about passing options to a solver.
 
         Returns
         -------
@@ -1441,6 +1453,8 @@ class Problem(u.Canonical):
             )
         if solution.status == s.INFEASIBLE_OR_UNBOUNDED:
             warn(INF_OR_UNB_MESSAGE)
+        # Preserve diagnostics even when the solver result cannot be unpacked.
+        self._solver_stats = SolverStats.from_dict(solution.attr, chain.solver.name())
         if solution.status in s.ERROR:
             raise error.SolverError(
                     "Solver '%s' failed. " % chain.solver.name() +
@@ -1448,8 +1462,6 @@ class Problem(u.Canonical):
                     "information.")
 
         self.unpack(solution)
-        self._solver_stats = SolverStats.from_dict(self._solution.attr,
-                                         chain.solver.name())
 
 
     def __str__(self) -> str:

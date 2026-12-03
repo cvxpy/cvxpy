@@ -630,6 +630,40 @@ class TestCuClarabelFullP(BaseTest):
         self.assertItemsAlmostEqual(P_gpu.toarray(), P)
 
 
+class TestCuClarabelVerbose(BaseTest):
+    """Regression test for #3059 that runs without a GPU."""
+
+    def test_solve_via_data_passes_verbose_to_clarabel(self) -> None:
+        """CuClarabel printed its log even with verbose=False.
+
+        We stub out cupy and juliacall, solve with verbose off and on, and check that
+        the flag reaches Julia and that the Clarabel.Settings call reads it.
+        """
+        from cvxpy.reductions.solvers.conic_solvers.cuclarabel_conif import CUCLARABEL
+
+        x = cp.Variable(2)
+        prob = cp.Problem(cp.Minimize(cp.sum(x)), [x >= 1])
+        data, _, _ = prob.get_problem_data(cp.CLARABEL)
+
+        for verbose in (False, True):
+            juliacall = mock.MagicMock()
+            stubs = {
+                "cupy": mock.MagicMock(),
+                "cupyx": mock.MagicMock(),
+                "cupyx.scipy": mock.MagicMock(),
+                "cupyx.scipy.sparse": mock.MagicMock(),
+                "juliacall": juliacall,
+            }
+            with mock.patch.dict(sys.modules, stubs):
+                CUCLARABEL().solve_via_data(data, False, verbose, {})
+
+            jl = juliacall.Main
+            self.assertIs(jl.verbose, verbose)
+            solve_code = jl.seval.call_args_list[-1].args[0]
+            self.assertIn("Clarabel.Settings(direct_solve_method = :cudss, verbose = verbose)",
+                          solve_code)
+
+
 @unittest.skipUnless('CUCLARABEL' in INSTALLED_SOLVERS, 'CLARABEL is not installed.')
 class TestCuClarabel(BaseTest):
 
@@ -1023,7 +1057,7 @@ class TestMoreau(BaseTest):
 
         value = prob.solve(
             solver=cp.MOREAU,
-            ipm_settings={"presolve_enable": False, "equilibrate_enable": False},
+            ipm_settings={"equilibrate_enable": False},
         )
         self.assertEqual(prob.status, cp.OPTIMAL)
         self.assertAlmostEqual(value, -0.5, places=6)
@@ -1375,6 +1409,31 @@ class TestCVXOPT(BaseTest):
 
     def test_cvxopt_lp_0(self) -> None:
         StandardTestLPs.test_lp_0(solver='CVXOPT')
+
+    def test_cvxopt_solver_stats(self) -> None:
+        problem = cp.Problem(cp.Minimize(cp.norm(self.x)), [self.x >= 1])
+        problem.solve(solver=cp.CVXOPT)
+
+        stats = problem.solver_stats
+        self.assertEqual(stats.solver_name, cp.CVXOPT)
+        self.assertIsNotNone(stats.num_iters)
+        self.assertGreater(stats.num_iters, 0)
+        self.assertEqual(stats.num_iters, stats.extra_stats["iterations"])
+        self.assertEqual(stats.extra_stats["status"], "optimal")
+        self.assertIn("gap", stats.extra_stats)
+        self.assertIn("primal infeasibility", stats.extra_stats)
+        self.assertAlmostEqual(stats.extra_stats["primal objective"], problem.value, places=5)
+
+    def test_cvxopt_infeasible_solver_stats(self) -> None:
+        problem = cp.Problem(cp.Minimize(cp.sum(self.x)), [self.x >= 1, self.x <= 0])
+        problem.solve(solver=cp.CVXOPT, kktsolver="robust")
+
+        self.assertEqual(problem.status, cp.INFEASIBLE)
+        stats = problem.solver_stats
+        self.assertIsNotNone(stats.num_iters)
+        self.assertEqual(stats.num_iters, stats.extra_stats["iterations"])
+        self.assertEqual(stats.extra_stats["status"], "primal infeasible")
+        self.assertIn("residual as primal infeasibility certificate", stats.extra_stats)
 
     def test_cvxopt_lp_1(self) -> None:
         StandardTestLPs.test_lp_1(solver='CVXOPT')
@@ -2106,6 +2165,35 @@ class TestCPLEX(BaseTest):
 
     def test_cplex_lp_bound_attr(self) -> None:
         StandardTestLPs.test_lp_bound_attr(solver='CPLEX')
+
+    def test_cplex_error_message(self) -> None:
+        """An error raised by CPLEX itself (e.g. a size-limited edition) must show
+        up in the SolverError instead of the generic failure message.
+        """
+        import cplex
+
+        prob = cp.Problem(cp.Minimize(self.a), [cp.norm(self.x) <= self.a])
+        error = cplex.exceptions.CplexSolverError("Problem size limits exceeded", None, 1016)
+        with mock.patch.object(cplex.Cplex, "solve", side_effect=error):
+            with pytest.raises(cp.error.SolverError, match="Problem size limits") as exc_info:
+                prob.solve(solver=cp.CPLEX)
+        assert exc_info.value.__cause__ is error
+
+    def test_cplex_error_keeps_solution(self) -> None:
+        """A solution found before the error is still returned."""
+        import cplex
+
+        solve = cplex.Cplex.solve
+
+        def solve_then_fail(model):
+            solve(model)
+            raise cplex.exceptions.CplexSolverError("Failed after solving", None, 1)
+
+        prob = cp.Problem(cp.Minimize(self.a), [cp.norm(self.x) <= self.a, self.x == 1])
+        with mock.patch.object(cplex.Cplex, "solve", solve_then_fail):
+            prob.solve(solver=cp.CPLEX)
+        assert prob.status == cp.OPTIMAL
+        self.assertAlmostEqual(self.a.value, np.sqrt(2), places=4)
 
 
 @unittest.skipUnless('GUROBI' in INSTALLED_SOLVERS, 'GUROBI is not installed.')
@@ -2979,6 +3067,26 @@ class TestSCIP(unittest.TestCase):
                   "Try another solver, or solve with verbose=True for more information."
             assert str(se.value) == exc
 
+        stats = sth.prob.solver_stats
+        assert stats is not None
+        assert stats.solver_name == "SCIP"
+        assert stats.solve_time is not None
+        assert stats.num_iters is not None
+        assert stats.extra_stats["scip_status"] == "timelimit"
+
+    def test_scip_solver_stats_replaced_after_failure(self) -> None:
+        prob = self.get_simple_problem()
+        prob.solve(solver=cp.CLARABEL)
+        previous_stats = prob.solver_stats
+
+        with pytest.raises(cp.error.SolverError, match="Solver 'SCIP' failed"):
+            prob.solve(solver=cp.SCIP, warm_start=False, scip_params={"limits/time": 0.0})
+
+        stats = prob.solver_stats
+        assert stats is not previous_stats
+        assert stats.solver_name == "SCIP"
+        assert stats.extra_stats["scip_status"] == "timelimit"
+
     def test_scip_solver_stats(self) -> None:
         import pyscipopt
 
@@ -3555,6 +3663,21 @@ class TestCOPT(unittest.TestCase):
 
     def test_copt_infeasible_lp_eq(self) -> None:
         StandardTestInfeasibleProblems.test_lp_eq_constraints(solver='COPT')
+
+    def test_copt_error_message(self) -> None:
+        """An error raised by COPT itself (e.g. a size-limited license) must show
+        up in the SolverError instead of the generic failure message.
+        """
+        import coptpy
+
+        x = cp.Variable(2)
+        a = cp.Variable()
+        prob = cp.Problem(cp.Minimize(a), [cp.norm(x) <= a])
+        error = coptpy.CoptError(4, "(LICENSE) Fail to solve problem")
+        with mock.patch.object(coptpy.Model, "solve", side_effect=error):
+            with pytest.raises(cp.error.SolverError, match="Fail to solve") as exc_info:
+                prob.solve(solver=cp.COPT)
+        assert exc_info.value.__cause__ is error
 
 
 @unittest.skipUnless('COSMO' in INSTALLED_SOLVERS, 'COSMO is not installed.')
