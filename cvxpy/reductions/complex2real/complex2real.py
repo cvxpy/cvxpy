@@ -37,11 +37,11 @@ from cvxpy.reductions.complex2real.canonicalizers import (
 )
 from cvxpy.reductions.complex2real.canonicalizers import (
     Complex2RealCanonMethods,
-    assign_param_part,
 )
 from cvxpy.reductions.complex2real.canonicalizers.psd_canon import (
     complex_psd_matrix,
 )
+from cvxpy.reductions.parameter_transforms import ParameterTransform, ParameterTransformKind
 from cvxpy.reductions.reduction import Reduction
 
 
@@ -66,6 +66,9 @@ class Complex2Real(Reduction):
         # Stateful canonicalizers for tracking complex parameter mappings.
         # Set in apply() to enable DPP for complex parameters.
         self.canon_methods = None
+        # Intermediate transform IDs for the imaginary parts of Hermitian
+        # parameters, stable across calls to parameter_transforms.
+        self._imag_ids = {}
 
     def accepts(self, problem) -> bool:
         return accepts(problem)
@@ -100,33 +103,49 @@ class Complex2Real(Reduction):
                 result[orig.id] = ids
         return result
 
-    def update_parameters(self, problem) -> None:
-        """Update real/imag parameter values from complex parameters.
+    @property
+    def parameter_transforms(self):
+        """Complex parameters split into real and imaginary parameters.
 
-        Called at solve time in the DPP fast path. Complex parameters are
-        split into real/imag parameter pairs during canonicalization; this
-        method sets their values from the original complex parameter values.
-
-        For Hermitian parameters, the imaginary part uses a compact
-        representation (strict upper triangle only), so we extract those
-        elements from the skew-symmetric imaginary part. Sparse parameters
-        pass on only their stored entries.
+        For Hermitian parameters the imaginary part is the strict upper
+        triangle of the skew-symmetric imaginary matrix, so its ``Imag``
+        entry writes an intermediate ID that a ``Gather`` then reads. The
+        parts of sparse and diagonal parameters share their structure, so the
+        elementwise ``Real`` and ``Imag`` act on the free entries.
         """
         if self.canon_methods is None:
-            return
-        for param in problem.parameters():
-            if param in self.canon_methods._parameters:
-                real_param, imag_param = self.canon_methods._parameters[param]
-                if real_param is not None:
-                    assign_param_part(real_param, param, imag=False)
-                if imag_param is not None:
-                    if param.is_hermitian():
-                        # Hermitian: extract strict upper triangle of imaginary part
-                        n = param.shape[0]
-                        imag_full = np.imag(param.value)
-                        imag_param.value = imag_full[np.triu_indices(n, k=1)]
-                    else:
-                        assign_param_part(imag_param, param, imag=True)
+            return []
+        transforms = []
+        for param, (real_param, imag_param) in self.canon_methods._parameters.items():
+            if real_param is not None:
+                transforms.append(ParameterTransform(
+                    param.id, real_param.id, ParameterTransformKind.REAL))
+            if imag_param is None:
+                continue
+            if param.is_hermitian():
+                n = param.shape[0]
+                rows, cols = np.triu_indices(n, k=1)
+                imag_id = self._imag_ids.setdefault(param.id, lu.get_id())
+                transforms.append(ParameterTransform(
+                    param.id, imag_id, ParameterTransformKind.IMAG))
+                transforms.append(ParameterTransform(
+                    imag_id, imag_param.id, ParameterTransformKind.GATHER,
+                    rows + n * cols))
+            else:
+                transforms.append(ParameterTransform(
+                    param.id, imag_param.id, ParameterTransformKind.IMAG))
+        return transforms
+
+    def transform_parameters(self):
+        if self.canon_methods is None:
+            return {}
+        params = {}
+        for param, parts in self.canon_methods._parameters.items():
+            params[param.id] = param
+            for part in parts:
+                if part is not None:
+                    params[part.id] = part
+        return params
 
     def var_backward(self, del_vars):
         """Split complex gradients into real/imag gradients for backward diff.
