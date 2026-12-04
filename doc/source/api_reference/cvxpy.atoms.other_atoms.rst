@@ -80,6 +80,14 @@ inv_prod
 
 .. autofunction:: cvxpy.atoms.inv_prod.inv_prod
 
+.. _irr:
+
+IRR
+-----------------------------------
+
+.. autoclass:: cvxpy.atoms.irr.IRR
+    :show-inheritance:
+
 .. _lambda-max:
 
 lambda_max

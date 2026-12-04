@@ -24,6 +24,7 @@ from cvxpy.atoms.elementwise.minimum import minimum
 from cvxpy.atoms.max import max as max_atom
 from cvxpy.atoms.min import min as min_atom
 from cvxpy.constraints import Inequality
+from cvxpy.expressions.constants.constant import Constant
 from cvxpy.expressions.constants.parameter import Parameter
 from cvxpy.expressions.variable import Variable
 from cvxpy.problems.objective import Minimize
@@ -110,11 +111,13 @@ class Dqcp2Dcp(Canonicalization):
             t = Parameter(nonpos=True)
         else:
             t = Parameter()
-        constraints += self._canonicalize_constraint(objective <= t)
+        if not objective.is_constant():
+            constraints += self._canonicalize_constraint(objective <= t)
 
         lazy, real = _get_lazy_and_real_constraints(constraints)
         param_problem = problems.problem.Problem(Minimize(0), real)
         param_problem._lazy_constraints = lazy
+        param_problem._constant_objective = objective if objective.is_constant() else None
         param_problem._bisection_data = BisectionData(
             feas_problem, t, *tighten.tighten_fns(objective))
         return param_problem, InverseData(problem)
@@ -172,8 +175,8 @@ class Dqcp2Dcp(Canonicalization):
 
         if isinstance(constr, Inequality):
             # taking inverses can yield +/- infinity; this is handled here.
-            lhs_val = np.array(lhs.value)
-            rhs_val = np.array(rhs.value)
+            lhs_val = np.array(lhs.value if lhs.is_constant() else None)
+            rhs_val = np.array(rhs.value if rhs.is_constant() else None)
             if np.all(lhs_val == -np.inf) or np.all(rhs_val == np.inf):
                 # constraint is redundant
                 return [True]
@@ -186,9 +189,9 @@ class Dqcp2Dcp(Canonicalization):
         assert isinstance(constr, Inequality)
 
         # short-circuit zero-valued expressions to simplify inverse logic
-        if lhs.is_zero():
+        if lhs.is_zero() and not isinstance(lhs, Constant):
             return self._canonicalize_constraint(0 <= rhs)
-        if rhs.is_zero():
+        if rhs.is_zero() and not isinstance(rhs, Constant):
             return self._canonicalize_constraint(lhs <= 0)
 
         if lhs.is_quasiconvex() and not lhs.is_convex():
