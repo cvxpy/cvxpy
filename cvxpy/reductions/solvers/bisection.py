@@ -15,6 +15,8 @@ limitations under the License.
 """
 import warnings
 
+import numpy as np
+
 import cvxpy.error as error
 import cvxpy.problems as problems
 import cvxpy.settings as s
@@ -106,18 +108,30 @@ def _bisect(problem, solver, t, low, high, tighten_lower, tighten_higher,
 
     verbose_freq = 5
     soln = None
+    tested_high = None
     # Lower end of the subinterval from which the query point is drawn.
     # Solver failures move it toward `high`, the feasible end of the
     # bracket, so a failing query point is never retried verbatim.
     query_low = low
     for i in range(max_iters):
         assert low <= high
-        if soln is not None and (high - low) <= eps:
+        if (high - low) <= eps:
             # the previous iteration might have been infeasible, but
             # the tighten* functions might have narrowed the interval
             # to the optimal value in the previous iteration (hence the
             # soln is not None check)
-            return soln, low, high
+            if soln is not None:
+                return soln, low, high
+            if tested_high != high:
+                tested_high = high
+                # No interior query succeeded; test the upper bracket endpoint directly.
+                t.value = high
+                lowered = _lower_problem(problem)
+                _solve(lowered, solver=solver)
+                if _infeasible(lowered):
+                    return failure_solution(s.INFEASIBLE), low, high
+                if lowered.status in s.SOLUTION_PRESENT:
+                    return lowered.solution, low, high
         query_pt = (query_low + high) / 2.0
         if verbose and i % verbose_freq == 0:
             print("(iteration %d) lower bound: %0.6f" % (i, low))
@@ -200,6 +214,19 @@ def bisect(problem, solver=None, low=None, high=None, eps: float = 1e-6, verbose
             print("Problem is infeasible.")
         return failure_solution(s.INFEASIBLE)
 
+    if getattr(problem, '_constant_objective', None) is not None:
+        if lowered_feas.status not in s.SOLUTION_PRESENT:
+            raise error.SolverError("Solver failed with status %s" % lowered_feas.status)
+        obj_val = problem._constant_objective.value
+        if obj_val is None:
+            raise error.ParameterError(
+                "A Parameter in the objective does not have a value associated "
+                "with it; all Parameter objects must have values before solving "
+                "a problem.")
+        solution = lowered_feas.solution
+        solution.opt_val = float(np.asarray(obj_val).item())
+        return solution
+
     if low is None or high is None:
         if verbose:
             print("Finding interval for bisection ...")
@@ -212,7 +239,8 @@ def bisect(problem, solver=None, low=None, high=None, eps: float = 1e-6, verbose
     soln, low, high = _bisect(
         problem, solver, t, low, high, tighten_lower, tighten_higher,
         eps, verbose, max_iters)
-    soln.opt_val = (low + high) / 2.0
+    if soln.status in s.SOLUTION_PRESENT:
+        soln.opt_val = (low + high) / 2.0
     if verbose:
         print("Bisection completed, with lower bound %0.6f and upper bound "
               "%0.7f\n******************************************"
