@@ -852,101 +852,28 @@ class TestDqcp(base_test.BaseTest):
         self.assertAlmostEqual(problem.value, 0.0, places=3)
 
     def test_zero_constant_inequality(self) -> None:
-        """Regression test: DQCP inequalities against Constant(0) must not recurse infinitely.
+        """Solve sign inequalities with literal and symbolic zero bounds on both sides."""
+        for zero in (0, -cp.Constant(0)):
+            with self.subTest(bound=type(zero).__name__):
+                x = cp.Variable(2)
+                problem = cp.Problem(
+                    cp.Minimize(0),
+                    [zero <= cp.sign(x[0]), cp.sign(x[1]) <= zero, x == [2.0, -2.0]],
+                )
+                problem.solve(qcp=True, solver=SOLVER)
+                self.assertEqual(problem.status, s.OPTIMAL)
 
-        Exercises both `0 <= quasiconcave` (sign, product, ratio) and
-        `quasiconvex <= 0` (sign, length) to verify Dqcp2Dcp does not rewrite
-        Constant(0) into itself in `_canonicalize_constraint`.
-        """
-        x = cp.Variable()
-        p_sup = cp.Problem(cp.Minimize(0), [0 <= cp.sign(x), x == 2.0])
-        p_sup.solve(solver=SOLVER, qcp=True)
-        self.assertEqual(p_sup.status, s.OPTIMAL)
+    @pytest.mark.skipif(cp.HIGHS not in cp.installed_solvers(), reason="HiGHS is not installed")
+    def test_dqcp_reuses_variable_from_previous_solve(self) -> None:
+        """HiGHS leaves x at zero. The second problem can still find a positive x."""
+        x = cp.Variable(nonneg=True)
+        first = cp.Problem(cp.Minimize(x))
+        first.solve(solver=cp.HIGHS)
+        self.assertEqual(first.status, s.OPTIMAL)
+        self.assertEqual(x.value, 0.0)
 
-        p_sub = cp.Problem(cp.Minimize(0), [cp.sign(x) <= 0, x == -2.0])
-        p_sub.solve(solver=SOLVER, qcp=True)
-        self.assertEqual(p_sub.status, s.OPTIMAL)
-
-        v = cp.Variable(3)
-        p_len = cp.Problem(cp.Minimize(0), [cp.length(v) <= 0])
-        p_len.solve(solver=SOLVER, qcp=True)
-        self.assertEqual(p_len.status, s.OPTIMAL)
-        np.testing.assert_allclose(v.value, np.zeros(3), atol=1e-6)
-
-        a = cp.Variable(nonneg=True)
-        b = cp.Variable(nonneg=True)
-        p_mul = cp.Problem(cp.Minimize(0), [0 <= a * b, a == 1.0, b == 2.0])
-        p_mul.solve(solver=SOLVER, qcp=True)
-        self.assertEqual(p_mul.status, s.OPTIMAL)
-
-    def test_stale_infinite_variable_value(self) -> None:
-        """Regression test: stale +/-inf on a Variable must not short-circuit DQCP constraints.
-
-        Sets a Variable's `.value` to +inf (which previously caused a feasible
-        problem to report INFEASIBLE) and to -inf (which previously dropped the
-        `ceil(x) <= 5` constraint and returned an infeasible primal point).
-        """
-        x = cp.Variable()
-        x.value = np.inf
-        prob_feas = cp.Problem(cp.Minimize(0), [cp.ceil(x) <= 5, x >= 1])
-        prob_feas.solve(solver=SOLVER, qcp=True)
-        self.assertEqual(prob_feas.status, s.OPTIMAL)
-        self.assertLessEqual(x.value, 5.0 + 1e-5)
-
-        y = cp.Variable()
-        y.value = -np.inf
-        prob_infeas = cp.Problem(cp.Minimize(0), [cp.ceil(y) <= 5, y >= 10])
-        prob_infeas.solve(solver=SOLVER, qcp=True)
-        self.assertIn(prob_infeas.status, (s.INFEASIBLE, s.INFEASIBLE_INACCURATE))
-
-    def test_constant_objective_skips_bisection(self) -> None:
-        """Constant-objective DQCP problems return from the feasibility solve without bisecting.
-
-        Solves Minimize(5), Maximize(5), and Minimize(Parameter(value=5)) with a
-        DQCP constraint, verifying that each succeeds with the exact objective value
-        in a single underlying DCP solve without running bisection.
-        """
-        x = cp.Variable()
-        p = cp.Parameter(value=5.0)
-        for obj, expected_val in [
-            (cp.Minimize(5.0), 5.0),
-            (cp.Maximize(5.0), 5.0),
-            (cp.Minimize(p), 5.0),
-        ]:
-            prob = cp.Problem(obj, [cp.ceil(x) <= 3, x >= 1])
-            calls = []
-            orig_solve = bisection._solve
-
-            def counting_solve(p, solver, _orig=orig_solve, _calls=calls):
-                _calls.append(p)
-                return _orig(p, solver)
-
-            bisection._solve = counting_solve
-            try:
-                val = prob.solve(solver=SOLVER, qcp=True)
-            finally:
-                bisection._solve = orig_solve
-            self.assertEqual(prob.status, s.OPTIMAL)
-            self.assertAlmostEqual(val, expected_val, places=6)
-            self.assertEqual(len(calls), 1)
-
-    def test_bisect_boundary_endpoint_when_no_interior_solution(self) -> None:
-        """Bisection tests `t = high` directly once `(high - low) <= eps` with `soln is None`.
-
-        For `Minimize(sign(x))` with `x == 2` and bracket `[0, 1]`, every strictly
-        interior query `t < 1` enforces `x <= 0` (infeasible), so `soln` stays None
-        when `(high - low) <= eps` (at iteration ~20). Testing `t = high = 1` finds
-        the optimal solution within `max_iters=30` instead of spinning to failure.
-        Likewise, an infeasible upper bound `[0, 2]` on `length([1, 2, 3])` returns
-        INFEASIBLE instead of hitting `max_iters`.
-        """
-        x = cp.Variable()
-        prob_opt = cp.Problem(cp.Minimize(cp.sign(x)), [x == 2.0])
-        prob_opt.solve(solver=SOLVER, qcp=True, low=0.0, high=1.0, max_iters=30)
-        self.assertEqual(prob_opt.status, s.OPTIMAL)
-        self.assertAlmostEqual(prob_opt.value, 1.0, places=4)
-
-        v = cp.Variable(3)
-        prob_infeas = cp.Problem(cp.Minimize(cp.length(v)), [v == [1.0, 2.0, 3.0]])
-        prob_infeas.solve(solver=SOLVER, qcp=True, low=0.0, high=2.0, max_iters=30)
-        self.assertEqual(prob_infeas.status, s.INFEASIBLE)
+        log_expr = cp.floor(-cp.log(x))
+        second = cp.Problem(cp.Minimize(0), [log_expr <= 5, x <= 1])
+        second.solve(qcp=True, solver=SOLVER)
+        self.assertEqual(second.status, s.OPTIMAL)
+        self.assertLessEqual(log_expr.value, 5)

@@ -111,13 +111,11 @@ class Dqcp2Dcp(Canonicalization):
             t = Parameter(nonpos=True)
         else:
             t = Parameter()
-        if not objective.is_constant():
-            constraints += self._canonicalize_constraint(objective <= t)
+        constraints += self._canonicalize_constraint(objective <= t)
 
         lazy, real = _get_lazy_and_real_constraints(constraints)
         param_problem = problems.problem.Problem(Minimize(0), real)
         param_problem._lazy_constraints = lazy
-        param_problem._constant_objective = objective if objective.is_constant() else None
         param_problem._bisection_data = BisectionData(
             feas_problem, t, *tighten.tighten_fns(objective))
         return param_problem, InverseData(problem)
@@ -174,13 +172,16 @@ class Dqcp2Dcp(Canonicalization):
         rhs = constr.args[1]
 
         if isinstance(constr, Inequality):
-            # taking inverses can yield +/- infinity; this is handled here.
-            lhs_val = np.array(lhs.value if lhs.is_constant() else None)
-            rhs_val = np.array(rhs.value if rhs.is_constant() else None)
-            if np.all(lhs_val == -np.inf) or np.all(rhs_val == np.inf):
+            # Only read values from constant expressions. A variable's value
+            # may be left over from a previous solve.
+            lhs_val = lhs.value if lhs.is_constant() else None
+            rhs_val = rhs.value if rhs.is_constant() else None
+            if ((lhs_val is not None and np.all(np.asarray(lhs_val) == -np.inf))
+                    or (rhs_val is not None and np.all(np.asarray(rhs_val) == np.inf))):
                 # constraint is redundant
                 return [True]
-            elif np.any(lhs_val == np.inf) or np.any(rhs_val == -np.inf):
+            if ((lhs_val is not None and np.any(np.asarray(lhs_val) == np.inf))
+                    or (rhs_val is not None and np.any(np.asarray(rhs_val) == -np.inf))):
                 # constraint is infeasible
                 return [False]
 
@@ -188,7 +189,7 @@ class Dqcp2Dcp(Canonicalization):
         # either lhs or rhs is quasiconvex (and not convex)
         assert isinstance(constr, Inequality)
 
-        # short-circuit zero-valued expressions to simplify inverse logic
+        # Rewriting a literal zero would recreate the same constraint.
         if lhs.is_zero() and not isinstance(lhs, Constant):
             return self._canonicalize_constraint(0 <= rhs)
         if rhs.is_zero() and not isinstance(rhs, Constant):
