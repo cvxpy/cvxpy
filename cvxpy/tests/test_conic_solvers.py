@@ -657,17 +657,45 @@ class TestCuClarabelVerbose(BaseTest):
             with mock.patch.dict(sys.modules, stubs):
                 CUCLARABEL().solve_via_data(data, False, verbose, {})
 
-            jl = juliacall.Main
-            self.assertIs(jl.verbose, verbose)
-            solve_code = jl.seval.call_args_list[-1].args[0]
-            self.assertIn("Clarabel.Settings(direct_solve_method = :cudss, verbose = verbose)",
-                          solve_code)
+            kwargs = juliacall.Main.Clarabel.Settings.call_args.kwargs
+            self.assertIs(kwargs["verbose"], verbose)
+
+    def test_solve_via_data_forwards_solver_opts(self) -> None:
+        """solver_opts reach Clarabel.Settings by name; use_quad_obj does not."""
+        from cvxpy.reductions.solvers.conic_solvers.cuclarabel_conif import CUCLARABEL
+
+        x = cp.Variable(2)
+        prob = cp.Problem(cp.Minimize(cp.sum(x)), [x >= 1])
+        data, _, _ = prob.get_problem_data(cp.CLARABEL)
+
+        juliacall = mock.MagicMock()
+        juliacall.Main.Symbol.side_effect = lambda name: f":{name}"
+        stubs = {
+            "cupy": mock.MagicMock(),
+            "cupyx": mock.MagicMock(),
+            "cupyx.scipy": mock.MagicMock(),
+            "cupyx.scipy.sparse": mock.MagicMock(),
+            "juliacall": juliacall,
+        }
+        opts = {"max_iter": 50, "tol_gap_abs": 1e-6, "use_quad_obj": True}
+        with mock.patch.dict(sys.modules, stubs):
+            CUCLARABEL().solve_via_data(data, False, False, opts)
+
+        self.assertEqual(juliacall.Main.Clarabel.Settings.call_args.kwargs,
+                         {"max_iter": 50, "tol_gap_abs": 1e-6,
+                          "direct_solve_method": ":cudss", "verbose": False})
 
 
 @unittest.skipUnless('CUCLARABEL' in INSTALLED_SOLVERS, 'CLARABEL is not installed.')
 class TestCuClarabel(BaseTest):
 
     """ Unit tests for Clarabel. """
+    def test_cuclarabel_max_iter(self) -> None:
+        x = cp.Variable(4)
+        prob = cp.Problem(cp.Minimize(cp.sum_squares(x - 1) + cp.norm1(x)), [cp.sum(x) == 2])
+        prob.solve(solver=cp.CUCLARABEL, max_iter=1)
+        self.assertLessEqual(prob.solver_stats.num_iters, 1)
+
     def test_cuclarabel_qp_nondiagonal_P(self) -> None:
         """A dense (non-diagonal) P must match CLARABEL; a triu-only P on GPU does not."""
         rng = np.random.default_rng(0)
