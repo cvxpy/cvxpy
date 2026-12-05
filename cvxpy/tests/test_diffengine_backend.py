@@ -15,6 +15,7 @@ limitations under the License.
 """
 from __future__ import annotations
 
+import os
 import unittest
 import unittest.mock
 
@@ -28,6 +29,7 @@ from cvxpy.atoms.quad_form import SymbolicQuadForm
 from cvxpy.reductions.dcp2cone.cone_matrix_stuffing import (
     ConeMatrixStuffing,
     ConeProg,
+    ParamConeProg,
 )
 from cvxpy.reductions.solvers.defines import INSTALLED_MI_SOLVERS
 from cvxpy.reductions.solvers.nlp_solvers.diff_engine.converters import (
@@ -88,6 +90,22 @@ class TestDiffengineBackend(BaseTest):
     """End-to-end behavior of canon_backend='DIFFENGINE': same stuffed data
     and solutions as the default tensor backends, and loud rejection of what
     the engine cannot convert."""
+
+    def test_constant_column_tensors(self) -> None:
+        """Downstream reductions read the unformatted tensors directly. Check
+        their single columns include both offsets and use column-major order.
+        """
+        x = cp.Variable(2)
+        Q = np.array([[4., -1.], [-1., 2.]])
+        A = np.array([[2., -4.], [0., 3.]])
+        b = np.array([-7., 5.])
+        prob = cp.Problem(cp.Minimize(cp.quad_form(x, Q) + [3, -2] @ x + 6),
+                          [A @ x + b >= 0])
+        prog, _ = ConeMatrixStuffing(quad_obj=True, canon_backend=DIFFENGINE).apply(prob)
+        np.testing.assert_array_equal(prog.q.toarray(), [[3], [-2], [6]])
+        np.testing.assert_array_equal(prog.A.toarray(),
+                                      np.column_stack((A, b)).reshape(-1, 1, order="F"))
+        np.testing.assert_array_equal(prog.P.toarray(), (2 * Q).reshape(-1, 1, order="F"))
 
     def test_sum_keepdims(self) -> None:
         """An axis sum with keepdims=True keeps the reduced axis, as a column
@@ -321,19 +339,31 @@ class TestDiffengineSelection(BaseTest):
         self.assertAlmostEqual(prob.value, 0.0)
         self.assertItemsAlmostEqual(x.value, np.ones(3), places=4)
 
-    def test_backend_switch_invalidates_cache(self) -> None:
-        """An explicit canon_backend on a re-solve must not silently reuse the
-        chain cached for a different backend."""
+    def test_backend_switch(self) -> None:
+        """Switch a parameter-free solve to SciPy and back; each chain must match the request."""
+        self.enterContext(unittest.mock.patch.dict(os.environ))
+        os.environ.pop("CVXPY_DEFAULT_CANON_BACKEND", None)
         x = cp.Variable(3)
         prob = cp.Problem(cp.Minimize(cp.sum_squares(x - 1)), [x >= 0])
         prob.solve(solver=SOLVER)
         first = self._stuffing_backend(prob._cache.solving_chain)
-        self.assertNotEqual(first, DIFFENGINE)
-        prob.solve(solver=SOLVER, canon_backend=DIFFENGINE)
+        self.assertEqual(first, DIFFENGINE)  # the parameter-free default
+        prob.solve(solver=SOLVER, canon_backend=s.SCIPY_CANON_BACKEND)
         self.assertEqual(self._stuffing_backend(prob._cache.solving_chain),
-                         DIFFENGINE)
+                         s.SCIPY_CANON_BACKEND)
         prob.solve(solver=SOLVER)
         self.assertEqual(self._stuffing_backend(prob._cache.solving_chain), first)
+
+    def test_env_backend(self) -> None:
+        """An environment override compiles a parameter-free solve with SciPy's tensor path."""
+        x = cp.Variable(3)
+        prob = cp.Problem(cp.Minimize(cp.sum_squares(x - 1)), [x >= 0])
+        with unittest.mock.patch.dict(
+                os.environ, {"CVXPY_DEFAULT_CANON_BACKEND": s.SCIPY_CANON_BACKEND}):
+            prob.solve(solver=SOLVER)
+        self.assertIsNone(self._stuffing_backend(prob._cache.solving_chain))
+        self.assertIsInstance(prob._cache.param_prog, ParamConeProg)
+        self.assertItemsAlmostEqual(x.value, np.ones(3), places=4)
 
     def test_nd_problem_explicit_diffengine_raises(self) -> None:
         x = cp.Variable((2, 2, 2))

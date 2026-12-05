@@ -262,11 +262,13 @@ def _build_solving_chain(
             reductions.insert(0, CallbackParamFold() if params else EvalParams())
         else:
             reductions.insert(0, EvalParams())
-    else:
-        if canon_backend is None:
-            total_param_size = sum(p.size for p in problem.parameters())
-            if total_param_size >= DPP_PARAM_THRESHOLD:
-                canon_backend = COO_CANON_BACKEND
+    elif canon_backend is None:
+        params = problem.parameters()
+        if not params and requested_backend is None and _diffengine_eligible(
+                problem, gp, solver_instance):
+            canon_backend = DIFFENGINE_CANON_BACKEND
+        elif sum(p.size for p in params) >= DPP_PARAM_THRESHOLD:
+            canon_backend = COO_CANON_BACKEND
 
     # --- Canonicalization reductions (problem_form + solver_context) ---
     use_quad = True if solver_opts is None else solver_opts.get('use_quad_obj', True)

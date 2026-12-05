@@ -71,11 +71,8 @@ class DiffengineConeProg(ConeProg):
     A parameter-free problem takes the same path with an empty parameter
     vector, so the first extraction is also the last.
 
-    There are no parameter tensors here, and nothing that reaches this program
-    asks for them: the solver interfaces consume ``apply_parameters``' return
-    values and ask ``has_quad_obj``. ``ExtractDirectCones``, the one reduction
-    that does read tensors, is kept away by ``_diffengine_eligible``'s
-    ``dir_cone_kinds`` check.
+    Solver interfaces consume the concrete matrices. Only parameter-free
+    programs can also expose them as constant-column tensors.
     """
 
     def __init__(self, extractor, x, variables, var_id_to_col, constraints,
@@ -149,6 +146,30 @@ class DiffengineConeProg(ConeProg):
             "differentiation contract (problem.backward/derivative).")
 
 
+class _ConstantDiffengineConeProg(DiffengineConeProg):
+    """Expose the single constant column to consumers of the stuffing reduction.
+
+    Construct these sparse tensors on demand: solver interfaces use the
+    concrete matrices directly, including after a row layout is applied.
+    """
+
+    @property
+    def q(self):
+        m = self._matrices
+        return sp.csc_array(np.append(m.q, m.d)[:, None])
+
+    @property
+    def A(self):
+        m = self._matrices
+        Ab = sp.hstack((m.A, sp.csc_array(m.b[:, None])), format="csc")
+        return Ab.reshape((-1, 1), order="F").tocsc()
+
+    @property
+    def P(self):
+        P = self._matrices.P
+        return None if P is None else P.reshape((-1, 1), order="F").tocsc()
+
+
 def stuff_cone_program(problem, cons, inverse_data, quad_obj):
     """Stuff a problem by evaluating the expression trees with the C diff
     engine instead of building parameter tensors.
@@ -185,7 +206,8 @@ def stuff_cone_program(problem, cons, inverse_data, quad_obj):
     lower_bounds = extract_lower_bounds(variables, n)
     upper_bounds = extract_upper_bounds(variables, n)
 
-    new_prob = DiffengineConeProg(
+    prog_type = DiffengineConeProg if params else _ConstantDiffengineConeProg
+    new_prob = prog_type(
         extractor, x, variables, inverse_data.var_offsets, ordered_cons,
         params, inverse_data.param_id_map, matrices,
         lower_bounds=lower_bounds, upper_bounds=upper_bounds)
