@@ -115,8 +115,7 @@ class CUCLARABEL(ConicSolver):
         status = self.STATUS_MAP[str(solution.status)]
         attr[s.SOLVE_TIME] = solution.solve_time
         attr[s.NUM_ITERS] = solution.iterations
-        # more detailed statistics here when available
-        # attr[s.EXTRA_STATS] = solution.extra.FOO
+        attr[s.EXTRA_STATS] = {"solution": solution}
 
         if status in s.SOLUTION_PRESENT:
             primal_val = solution.obj_val

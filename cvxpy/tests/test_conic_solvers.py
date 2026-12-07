@@ -696,6 +696,17 @@ class TestCuClarabel(BaseTest):
         prob.solve(solver=cp.CUCLARABEL, max_iter=1)
         self.assertLessEqual(prob.solver_stats.num_iters, 1)
 
+    def test_cuclarabel_extra_stats(self) -> None:
+        """The Clarabel solution is exposed, so the duality gap and residuals can be read."""
+        x = cp.Variable(4)
+        prob = cp.Problem(cp.Minimize(cp.sum_squares(x - 1) + cp.norm1(x)), [cp.sum(x) == 2])
+        prob.solve(solver=cp.CUCLARABEL)
+        solution = prob.solver_stats.extra_stats["solution"]
+        self.assertEqual(solution.iterations, prob.solver_stats.num_iters)
+        self.assertAlmostEqual(solution.obj_val, solution.obj_val_dual, places=3)
+        self.assertLess(solution.r_prim, 1e-6)
+        self.assertLess(solution.r_dual, 1e-6)
+
     def test_cuclarabel_qp_nondiagonal_P(self) -> None:
         """A dense (non-diagonal) P must match CLARABEL; a triu-only P on GPU does not."""
         rng = np.random.default_rng(0)
