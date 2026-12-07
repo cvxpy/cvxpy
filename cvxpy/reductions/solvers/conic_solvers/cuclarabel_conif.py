@@ -205,9 +205,12 @@ class CUCLARABEL(ConicSolver):
 
         dims_to_solver_cones(jl, cones)
 
-        jl.verbose = bool(verbose)
+        # Forward solver_opts by name; a str value is a Julia Symbol, e.g. "cudss".
+        opts = {k: jl.Symbol(v) if isinstance(v, str) else v
+                for k, v in solver_opts.items() if k != "use_quad_obj"}
+        opts.setdefault("direct_solve_method", jl.Symbol("cudss"))
+        jl.settings = jl.Clarabel.Settings(**{**opts, "verbose": bool(verbose)})
         results = jl.seval("""
-        settings = Clarabel.Settings(direct_solve_method = :cudss, verbose = verbose)
         solver   = Clarabel.Solver(settings)
         solver   = Clarabel.setup!(solver, P,q,A,b,cones)
         Clarabel.solve!(solver)
