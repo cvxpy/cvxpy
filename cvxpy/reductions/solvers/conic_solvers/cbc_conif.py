@@ -98,6 +98,8 @@ class CBC(ConicSolver):
     def invert(self, solution, inverse_data):
         """Returns the solution to the original problem given the inverse_data.
         """
+        if s.EQ_DUAL in solution:
+            return super().invert(solution, inverse_data)
         status = solution['status']
 
         if status in s.SOLUTION_PRESENT:
@@ -127,12 +129,14 @@ class CBC(ConicSolver):
 
         # Constraints
         # eq
-        model += A[0:dims[s.EQ_DIM], :] * x == CyLPArray(b[0:dims[s.EQ_DIM]])
+        model.addConstraint(A[:dims[s.EQ_DIM], :] * x == CyLPArray(b[:dims[s.EQ_DIM]]),
+                            s.EQ_DUAL)
 
         # leq
         leq_start = dims[s.EQ_DIM]
         leq_end = dims[s.EQ_DIM] + dims[s.LEQ_DIM]
-        model += A[leq_start:leq_end, :] * x <= CyLPArray(b[leq_start:leq_end])
+        model.addConstraint(A[leq_start:leq_end, :] * x <= CyLPArray(b[leq_start:leq_end]),
+                            s.INEQ_DUAL)
 
         # Objective
         model.objective = c
@@ -222,6 +226,12 @@ class CBC(ConicSolver):
             solution["status"] = self.STATUS_MAP_LP[status]
             solution["primal"] = model.primalVariableSolution['x']
             solution["value"] = model.objectiveValue
+            if solution["status"] in s.SOLUTION_PRESENT:
+                # CLP returns derivatives with respect to the RHS of Ax = b and
+                # Ax <= b; CVXPY uses the multipliers of Ax - b.
+                prices = model.dualConstraintSolution
+                for group in (s.EQ_DUAL, s.INEQ_DUAL):
+                    solution[group] = -prices.get(group, np.empty(0))
 
         return solution
 

@@ -1673,13 +1673,13 @@ class TestCBC:
             return False
 
     def test_cbc_lp_0(self) -> None:
-        StandardTestLPs.test_lp_0(solver='CBC', duals=False)
+        StandardTestLPs.test_lp_0(solver='CBC')
 
     def test_cbc_lp_1(self) -> None:
-        StandardTestLPs.test_lp_1(solver='CBC', duals=False)
+        StandardTestLPs.test_lp_1(solver='CBC')
 
     def test_cbc_lp_2(self) -> None:
-        StandardTestLPs.test_lp_2(solver='CBC', duals=False)
+        StandardTestLPs.test_lp_2(solver='CBC')
 
     def test_cbc_lp_3(self) -> None:
         StandardTestLPs.test_lp_3(solver='CBC')
@@ -1688,7 +1688,17 @@ class TestCBC:
         StandardTestLPs.test_lp_4(solver='CBC')
 
     def test_cbc_lp_5(self) -> None:
-        StandardTestLPs.test_lp_5(solver='CBC', duals=False)
+        StandardTestLPs.test_lp_5(solver='CBC')
+
+    def test_cbc_does_not_return_mip_duals(self) -> None:
+        """An optimal integer solution must not expose LP relaxation multipliers."""
+        x = cp.Variable(2, integer=True)
+        capacity = cp.sum(x) <= 3.5
+        problem = cp.Problem(cp.Maximize(cp.sum(x)), [capacity, x >= 0])
+        problem.solve(solver=cp.CBC)
+        assert problem.status == cp.OPTIMAL
+        assert problem.value == pytest.approx(3)
+        assert capacity.dual_value is None
 
     def test_cbc_mi_lp_0(self) -> None:
         StandardTestLPs.test_mi_lp_0(solver='CBC')
@@ -1775,7 +1785,7 @@ class TestCBC:
         assert len(verbose_output.out) > len(quiet_output.out)
 
     def test_cbc_lp_bound_attr(self) -> None:
-        StandardTestLPs.test_lp_bound_attr(solver='CBC', duals=False)
+        StandardTestLPs.test_lp_bound_attr(solver='CBC')
 
 
 @unittest.skipUnless('GLPK' in INSTALLED_SOLVERS, 'GLPK is not installed.')
