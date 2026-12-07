@@ -1690,6 +1690,30 @@ class TestCBC:
     def test_cbc_lp_5(self) -> None:
         StandardTestLPs.test_lp_5(solver='CBC')
 
+    @pytest.mark.parametrize("presolve", ["on", "off"])
+    @pytest.mark.parametrize("direction", ["min", "max", "ignore"])
+    def test_cbc_lp_duals_with_native_sense(self, direction: str, presolve: str) -> None:
+        """Only the canonical CLP minimization supplies CVXPY row duals."""
+        x = cp.Variable()
+        lower, upper = x >= 1, x <= 3
+        problem = cp.Problem(cp.Minimize(x), [lower, upper])
+        problem.solve(solver=cp.CBC, optimizationDirection=direction, presolve=presolve)
+
+        assert problem.status == cp.OPTIMAL
+        assert problem.value == pytest.approx(float(x.value))
+        if direction == "min":
+            assert x.value == pytest.approx(1)
+            assert lower.dual_value == pytest.approx(1)
+            assert upper.dual_value == pytest.approx(0)
+        else:
+            if direction == "max":
+                assert x.value == pytest.approx(3)
+            else:
+                # With the objective ignored, either endpoint is valid.
+                assert 1 - 1e-8 <= x.value <= 3 + 1e-8
+            assert lower.dual_value is None
+            assert upper.dual_value is None
+
     def test_cbc_does_not_return_mip_duals(self) -> None:
         """An optimal integer solution must not expose LP relaxation multipliers."""
         x = cp.Variable(2, integer=True)

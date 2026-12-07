@@ -226,7 +226,8 @@ class CBC(ConicSolver):
             solution["status"] = self.STATUS_MAP_LP[status]
             solution["primal"] = model.primalVariableSolution['x']
             solution["value"] = model.objectiveValue
-            if solution["status"] in s.SOLUTION_PRESENT:
+            # A native sense override need not solve CVXPY's canonical problem.
+            if solution["status"] in s.SOLUTION_PRESENT and model.optimizationDirection == "min":
                 # CLP returns derivatives with respect to the RHS of Ax = b and
                 # Ax <= b; CVXPY uses the multipliers of Ax - b.
                 prices = model.dualConstraintSolution
