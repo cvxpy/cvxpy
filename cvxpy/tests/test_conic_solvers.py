@@ -1975,6 +1975,58 @@ class TestPDLP(unittest.TestCase):
         sth.solve(solver='PDLP', time_limit_sec=1.0)
 
 
+    def test_pdlp_diagonal_qp_primal_and_dual(self) -> None:
+        x = cp.Variable(2)
+        equality = cp.sum(x) == 1
+        objective = cp.quad_form(x, np.diag([1.0, 2.0]))
+        objective += np.array([1.0, -1.5]) @ x + 7
+        problem = cp.Problem(cp.Minimize(objective), [equality, x >= 0])
+        self.assertAlmostEqual(problem.solve(solver=cp.PDLP), 7.3125, places=5)
+        self.assertEqual(problem.status, cp.OPTIMAL)
+        np.testing.assert_allclose(x.value, [0.25, 0.75], atol=1e-6)
+        self.assertAlmostEqual(equality.dual_value, -1.5, places=5)
+
+    def test_pdlp_bounded_least_squares(self) -> None:
+        x = cp.Variable(3, bounds=[0, 1])
+        problem = cp.Problem(cp.Minimize(cp.sum_squares(x - [-2.0, 0.25, 2.0])))
+        self.assertAlmostEqual(problem.solve(solver=cp.PDLP), 5, places=5)
+        np.testing.assert_allclose(x.value, [0, 0.25, 1], atol=1e-6)
+
+    def test_pdlp_unconstrained_quadratic(self) -> None:
+        x = cp.Variable(2)
+        objective = cp.sum_squares(x) + np.array([-2.0, 2.0]) @ x + 4
+        problem = cp.Problem(cp.Minimize(objective))
+        data, _, _ = problem.get_problem_data(cp.PDLP)
+        self.assertEqual(data["num_constraints"], 0)
+        self.assertAlmostEqual(problem.solve(solver=cp.PDLP), 2, places=6)
+        np.testing.assert_allclose(x.value, [1, -1], atol=1e-6)
+
+    def test_pdlp_rejects_coupled_quadratic(self) -> None:
+        x = cp.Variable(2)
+        P = np.array([[2.0, 1.0], [1.0, 2.0]])
+        problem = cp.Problem(cp.Minimize(cp.quad_form(x, P)), [x >= 1])
+        with self.assertRaisesRegex(cp.error.SolverError, "diagonal quadratic"):
+            problem.solve(solver=cp.PDLP)
+
+    def test_pdlp_parameterized_quadratic(self) -> None:
+        x = cp.Variable(2)
+        P = cp.Parameter((2, 2), PSD=True)
+        problem = cp.Problem(cp.Minimize(cp.quad_form(x, P) - cp.sum(x)), [x <= 1])
+        for diagonal, expected in (
+            ([2.0, 4.0], [0.25, 0.125]),
+            ([4.0, 2.0], [0.125, 0.25]),
+            ([0.0, 0.0], [1.0, 1.0]),
+        ):
+            P.value = np.diag(diagonal)
+            problem.solve(solver=cp.PDLP, enforce_dpp=True)
+            self.assertEqual(problem.status, cp.OPTIMAL)
+            np.testing.assert_allclose(x.value, expected, atol=1e-6)
+
+        P.value = np.array([[2.0, 1.0], [1.0, 2.0]])
+        with self.assertRaisesRegex(cp.error.SolverError, "diagonal quadratic"):
+            problem.solve(solver=cp.PDLP, enforce_dpp=True)
+
+
 @unittest.skipUnless('QOCO' in INSTALLED_SOLVERS, 'QOCO is not installed.')
 class TestQOCO(BaseTest):
     """ Unit tests for QOCO. """
