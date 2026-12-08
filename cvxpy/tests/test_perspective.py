@@ -20,6 +20,9 @@ import pytest
 import cvxpy as cp
 from cvxpy.atoms.perspective import perspective
 from cvxpy.constraints.exponential import ExpCone
+from cvxpy.reductions.dcp2cone.dcp2cone import Dcp2Cone
+from cvxpy.reductions.subexpr_cache import StructuralKeyCache, expr_key
+from cvxpy.utilities.solver_context import SolverInfo
 
 SOLVER = cp.CLARABEL
 
@@ -38,6 +41,46 @@ def test_monotonicity():
 
     assert not p.is_decr(0)
     assert not p.is_decr(1)
+
+
+@pytest.mark.parametrize("change_recession", [False, True], ids=["inner", "recession"])
+def test_perspective_distinct_functions(change_recession):
+    """Change a function carried by a perspective and check for separate epigraphs.
+
+    In the recession case the cone models the same inner function, but the
+    two perspectives carry different data and should have distinct keys.
+    """
+    x, s = cp.Variable(), cp.Variable(nonneg=True)
+    if change_recession:
+        f = cp.abs(x)
+        first = perspective(f, s, f_recession=f)
+        second = perspective(f, s, f_recession=cp.maximum(x, -x))
+    else:
+        first, second = perspective(cp.square(x), s), perspective(cp.exp(x), s)
+
+    key_cache = StructuralKeyCache()
+    assert expr_key(first, key_cache) != expr_key(second, key_cache)
+
+    problem = cp.Problem(cp.Minimize(first + second))
+    reduced, _ = Dcp2Cone(solver_context=SolverInfo(solver=cp.CLARABEL)).apply(problem)
+    assert len(reduced.objective.expr.variables()) == 2
+
+
+def test_perspective_copy():
+    """Copy a perspective and check that replacement variables reach both functions."""
+    x, s = cp.Variable(), cp.Variable(nonneg=True)
+    y, t = cp.Variable(), cp.Variable(nonneg=True)
+    expr = perspective(cp.abs(x) + 1, s, f_recession=cp.abs(x))
+    shallow = expr.copy()
+    assert shallow.f is expr.f
+    assert shallow.f_recession is expr.f_recession
+    assert shallow.args[0] is s
+
+    y.value, t.value = -6, 2
+    for copied in (expr.copy(args=[t, y]), expr.tree_copy({id(s): t, id(x): y})):
+        assert copied.args[0] is t
+        np.testing.assert_allclose(copied.value, 8)
+        np.testing.assert_allclose(copied.f_recession.value, 6)
 
 
 @pytest.fixture(params=[2, 3, 4, -2, 0])

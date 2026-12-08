@@ -26,12 +26,15 @@ from cvxpy.error import SolverError
 from cvxpy.reductions.dcp2cone.canonicalizers.suppfunc_canon import (
     suppfunc_canon,
 )
+from cvxpy.reductions.dcp2cone.dcp2cone import Dcp2Cone
+from cvxpy.reductions.solvers.conic_solvers.clarabel_conif import CLARABEL
 from cvxpy.reductions.solvers.conic_solvers.conic_solver import ConicSolver
 from cvxpy.reductions.solvers.conic_solvers.copt_conif import COPT
 from cvxpy.reductions.solvers.conic_solvers.scs_conif import (
     scs_psdvec_to_psdmat,
 )
 from cvxpy.reductions.solvers.conic_solvers.sdpa_conif import SDPA
+from cvxpy.reductions.subexpr_cache import StructuralKeyCache, UncacheableError, expr_key
 from cvxpy.tests.base_test import BaseTest
 from cvxpy.transforms.suppfunc import (
     _coniclift,
@@ -62,6 +65,32 @@ class TestSupportFunctions(BaseTest):
         cvxpy.transforms.suppfunc
         cvxpy.reductions.dcp2cone.canonicalizers.suppfunc_canon
     """
+
+    def test_distinct_support_functions_are_uncacheable(self) -> None:
+        """Use two intervals with the same direction and check for separate epigraphs."""
+        x, y = cp.Variable(), cp.Variable()
+        first = cp.suppfunc(x, [x >= 0, x <= 1])(y)
+        second = cp.suppfunc(x, [x >= 0, x <= 10])(y)
+        key_cache = StructuralKeyCache()
+        for atom in (first, second):
+            with pytest.raises(UncacheableError):
+                expr_key(atom, key_cache)
+
+        problem = cp.Problem(cp.Minimize(first + second))
+        reduced, _ = Dcp2Cone(solver_context=_solver_context(CLARABEL)).apply(problem)
+        assert len(reduced.objective.expr.variables()) == 2
+
+    def test_copy_preserves_support_set_and_value_options(self) -> None:
+        """Copy an interval support function onto a new direction and check its metadata."""
+        x, y, z = cp.Variable(), cp.Variable(), cp.Variable()
+        support = cp.suppfunc(x, [x >= 0, x <= 1])
+        atom = support(y, value_solve_kwargs={"solver": cp.SCS, "eps": 1e-7})
+        copied = atom.copy(args=[z])
+
+        assert copied.args[0] is z
+        assert copied._parent is support
+        assert copied._value_solve_kwargs == atom._value_solve_kwargs
+        assert copied._value_solve_kwargs is not atom._value_solve_kwargs
 
     def test_Rn(self) -> None:
         np.random.seed(0)

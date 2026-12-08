@@ -51,6 +51,25 @@ class perspective(Atom):
         self.f_recession = f_recession
         super(perspective, self).__init__(s, *f.variables())
 
+    def get_data(self):
+        return [self.f, self.f_recession]
+
+    def copy(self, args=None, id_objects=None):
+        """Copy the perspective and substitute replacement variables in its functions."""
+        if id_objects is not None and id(self) in id_objects:
+            return id_objects[id(self)]
+        if args is None:
+            return type(self)(self.f, self.args[0], self.f_recession)
+
+        assert len(args) == len(self.args)
+        replacements = {} if id_objects is None else dict(id_objects)
+        replacements.update((id(old), new) for old, new in zip(self.args[1:], args[1:]))
+        f = self.f.tree_copy(id_objects=replacements)
+        recession = self.f_recession
+        if recession is not None:
+            recession = recession.tree_copy(id_objects=replacements)
+        return type(self)(f, args[0], recession)
+
     def _supports_diffengine(self) -> bool:
         # perspective_canon compiles f through its own chain, substituting the
         # parameter values in force at canonicalization time. f is not in
