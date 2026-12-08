@@ -2328,6 +2328,16 @@ class TestAtoms(BaseTest):
         prob = cp.Problem(cp.Maximize(cp.cumprod(p) @ cp.square(y)))
         assert not prob.is_dcp()
 
+        # Along an axis of length one cumprod is the identity, so the
+        # argument's sign is kept.
+        p = cp.Parameter((1, 2), nonpos=True)
+        assert cp.cumprod(p, axis=0).is_nonpos()
+        assert not cp.cumprod(p, axis=1).is_nonpos()
+        y = cp.Variable((1, 2))
+        objective = cp.sum(cp.multiply(cp.cumprod(p, axis=0), cp.square(y)))
+        assert cp.Problem(cp.Maximize(objective)).is_dcp()
+        assert cp.cumprod(cp.Variable(1, nonpos=True)).is_nonpos()
+
     def test_kron_expr(self) -> None:
         """Test the kron atom.
         """
