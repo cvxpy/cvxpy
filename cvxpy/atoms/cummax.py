@@ -15,6 +15,7 @@ limitations under the License.
 """
 
 import numpy as np
+import scipy.sparse as sp
 
 from cvxpy.atoms.atom import Atom
 from cvxpy.atoms.axis_atom import AxisAtom
@@ -51,27 +52,21 @@ class cummax(AxisAtom):
         Returns:
             A list of SciPy CSC sparse matrices or None.
         """
-        return self._axis_grad(values)
-
-    def _column_grad(self, value):
-        """Gives the (sub/super)gradient of the atom w.r.t. a column argument.
-
-        Matrix expressions are vectorized, so the gradient is a matrix.
-
-        Args:
-            value: A numeric value for a column.
-
-        Returns:
-            A NumPy ndarray or None.
-        """
-        # Grad: 1 wherever maximum changes.
-        value = np.array(value).ravel(order='F')
-        maxes = np.maximum.accumulate(value)
-        D = np.zeros((value.size, 1))
-        D[0] = 1
-        if value.size > 1:
-            D[1:] = maxes[1:] > maxes[:-1]
-        return D
+        # Each output entry equals the input entry holding the running
+        # maximum so far along the axis, so its gradient is 1 there.
+        value = np.asarray(values[0], dtype=float)
+        idx = np.arange(value.size).reshape(value.shape, order='F')
+        value = np.moveaxis(value, self.axis, -1)
+        idx = np.moveaxis(idx, self.axis, -1)
+        maxes = np.maximum.accumulate(value, axis=-1)
+        steps = np.arange(value.shape[-1])
+        argmax = np.maximum.accumulate(np.where(value == maxes, steps, 0), axis=-1)
+        rows = np.take_along_axis(idx, argmax, axis=-1)
+        rows = np.moveaxis(rows, -1, self.axis).ravel(order='F')
+        cols = np.arange(value.size)
+        D = sp.csc_array((np.ones(value.size), (rows, cols)),
+                         shape=(value.size, value.size))
+        return [D]
 
     def sign_from_args(self) -> tuple[bool, bool]:
         """Returns sign (is positive, is negative) of the expression.
