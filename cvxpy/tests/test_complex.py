@@ -1254,8 +1254,6 @@ class TestComplex(BaseTest):
 
 
 class TestComplexQuadOverLin:
-    """Tests for Complex2Real canonicalization of quad_over_lin."""
-
     _BACKENDS = (cp.CPP_CANON_BACKEND, cp.SCIPY_CANON_BACKEND, cp.COO_CANON_BACKEND)
     _V1 = np.array([1.0 - 2j, 3.0 + 4j, -0.5 + 1.5j])
     _Z2 = np.array([[1.0 + 1j, 2.0 + 1j, 3.0 + 1j], [4.0 + 1j, 0.5 + 1j, 2.5 + 1j]])
@@ -1274,7 +1272,6 @@ class TestComplexQuadOverLin:
     ) -> None:
         expected = np.sum(np.abs(val) ** 2, axis=axis, keepdims=keepdims) / divisor
 
-        # Conic path (expr <= t).
         Z = cp.Variable(val.shape, complex=True)
         expr = cp.quad_over_lin(Z, divisor, axis=axis, keepdims=keepdims)
         assert expr.shape == np.asarray(expected).shape
@@ -1285,7 +1282,6 @@ class TestComplexQuadOverLin:
         np.testing.assert_allclose(t.value, expected, rtol=1e-5, atol=1e-5)
         np.testing.assert_allclose(expr.value, expected, rtol=1e-5, atol=1e-5)
 
-        # QP path (quad_over_lin in objective).
         Z_qp = cp.Variable(val.shape, complex=True)
         expr_qp = cp.quad_over_lin(Z_qp, divisor, axis=axis, keepdims=keepdims)
         obj_expr = expr_qp if expr_qp.ndim == 0 else cp.sum(expr_qp)
@@ -1301,7 +1297,6 @@ class TestComplexQuadOverLin:
         self._assert_conic_and_qp(np.array(3 + 4j), None, keepdims, backend)
 
     def test_quad_over_lin_pure_imaginary_scaled_real(self) -> None:
-        """Pure imaginary 1j * real_var expressions solve in conic and QP form."""
         y, t = cp.Variable(), cp.Variable()
         conic = cp.Problem(cp.Minimize(t), [y == -3.0, cp.quad_over_lin(1j * y, 2.0) <= t])
         conic.solve(solver=cp.CLARABEL)
@@ -1316,7 +1311,6 @@ class TestComplexQuadOverLin:
         assert np.isclose(qp.value, 7.0, atol=1e-5)
 
     def test_quad_over_lin_pure_imaginary_var(self) -> None:
-        """Pure imaginary Variables canonicalize without a real component."""
         z0 = cp.Variable(imag=True)
         p0 = cp.Problem(cp.Minimize(cp.quad_over_lin(z0, 2.0)), [z0 == -3j])
         p0.solve(solver=cp.CLARABEL)
@@ -1332,7 +1326,6 @@ class TestComplexQuadOverLin:
         np.testing.assert_allclose(t.value, np.sum(np.abs(Z_val) ** 2, axis=1) / 2.0, atol=1e-5)
 
     def test_quad_over_lin_pure_real_in_complex_problem(self) -> None:
-        """Real quad_over_lin works inside a problem with complex variables."""
         X, X_val = cp.Variable((2, 3)), self._Z2.real
         z, t = cp.Variable(complex=True), cp.Variable(2)
         prob = cp.Problem(
@@ -1358,13 +1351,12 @@ class TestComplexQuadOverLin:
     def test_quad_over_lin_3d(self, axis, keepdims: bool) -> None:
         self._assert_conic_and_qp(self._Z3, axis, keepdims, cp.SCIPY_CANON_BACKEND, divisor=2.5)
 
-    def test_quad_over_lin_3d_keepdims_preserves_ndim(self) -> None:
-        """3-D quad_over_lin(axis=None, keepdims=True) stays 3-D through Complex2Real."""
+    def test_quad_over_lin_3d_keepdims_supports_axis2_reduction(self) -> None:
         Z = cp.Variable((2, 3, 4), complex=True)
         q = cp.quad_over_lin(Z, 2.0, axis=None, keepdims=True)
         assert q.shape == (1, 1, 1)
-        # Reducing axis=2 fails inside Complex2Real if q collapsed to 2-D.
-        prob = cp.Problem(cp.Minimize(cp.sum(q, axis=2)[0, 0]), [Z == self._Z3])
+        axis2_sum = cp.sum(q, axis=2)[0, 0]
+        prob = cp.Problem(cp.Minimize(axis2_sum), [Z == self._Z3])
         prob.solve(solver=cp.CLARABEL, canon_backend=cp.SCIPY_CANON_BACKEND)
         assert prob.status == cp.OPTIMAL
         assert np.isclose(prob.value, np.sum(np.abs(self._Z3) ** 2) / 2.0, atol=1e-5)
@@ -1377,7 +1369,6 @@ class TestComplexQuadOverLin:
         self._assert_conic_and_qp(self._Z3, (0, 2), True, cp.COO_CANON_BACKEND, divisor=2.5)
 
     def test_quad_over_lin_default_backend_no_cpp_fallback_warning(self) -> None:
-        """Default 2-D complex quad_over_lin uses CPP without fallback warnings."""
         with warnings.catch_warnings(record=True) as recorded:
             warnings.simplefilter("always")
             self._assert_conic_and_qp(self._Z2, 1, True, None)
@@ -1385,7 +1376,6 @@ class TestComplexQuadOverLin:
 
     @pytest.mark.parametrize("backend", _BACKENDS)
     def test_quad_over_lin_variable_divisor(self, backend: str) -> None:
-        """Variable pos=True divisor optimizes jointly with complex numerator."""
         Z = cp.Variable((2, 3), complex=True)
         y, t = cp.Variable(pos=True), cp.Variable(2)
         prob = cp.Problem(
@@ -1401,7 +1391,6 @@ class TestComplexQuadOverLin:
         np.testing.assert_allclose(t.value, expected_t, rtol=1e-5, atol=1e-5)
 
     def test_quad_over_lin_sum_squares_keepdims(self) -> None:
-        """sum_squares delegates to quad_over_lin and respects axis and keepdims."""
         Z, t = cp.Variable((2, 3), complex=True), cp.Variable((1, 3))
         prob = cp.Problem(
             cp.Minimize(cp.sum(t)),
@@ -1414,7 +1403,6 @@ class TestComplexQuadOverLin:
 
     @pytest.mark.parametrize("backend", _BACKENDS)
     def test_quad_over_lin_dpp_numerator_2d(self, backend: str) -> None:
-        """Complex Parameter in numerator is DPP and updates across re-solves."""
         Z = cp.Variable((2, 3), complex=True)
         P = cp.Parameter((2, 3), complex=True)
         t = cp.Variable(2)
@@ -1441,7 +1429,6 @@ class TestComplexQuadOverLin:
     def test_quad_over_lin_dpp_numerator_3d_var_divisor(
         self, axis, keepdims: bool, t_shape: tuple[int, ...], backend: str
     ) -> None:
-        """3-D complex Parameter numerator with Variable divisor stays DPP across re-solves."""
         P = cp.Parameter((2, 3, 4), complex=True)
         Z = cp.Variable((2, 3, 4), complex=True)
         y, t = cp.Variable(pos=True), cp.Variable(t_shape)
@@ -1464,7 +1451,6 @@ class TestComplexQuadOverLin:
 
     @pytest.mark.parametrize("backend", _BACKENDS)
     def test_quad_over_lin_param_divisor(self, backend: str) -> None:
-        """Parameter divisor is DCP (not DPP) and re-solves with ignore_dpp=True."""
         p_div = cp.Parameter(pos=True)
         Z, t = cp.Variable((2, 3), complex=True), cp.Variable(2)
         prob = cp.Problem(
