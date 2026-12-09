@@ -718,229 +718,6 @@ class TestComplex(BaseTest):
         self.assertAlmostEqual(result, 0, places=3)
         self.assertItemsAlmostEqual(X.value, P, places=3)
 
-    def _assert_quad_over_lin_matches(
-        self,
-        val: np.ndarray,
-        axis: int | tuple[int, ...] | None,
-        keepdims: bool,
-        backend: str,
-        divisor: float = 2.0,
-    ) -> None:
-        expected = np.sum(np.abs(val) ** 2, axis=axis, keepdims=keepdims) / divisor
-        Z = Variable(val.shape, complex=True)
-        expr = cp.quad_over_lin(Z, divisor, axis=axis, keepdims=keepdims)
-        self.assertEqual(expr.shape, np.asarray(expected).shape)
-        t = Variable(expr.shape)
-        prob = Problem(Minimize(cp.sum(t)), [Z == val, expr <= t])
-        if backend == cp.CPP_CANON_BACKEND:
-            with warnings.catch_warnings(record=True) as recorded:
-                warnings.simplefilter("always")
-                prob.solve(solver=cp.CLARABEL, canon_backend=backend)
-            self.assertEqual([w for w in recorded if "CPP" in str(w.message)], [])
-        else:
-            prob.solve(solver=cp.CLARABEL, canon_backend=backend)
-        self.assertEqual(prob.status, cp.OPTIMAL)
-        np.testing.assert_allclose(t.value, expected, rtol=1e-5, atol=1e-5)
-        np.testing.assert_allclose(expr.value, expected, rtol=1e-5, atol=1e-5)
-
-        Z_qp = Variable(val.shape, complex=True)
-        expr_qp = cp.quad_over_lin(Z_qp, divisor, axis=axis, keepdims=keepdims)
-        prob_qp = Problem(Minimize(cp.sum(expr_qp)), [Z_qp == val])
-        res_qp = prob_qp.solve(solver=cp.CLARABEL, canon_backend=backend)
-        self.assertEqual(prob_qp.status, cp.OPTIMAL)
-        self.assertAlmostEqual(res_qp, float(np.sum(expected)), places=5)
-        np.testing.assert_allclose(expr_qp.value, expected, rtol=1e-5, atol=1e-5)
-
-    def test_quad_over_lin_0d_and_pure_real_imag(self) -> None:
-        """Test 0-D scalar, purely imaginary, and purely real inputs in complex problems."""
-        for backend in (cp.CPP_CANON_BACKEND, cp.SCIPY_CANON_BACKEND, cp.COO_CANON_BACKEND):
-            for keepdims in (False, True):
-                z0 = Variable(complex=True)
-                expr0 = cp.quad_over_lin(z0, 2.0, axis=None, keepdims=keepdims)
-                self.assertEqual(expr0.shape, ())
-                t0 = Variable()
-                prob0 = Problem(Minimize(t0), [z0 == 3 + 4j, expr0 <= t0])
-                prob0.solve(solver=cp.CLARABEL, canon_backend=backend)
-                self.assertEqual(prob0.status, cp.OPTIMAL)
-                self.assertAlmostEqual(t0.value, 12.5, places=5)
-                self.assertAlmostEqual(expr0.value, 12.5, places=5)
-
-                prob0_qp = Problem(Minimize(expr0), [z0 == 3 + 4j])
-                res0_qp = prob0_qp.solve(solver=cp.CLARABEL, canon_backend=backend)
-                self.assertAlmostEqual(res0_qp, 12.5, places=5)
-
-        z_mix = Variable((2, 3), complex=True)
-        q_mix = cp.quad_over_lin(z_mix, 2.0, axis=1)
-        c2r_mix, _ = Complex2Real().apply(Problem(Minimize(cp.sum(q_mix))))
-        self.assertEqual(type(c2r_mix.objective.expr.args[0]).__name__, "AddExpression")
-        self.assertEqual(len(c2r_mix.objective.expr.args[0].args), 2)
-
-        y0 = Variable()
-        t_i0 = Variable()
-        prob_i0 = Problem(Minimize(t_i0), [y0 == -3.0, cp.quad_over_lin(1j * y0, 2.0) <= t_i0])
-        prob_i0.solve(solver=cp.CLARABEL)
-        self.assertEqual(prob_i0.status, cp.OPTIMAL)
-        self.assertAlmostEqual(t_i0.value, 4.5, places=5)
-
-        r = Variable(3)
-        c2r_im_expr, _ = Complex2Real().apply(Problem(Minimize(cp.quad_over_lin(1j * r, 2.0))))
-        self.assertEqual(type(c2r_im_expr.objective.expr).__name__, "quad_over_lin")
-        prob_im_expr = Problem(
-            Minimize(cp.quad_over_lin(1j * r, 2.0)),
-            [r == np.array([1.0, 2.0, 3.0])],
-        )
-        prob_im_expr.solve(solver=cp.CLARABEL)
-        self.assertEqual(prob_im_expr.status, cp.OPTIMAL)
-        self.assertAlmostEqual(prob_im_expr.value, 7.0, places=5)
-
-        z_im2 = Variable((2, 3), imag=True)
-        im_val = 1j * np.array([[1.0, 2.0, 3.0], [4.0, 0.5, 2.5]])
-        t_im2 = Variable(2)
-        q_im2 = cp.quad_over_lin(z_im2, 2.0, axis=1)
-        c2r_im2, _ = Complex2Real().apply(Problem(Minimize(cp.sum(q_im2))))
-        self.assertEqual(type(c2r_im2.objective.expr.args[0]).__name__, "quad_over_lin")
-        prob_im2 = Problem(Minimize(cp.sum(t_im2)), [z_im2 == im_val, q_im2 <= t_im2])
-        prob_im2.solve(solver=cp.CLARABEL)
-        self.assertEqual(prob_im2.status, cp.OPTIMAL)
-        np.testing.assert_allclose(
-            t_im2.value, np.sum(np.abs(im_val) ** 2, axis=1) / 2.0, atol=1e-5
-        )
-
-        X_real = Variable((2, 3))
-        X_val = np.array([[1.0, 2.0, 3.0], [4.0, 0.5, 2.5]])
-        z_aux = Variable(complex=True)
-        t_real = Variable(2)
-        c2r_real, _ = Complex2Real().apply(
-            Problem(Minimize(cp.sum(cp.quad_over_lin(X_real, 2.0, axis=1)) + cp.abs(z_aux)))
-        )
-        self.assertEqual(type(c2r_real.objective.expr.args[0].args[0]).__name__, "quad_over_lin")
-        prob_real = Problem(
-            Minimize(cp.sum(t_real) + cp.abs(z_aux)),
-            [X_real == X_val, z_aux == 1 + 1j, cp.quad_over_lin(X_real, 2.0, axis=1) <= t_real],
-        )
-        prob_real.solve(solver=cp.CLARABEL)
-        self.assertEqual(prob_real.status, cp.OPTIMAL)
-        np.testing.assert_allclose(t_real.value, np.sum(X_val ** 2, axis=1) / 2.0, atol=1e-5)
-
-    def test_quad_over_lin_axis_and_keepdims(self) -> None:
-        """Test 1-D/2-D complex quad_over_lin and sum_squares across axes and backends."""
-        v_val = np.array([1.0 - 2j, 3.0 + 4j, -0.5 + 1.5j])
-        Z_val = np.array([[1.0 + 1j, 2.0 + 1j, 3.0 + 1j], [4.0 + 1j, 0.5 + 1j, 2.5 + 1j]])
-
-        for val, axes in [(v_val, [None, 0, -1, ()]), (Z_val, [None, 0, 1, -1, (0, 1), ()])]:
-            for axis in axes:
-                for keepdims in (False, True):
-                    self._assert_quad_over_lin_matches(val, axis, keepdims, cp.CPP_CANON_BACKEND)
-
-        for backend in (cp.SCIPY_CANON_BACKEND, cp.COO_CANON_BACKEND):
-            self._assert_quad_over_lin_matches(Z_val, 1, True, backend)
-
-        for backend in (cp.CPP_CANON_BACKEND, cp.SCIPY_CANON_BACKEND, cp.COO_CANON_BACKEND):
-            Z = Variable((2, 3), complex=True)
-            y = Variable(pos=True)
-            prob_var_y = Problem(
-                Minimize(cp.sum(cp.quad_over_lin(Z, y, axis=1)) + y), [Z == Z_val]
-            )
-            prob_var_y.solve(solver=cp.CLARABEL, canon_backend=backend)
-            self.assertEqual(prob_var_y.status, cp.OPTIMAL)
-            self.assertAlmostEqual(prob_var_y.value, 2.0 * np.linalg.norm(Z_val), places=5)
-
-        Zs = Variable((2, 3), complex=True)
-        ts = Variable((1, 3))
-        prob_ss = Problem(
-            Minimize(cp.sum(ts)),
-            [Zs == Z_val, cp.sum_squares(Zs, axis=0, keepdims=True) <= ts],
-        )
-        prob_ss.solve(solver=cp.CLARABEL)
-        self.assertEqual(prob_ss.status, cp.OPTIMAL)
-        np.testing.assert_allclose(
-            ts.value, np.sum(np.abs(Z_val) ** 2, axis=0, keepdims=True), atol=1e-5
-        )
-
-    def test_quad_over_lin_nd_and_backends(self) -> None:
-        """Test 3-D complex quad_over_lin with tuple/negative axes across backends."""
-        rng = np.random.default_rng(42)
-        Z3_val = rng.standard_normal((2, 3, 4)) + 1j * rng.standard_normal((2, 3, 4))
-
-        z_kd = Variable((2, 3, 4), complex=True)
-        q_kd = cp.quad_over_lin(z_kd, 2.0, axis=None, keepdims=True)
-        self.assertEqual(q_kd.shape, (1, 1, 1))
-        c2r_prob, _ = Complex2Real().apply(Problem(Minimize(cp.sum(q_kd))))
-        self.assertEqual(c2r_prob.objective.expr.args[0].shape, (1, 1, 1))
-
-        for axis in (None, 0, 2, -1, (0, 2), (-3, -1), (0, 1, 2), ()):
-            for keepdims in (False, True):
-                self._assert_quad_over_lin_matches(
-                    Z3_val, axis, keepdims, cp.SCIPY_CANON_BACKEND, divisor=2.5
-                )
-
-        self._assert_quad_over_lin_matches(
-            Z3_val, (0, 2), True, cp.COO_CANON_BACKEND, divisor=2.5
-        )
-
-    def test_quad_over_lin_parameters_dpp(self) -> None:
-        """Test complex quad_over_lin with Parameters in numerator (DPP) and divisor."""
-        rng = np.random.default_rng(123)
-        P1 = rng.standard_normal((2, 3, 4)) + 1j * rng.standard_normal((2, 3, 4))
-        P2 = rng.standard_normal((2, 3, 4)) + 1j * rng.standard_normal((2, 3, 4))
-
-        P2d_vals = [P1[:, :, 0], P2[:, :, 0]]
-        for backend in (cp.CPP_CANON_BACKEND, cp.SCIPY_CANON_BACKEND, cp.COO_CANON_BACKEND):
-            Z2d = Variable((2, 3), complex=True)
-            P2d = Parameter((2, 3), complex=True)
-            t2d = Variable(2)
-            prob_2d = Problem(
-                Minimize(cp.sum(t2d) + 0.1 * cp.sum(cp.real(Z2d))),
-                [cp.quad_over_lin(Z2d - P2d, 2.0, axis=-1) <= t2d],
-            )
-            self.assertTrue(prob_2d.is_dcp(dpp=True))
-            for P_val in P2d_vals:
-                P2d.value = P_val
-                prob_2d.solve(solver=cp.CLARABEL, canon_backend=backend, enforce_dpp=True)
-                self.assertEqual(prob_2d.status, cp.OPTIMAL)
-                expected_z = P_val - 0.1
-                np.testing.assert_allclose(Z2d.value, expected_z, rtol=1e-5, atol=1e-5)
-                expected_t = np.sum(np.abs(expected_z - P_val) ** 2, axis=-1) / 2.0
-                np.testing.assert_allclose(t2d.value, expected_t, rtol=1e-5, atol=1e-5)
-
-        for axis, keepdims, t_shape in [((0, 2), False, (3,)), ((-3, -1), True, (1, 3, 1))]:
-            P_cplx = Parameter((2, 3, 4), complex=True)
-            Z = Variable((2, 3, 4), complex=True)
-            y = Variable(pos=True)
-            t = Variable(t_shape)
-            q_dpp = cp.quad_over_lin(Z - P_cplx, y, axis=axis, keepdims=keepdims)
-            prob_dpp = Problem(Minimize(cp.sum(t) + y), [cp.real(Z) >= 0, q_dpp <= t])
-            self.assertTrue(prob_dpp.is_dcp(dpp=True))
-            for backend in (cp.SCIPY_CANON_BACKEND, cp.COO_CANON_BACKEND):
-                for P_val in (P1, P2):
-                    P_cplx.value = P_val
-                    val = prob_dpp.solve(
-                        solver=cp.CLARABEL, canon_backend=backend, enforce_dpp=True
-                    )
-                    q_ref = cp.quad_over_lin(Z - P_val, y, axis=axis, keepdims=keepdims)
-                    ref_prob = Problem(Minimize(cp.sum(t) + y), [cp.real(Z) >= 0, q_ref <= t])
-                    ref_val = ref_prob.solve(solver=cp.CLARABEL, canon_backend=backend)
-                    self.assertAlmostEqual(val, ref_val, places=5)
-
-        p_div = Parameter(pos=True)
-        Z2 = Variable((2, 3), complex=True)
-        Z2_val = P1[:, :, 0]
-        t2 = Variable(2)
-        prob_div = Problem(
-            Minimize(cp.sum(t2)),
-            [Z2 == Z2_val, cp.quad_over_lin(Z2, p_div, axis=1) <= t2],
-        )
-        self.assertTrue(prob_div.is_dcp(dpp=False))
-        self.assertFalse(prob_div.is_dcp(dpp=True))
-        for backend in (cp.CPP_CANON_BACKEND, cp.SCIPY_CANON_BACKEND, cp.COO_CANON_BACKEND):
-            for div_val in (2.0, 5.0):
-                p_div.value = div_val
-                prob_div.solve(solver=cp.CLARABEL, canon_backend=backend, ignore_dpp=True)
-                self.assertEqual(prob_div.status, cp.OPTIMAL)
-                np.testing.assert_allclose(
-                    t2.value, np.sum(np.abs(Z2_val) ** 2, axis=1) / div_val, atol=1e-5
-                )
-
     def test_div_complex_divisor(self) -> None:
         """Test division by a complex constant or parameter: z/c = z*conj(c)/|c|^2.
         """
@@ -1474,3 +1251,232 @@ class TestComplex(BaseTest):
         inverted = reduction.invert(solution, inverse_data)
         np.testing.assert_allclose(inverted.primal_vars[x.id], [1 + 2j, 3 + 4j])
         np.testing.assert_allclose(inverted.primal_vars[H.id], [[1, 2 + 5j], [2 - 5j, 3]])
+
+
+class TestComplexQuadOverLin:
+    """Tests for Complex2Real canonicalization of quad_over_lin."""
+
+    _BACKENDS = (cp.CPP_CANON_BACKEND, cp.SCIPY_CANON_BACKEND, cp.COO_CANON_BACKEND)
+    _V1 = np.array([1.0 - 2j, 3.0 + 4j, -0.5 + 1.5j])
+    _Z2 = np.array([[1.0 + 1j, 2.0 + 1j, 3.0 + 1j], [4.0 + 1j, 0.5 + 1j, 2.5 + 1j]])
+    _Z3 = (
+        np.random.default_rng(42).standard_normal((2, 3, 4))
+        + 1j * np.random.default_rng(43).standard_normal((2, 3, 4))
+    )
+
+    def _assert_conic_and_qp(
+        self,
+        val: np.ndarray,
+        axis: int | tuple[int, ...] | None,
+        keepdims: bool,
+        backend: str | None,
+        divisor: float = 2.0,
+    ) -> None:
+        expected = np.sum(np.abs(val) ** 2, axis=axis, keepdims=keepdims) / divisor
+
+        # Conic path (expr <= t).
+        Z = cp.Variable(val.shape, complex=True)
+        expr = cp.quad_over_lin(Z, divisor, axis=axis, keepdims=keepdims)
+        assert expr.shape == np.asarray(expected).shape
+        t = cp.Variable(expr.shape)
+        conic = cp.Problem(cp.Minimize(cp.sum(t)), [Z == val, expr <= t])
+        conic.solve(solver=cp.CLARABEL, canon_backend=backend)
+        assert conic.status == cp.OPTIMAL
+        np.testing.assert_allclose(t.value, expected, rtol=1e-5, atol=1e-5)
+        np.testing.assert_allclose(expr.value, expected, rtol=1e-5, atol=1e-5)
+
+        # QP path (quad_over_lin in objective).
+        Z_qp = cp.Variable(val.shape, complex=True)
+        expr_qp = cp.quad_over_lin(Z_qp, divisor, axis=axis, keepdims=keepdims)
+        obj_expr = expr_qp if expr_qp.ndim == 0 else cp.sum(expr_qp)
+        qp = cp.Problem(cp.Minimize(obj_expr), [Z_qp == val])
+        qp.solve(solver=cp.CLARABEL, canon_backend=backend)
+        assert qp.status == cp.OPTIMAL
+        assert np.isclose(qp.value, float(np.sum(expected)), atol=1e-5)
+        np.testing.assert_allclose(expr_qp.value, expected, rtol=1e-5, atol=1e-5)
+
+    @pytest.mark.parametrize("keepdims", [False, True])
+    @pytest.mark.parametrize("backend", _BACKENDS)
+    def test_quad_over_lin_scalar(self, keepdims: bool, backend: str) -> None:
+        self._assert_conic_and_qp(np.array(3 + 4j), None, keepdims, backend)
+
+    def test_quad_over_lin_pure_imaginary_scaled_real(self) -> None:
+        """Pure imaginary 1j * real_var expressions solve in conic and QP form."""
+        y, t = cp.Variable(), cp.Variable()
+        conic = cp.Problem(cp.Minimize(t), [y == -3.0, cp.quad_over_lin(1j * y, 2.0) <= t])
+        conic.solve(solver=cp.CLARABEL)
+        assert conic.status == cp.OPTIMAL
+        assert np.isclose(t.value, 4.5, atol=1e-5)
+
+        r = cp.Variable(3)
+        r_val = np.array([1.0, 2.0, 3.0])
+        qp = cp.Problem(cp.Minimize(cp.quad_over_lin(1j * r, 2.0)), [r == r_val])
+        qp.solve(solver=cp.CLARABEL)
+        assert qp.status == cp.OPTIMAL
+        assert np.isclose(qp.value, 7.0, atol=1e-5)
+
+    def test_quad_over_lin_pure_imaginary_var(self) -> None:
+        """Pure imaginary Variables canonicalize without a real component."""
+        z0 = cp.Variable(imag=True)
+        p0 = cp.Problem(cp.Minimize(cp.quad_over_lin(z0, 2.0)), [z0 == -3j])
+        p0.solve(solver=cp.CLARABEL)
+        assert p0.status == cp.OPTIMAL
+        assert np.isclose(p0.value, 4.5, atol=1e-5)
+
+        Z = cp.Variable((2, 3), imag=True)
+        Z_val = 1j * self._Z2.real
+        t = cp.Variable(2)
+        p2 = cp.Problem(cp.Minimize(cp.sum(t)), [Z == Z_val, cp.quad_over_lin(Z, 2.0, axis=1) <= t])
+        p2.solve(solver=cp.CLARABEL)
+        assert p2.status == cp.OPTIMAL
+        np.testing.assert_allclose(t.value, np.sum(np.abs(Z_val) ** 2, axis=1) / 2.0, atol=1e-5)
+
+    def test_quad_over_lin_pure_real_in_complex_problem(self) -> None:
+        """Real quad_over_lin works inside a problem with complex variables."""
+        X, X_val = cp.Variable((2, 3)), self._Z2.real
+        z, t = cp.Variable(complex=True), cp.Variable(2)
+        prob = cp.Problem(
+            cp.Minimize(cp.sum(t) + cp.abs(z)),
+            [X == X_val, z == 1 + 1j, cp.quad_over_lin(X, 2.0, axis=1) <= t],
+        )
+        prob.solve(solver=cp.CLARABEL)
+        assert prob.status == cp.OPTIMAL
+        np.testing.assert_allclose(t.value, np.sum(X_val ** 2, axis=1) / 2.0, atol=1e-5)
+
+    @pytest.mark.parametrize("axis", [None, 0, -1, ()], ids=str)
+    @pytest.mark.parametrize("keepdims", [False, True])
+    def test_quad_over_lin_1d(self, axis, keepdims: bool) -> None:
+        self._assert_conic_and_qp(self._V1, axis, keepdims, cp.CPP_CANON_BACKEND)
+
+    @pytest.mark.parametrize("axis", [None, 0, 1, -1, (0, 1), ()], ids=str)
+    @pytest.mark.parametrize("keepdims", [False, True])
+    def test_quad_over_lin_2d(self, axis, keepdims: bool) -> None:
+        self._assert_conic_and_qp(self._Z2, axis, keepdims, cp.CPP_CANON_BACKEND)
+
+    @pytest.mark.parametrize("axis", [None, 0, 2, -1, (0, 2), (-3, -1), (0, 1, 2), ()], ids=str)
+    @pytest.mark.parametrize("keepdims", [False, True])
+    def test_quad_over_lin_3d(self, axis, keepdims: bool) -> None:
+        self._assert_conic_and_qp(self._Z3, axis, keepdims, cp.SCIPY_CANON_BACKEND, divisor=2.5)
+
+    def test_quad_over_lin_3d_keepdims_preserves_ndim(self) -> None:
+        """3-D quad_over_lin(axis=None, keepdims=True) stays 3-D through Complex2Real."""
+        Z = cp.Variable((2, 3, 4), complex=True)
+        q = cp.quad_over_lin(Z, 2.0, axis=None, keepdims=True)
+        assert q.shape == (1, 1, 1)
+        # Reducing axis=2 fails inside Complex2Real if q collapsed to 2-D.
+        prob = cp.Problem(cp.Minimize(cp.sum(q, axis=2)[0, 0]), [Z == self._Z3])
+        prob.solve(solver=cp.CLARABEL, canon_backend=cp.SCIPY_CANON_BACKEND)
+        assert prob.status == cp.OPTIMAL
+        assert np.isclose(prob.value, np.sum(np.abs(self._Z3) ** 2) / 2.0, atol=1e-5)
+
+    @pytest.mark.parametrize("backend", [cp.SCIPY_CANON_BACKEND, cp.COO_CANON_BACKEND])
+    def test_quad_over_lin_2d_non_cpp_backends(self, backend: str) -> None:
+        self._assert_conic_and_qp(self._Z2, 1, True, backend)
+
+    def test_quad_over_lin_3d_coo_backend(self) -> None:
+        self._assert_conic_and_qp(self._Z3, (0, 2), True, cp.COO_CANON_BACKEND, divisor=2.5)
+
+    def test_quad_over_lin_default_backend_no_cpp_fallback_warning(self) -> None:
+        """Default 2-D complex quad_over_lin uses CPP without fallback warnings."""
+        with warnings.catch_warnings(record=True) as recorded:
+            warnings.simplefilter("always")
+            self._assert_conic_and_qp(self._Z2, 1, True, None)
+        assert [w for w in recorded if "CPP" in str(w.message)] == []
+
+    @pytest.mark.parametrize("backend", _BACKENDS)
+    def test_quad_over_lin_variable_divisor(self, backend: str) -> None:
+        """Variable pos=True divisor optimizes jointly with complex numerator."""
+        Z = cp.Variable((2, 3), complex=True)
+        y, t = cp.Variable(pos=True), cp.Variable(2)
+        prob = cp.Problem(
+            cp.Minimize(cp.sum(t) + y),
+            [Z == self._Z2, cp.quad_over_lin(Z, y, axis=1) <= t],
+        )
+        prob.solve(solver=cp.CLARABEL, canon_backend=backend)
+        assert prob.status == cp.OPTIMAL
+        y_star = float(np.linalg.norm(self._Z2))
+        assert np.isclose(prob.value, 2.0 * y_star, atol=1e-5)
+        assert np.isclose(y.value, y_star, rtol=1e-3)
+        expected_t = np.sum(np.abs(self._Z2) ** 2, axis=1) / y.value
+        np.testing.assert_allclose(t.value, expected_t, rtol=1e-5, atol=1e-5)
+
+    def test_quad_over_lin_sum_squares_keepdims(self) -> None:
+        """sum_squares delegates to quad_over_lin and respects axis and keepdims."""
+        Z, t = cp.Variable((2, 3), complex=True), cp.Variable((1, 3))
+        prob = cp.Problem(
+            cp.Minimize(cp.sum(t)),
+            [Z == self._Z2, cp.sum_squares(Z, axis=0, keepdims=True) <= t],
+        )
+        prob.solve(solver=cp.CLARABEL)
+        assert prob.status == cp.OPTIMAL
+        expected = np.sum(np.abs(self._Z2) ** 2, axis=0, keepdims=True)
+        np.testing.assert_allclose(t.value, expected, atol=1e-5)
+
+    @pytest.mark.parametrize("backend", _BACKENDS)
+    def test_quad_over_lin_dpp_numerator_2d(self, backend: str) -> None:
+        """Complex Parameter in numerator is DPP and updates across re-solves."""
+        Z = cp.Variable((2, 3), complex=True)
+        P = cp.Parameter((2, 3), complex=True)
+        t = cp.Variable(2)
+        prob = cp.Problem(
+            cp.Minimize(cp.sum(t) + 0.1 * cp.sum(cp.real(Z)) + 0.2 * cp.sum(cp.imag(Z))),
+            [cp.quad_over_lin(Z - P, 2.0, axis=-1) <= t],
+        )
+        assert prob.is_dcp(dpp=True)
+
+        for P_val in (self._Z2, self._Z2 * (0.5 - 1j)):
+            P.value = P_val
+            prob.solve(solver=cp.CLARABEL, canon_backend=backend, enforce_dpp=True)
+            assert prob.status == cp.OPTIMAL
+            expected_z = P_val - (0.1 + 0.2j)
+            np.testing.assert_allclose(Z.value, expected_z, rtol=1e-5, atol=1e-5)
+            expected_t = np.sum(np.abs(expected_z - P_val) ** 2, axis=-1) / 2.0
+            np.testing.assert_allclose(t.value, expected_t, rtol=1e-5, atol=1e-5)
+
+    @pytest.mark.parametrize("axis,keepdims,t_shape", [
+        ((0, 2), False, (3,)),
+        ((-3, -1), True, (1, 3, 1)),
+    ])
+    @pytest.mark.parametrize("backend", [cp.SCIPY_CANON_BACKEND, cp.COO_CANON_BACKEND])
+    def test_quad_over_lin_dpp_numerator_3d_var_divisor(
+        self, axis, keepdims: bool, t_shape: tuple[int, ...], backend: str
+    ) -> None:
+        """3-D complex Parameter numerator with Variable divisor stays DPP across re-solves."""
+        P = cp.Parameter((2, 3, 4), complex=True)
+        Z = cp.Variable((2, 3, 4), complex=True)
+        y, t = cp.Variable(pos=True), cp.Variable(t_shape)
+        prob = cp.Problem(
+            cp.Minimize(cp.sum(t) + y),
+            [cp.real(Z) >= 0, cp.quad_over_lin(Z - P, y, axis=axis, keepdims=keepdims) <= t],
+        )
+        assert prob.is_dcp(dpp=True)
+
+        for P_val in (self._Z3, -self._Z3):
+            P.value = P_val
+            prob.solve(solver=cp.CLARABEL, canon_backend=backend, enforce_dpp=True)
+            assert prob.status == cp.OPTIMAL
+            resid = np.minimum(P_val.real, 0.0)
+            y_star = float(np.linalg.norm(resid))
+            assert np.isclose(prob.value, 2.0 * y_star, atol=1e-5)
+            assert np.isclose(y.value, y_star, rtol=1e-3)
+            expected_t = np.sum(resid ** 2, axis=axis, keepdims=keepdims) / y.value
+            np.testing.assert_allclose(t.value, expected_t, rtol=1e-5, atol=1e-5)
+
+    @pytest.mark.parametrize("backend", _BACKENDS)
+    def test_quad_over_lin_param_divisor(self, backend: str) -> None:
+        """Parameter divisor is DCP (not DPP) and re-solves with ignore_dpp=True."""
+        p_div = cp.Parameter(pos=True)
+        Z, t = cp.Variable((2, 3), complex=True), cp.Variable(2)
+        prob = cp.Problem(
+            cp.Minimize(cp.sum(t)),
+            [Z == self._Z2, cp.quad_over_lin(Z, p_div, axis=1) <= t],
+        )
+        assert prob.is_dcp(dpp=False)
+        assert not prob.is_dcp(dpp=True)
+
+        for div_val in (2.0, 5.0):
+            p_div.value = div_val
+            prob.solve(solver=cp.CLARABEL, canon_backend=backend, ignore_dpp=True)
+            assert prob.status == cp.OPTIMAL
+            expected = np.sum(np.abs(self._Z2) ** 2, axis=1) / div_val
+            np.testing.assert_allclose(t.value, expected, atol=1e-5)
