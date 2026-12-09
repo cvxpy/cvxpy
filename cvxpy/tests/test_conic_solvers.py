@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections import defaultdict
 from unittest import mock
 
 import numpy as np
@@ -33,11 +34,13 @@ import scipy.stats as st
 
 import cvxpy as cp
 import cvxpy.tests.solver_test_helpers as sths
-from cvxpy.constraints import SOC
+from cvxpy.constraints import SOC, NonNeg, SvecPSD
 from cvxpy.problems.problem_form import ProblemForm
+from cvxpy.reductions.dcp2cone.cone_matrix_stuffing import ConeDims
 from cvxpy.reductions.solvers.conic_solvers.conic_solver import ConicSolver
 from cvxpy.reductions.solvers.conic_solvers.cuopt_conif import CUOPT
 from cvxpy.reductions.solvers.conic_solvers.cvxopt_conif import compress_matrix
+from cvxpy.reductions.solvers.conic_solvers.qics_conif import QICS, _svec_to_full_mat
 from cvxpy.reductions.solvers.conic_solvers.scs_conif import SCS
 from cvxpy.reductions.solvers.defines import (
     INSTALLED_MI_SOLVERS,
@@ -4246,6 +4249,143 @@ def test_cuopt_miqp_not_advertised() -> None:
     assert CUOPT().can_solve(ProblemForm(milp))
     qp = cp.Problem(cp.Minimize(cp.sum_squares(w)), [cp.sum(w) == 1, w >= 0])
     assert CUOPT().can_solve(ProblemForm(qp))
+
+
+@unittest.skipUnless('QICS' in INSTALLED_SOLVERS, 'QICS is not installed.')
+class TestQICS(BaseTest):
+    """Unit tests for the QICS solver interface."""
+
+    def test_qics_lp_0(self) -> None:
+        """Solve LP 0 with QICS and verify primal values, objective, and complementarity."""
+        StandardTestLPs.test_lp_0(solver=cp.QICS)
+
+    def test_qics_lp_1(self) -> None:
+        """Solve LP 1 with QICS and verify objective, primal, and dual values."""
+        StandardTestLPs.test_lp_1(solver=cp.QICS)
+
+    def test_qics_lp_2(self) -> None:
+        """Solve LP 2 with QICS and verify equality/inequality dual signs."""
+        StandardTestLPs.test_lp_2(solver=cp.QICS)
+
+    def test_qics_lp_3(self) -> None:
+        """Verify QICS detects an unbounded LP."""
+        StandardTestLPs.test_lp_3(solver=cp.QICS)
+
+    def test_qics_lp_4(self) -> None:
+        """Verify QICS detects an infeasible LP."""
+        StandardTestLPs.test_lp_4(solver=cp.QICS)
+
+    def test_qics_lp_5(self) -> None:
+        """Solve LP 5 (redundant equality constraints) with QICS."""
+        StandardTestLPs.test_lp_5(solver=cp.QICS)
+
+    def test_qics_lp_bound_attr(self) -> None:
+        """Solve an LP with variable bounds attribute (desugared to NonNeg)."""
+        sth = sths.lp_bound_attr()
+        sth.solve(solver=cp.QICS)
+        sth.verify_objective(places=4)
+        sth.verify_primal_values(places=4)
+
+    def test_qics_lp_eq_only(self) -> None:
+        """Solve an equality-only LP with no inequality cones using QICS."""
+        x = cp.Variable(2)
+        prob = cp.Problem(cp.Minimize(x[0] + 2 * x[1]), [x[0] == 3, x[1] == -1])
+        prob.solve(solver=cp.QICS)
+        self.assertEqual(prob.status, cp.OPTIMAL)
+        self.assertAlmostEqual(prob.value, 1.0, places=5)
+        self.assertItemsAlmostEqual(x.value, [3.0, -1.0], places=5)
+
+    def test_qics_qp_0(self) -> None:
+        """Solve standard QP 0 (lowered to SOC) with QICS."""
+        StandardTestQPs.test_qp_0(solver=cp.QICS)
+
+    def test_qics_socp_0(self) -> None:
+        """Solve SOCP 0 with QICS."""
+        StandardTestSOCPs.test_socp_0(solver=cp.QICS)
+
+    def test_qics_socp_1(self) -> None:
+        """Solve SOCP 1 with QICS."""
+        StandardTestSOCPs.test_socp_1(solver=cp.QICS)
+
+    def test_qics_socp_2(self) -> None:
+        """Solve SOCP 2 with QICS."""
+        StandardTestSOCPs.test_socp_2(solver=cp.QICS)
+
+    def test_qics_socp_3(self) -> None:
+        """Solve vectorized SOCP 3 along axis 0 and axis 1 with QICS."""
+        StandardTestSOCPs.test_socp_3ax0(solver=cp.QICS)
+        StandardTestSOCPs.test_socp_3ax1(solver=cp.QICS)
+
+    def test_qics_sdp_1(self) -> None:
+        """Solve Boyd & Vandenberghe Example 8.3 (min and max) with QICS."""
+        StandardTestSDPs.test_sdp_1min(solver=cp.QICS)
+        StandardTestSDPs.test_sdp_1max(solver=cp.QICS)
+
+    def test_qics_sdp_2(self) -> None:
+        """Solve standard SDP 2 with QICS and verify primal/dual matrices."""
+        StandardTestSDPs.test_sdp_2(solver=cp.QICS)
+
+    def test_qics_sdp_batched(self) -> None:
+        """Solve a batched PSD problem with QICS and verify duals."""
+        StandardTestSDPs.test_sdp_batched(solver=cp.QICS)
+
+    def test_qics_nonsymmetric_psd(self) -> None:
+        """Verify QICS enforces 0.5*(X + X.T) >> 0 for non-symmetric PSD expressions."""
+        X = cp.Variable((2, 2))
+        prob = cp.Problem(
+            cp.Minimize(X[0, 0] + X[1, 1]),
+            [X >> 0, X[0, 1] == 2.0, X[1, 0] == 0.0],
+        )
+        prob.solve(solver=cp.QICS)
+        self.assertEqual(prob.status, cp.OPTIMAL)
+        # Symmetric part has off-diagonal 1.0, so min trace is 2.0.
+        self.assertAlmostEqual(prob.value, 2.0, places=4)
+
+    def test_qics_options_and_stats(self) -> None:
+        """Verify QICS forwards solver options, populates stats, and rejects bad kwargs."""
+        x = cp.Variable(2)
+        prob = cp.Problem(cp.Minimize(cp.sum_squares(x - 1)), [x >= 0])
+        prob.solve(solver=cp.QICS, tol_gap=1e-9, tol_feas=1e-9, verbose=True)
+        self.assertEqual(prob.status, cp.OPTIMAL)
+        self.assertAlmostEqual(prob.value, 0.0, places=5)
+        self.assertIsNotNone(prob.solver_stats.solve_time)
+        self.assertGreater(prob.solver_stats.num_iters, 0)
+        self.assertIn("sol_status", prob.solver_stats.extra_stats)
+
+        with self.assertRaises(TypeError):
+            prob.solve(solver=cp.QICS, nonexistent_qics_option=123)
+
+        y = cp.Variable(5)
+        lim_prob = cp.Problem(cp.Minimize(cp.norm(y - [1, 2, 3, 4, 5])), [y >= 0, cp.sum(y) == 10])
+        lim_prob.solve(solver=cp.QICS, max_iter=1)
+        self.assertEqual(lim_prob.status, cp.USER_LIMIT)
+
+
+def test_qics_capabilities_and_svec_map() -> None:
+    """Verify QICS solver capability filtering and SvecPSD->full matrix mapping."""
+    qics_slv = QICS()
+    x = cp.Variable(2)
+    X = cp.Variable((2, 2), symmetric=True)
+    z = cp.Variable(2, boolean=True)
+
+    assert qics_slv.can_solve(ProblemForm(cp.Problem(cp.Minimize(cp.sum(x)), [x >= 0])))
+    assert qics_slv.can_solve(ProblemForm(cp.Problem(cp.Minimize(x[0]), [cp.norm(x) <= 1])))
+    assert qics_slv.can_solve(ProblemForm(cp.Problem(cp.Minimize(cp.trace(X)), [X >> 0])))
+    assert not qics_slv.can_solve(ProblemForm(cp.Problem(cp.Minimize(cp.sum(z)), [z >= 0])))
+    assert not qics_slv.can_solve(ProblemForm(cp.Problem(cp.Minimize(x[0]), [cp.exp(x[0]) <= 1])))
+
+    # 1 NonNeg + one 3x3 SvecPSD (6 entries -> 9 symmetric entries): E must be isometric.
+    constr_map = defaultdict(
+        list,
+        {
+            NonNeg: [cp.Variable(1) >= 0],
+            SvecPSD: [SvecPSD(cp.Variable(6), n=3)],
+        },
+    )
+    dims = ConeDims(constr_map)
+    E = _svec_to_full_mat(dims)
+    assert E.shape == (1 + 9, 1 + 6)
+    np.testing.assert_allclose((E.T @ E).toarray(), np.eye(7), atol=1e-12)
 
 
 def _ortools_params(solvers):
