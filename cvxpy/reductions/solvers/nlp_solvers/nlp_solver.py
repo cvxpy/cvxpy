@@ -221,6 +221,7 @@ class Oracles:
 
     def gradient(self, x: np.ndarray) -> np.ndarray:
         """Returns the gradient of the objective with respect to x."""
+        self.c_problem.set_values(x)
         return self.c_problem.gradient()
 
     def constraints(self, x: np.ndarray) -> np.ndarray:
@@ -229,6 +230,7 @@ class Oracles:
 
     def jacobian(self, x: np.ndarray) -> np.ndarray:
         """Returns the Jacobian values in COO format at the sparsity structure. """
+        self.c_problem.set_values(x)
         return self.c_problem.eval_jacobian_vals()
 
     def jacobianstructure(self) -> tuple[np.ndarray, np.ndarray]:
@@ -246,6 +248,7 @@ class Oracles:
             raise ValueError("Hessian oracle called but use_hessian is False. "
                              "This is a bug and should be reported.")
 
+        self.c_problem.set_values(x)
         return self.c_problem.eval_hessian_vals_coo_lower_tri(obj_factor, duals)
 
     def hessianstructure(self) -> tuple[np.ndarray, np.ndarray]:

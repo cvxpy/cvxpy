@@ -1,4 +1,5 @@
-""" Copyright 2025, the CVXPY developers
+"""
+Copyright 2025, the CVXPY developers
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -13,9 +14,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 """
 import numpy as np
-from sparsediffpy import _sparsediffengine as _diffengine
+import sparsediffpy as sd
 
-import cvxpy as cp
 from cvxpy.reductions.inverse_data import InverseData
 from cvxpy.reductions.solvers.nlp_solvers.diff_engine.converters import convert_expr
 from cvxpy.reductions.solvers.nlp_solvers.diff_engine.helpers import (
@@ -25,125 +25,85 @@ from cvxpy.reductions.solvers.nlp_solvers.diff_engine.helpers import (
 
 
 class C_problem:
-    """Wrapper around C problem struct for CVXPY problems."""
+    """Adapt SparseDiffPy's used-variable CSR layout to CVXPY solver callbacks."""
 
-    def __init__(self, objective_expr, constraint_exprs, inverse_data,
-                 parameters=(), verbose: bool = True):
-        """Compile lowered objective/constraint expressions into a C problem.
-
-        Args:
-            objective_expr: the objective expression
-            constraint_exprs: one expression per already-lowered constraint;
-                the conic path flattens multi-argument cones into one
-                expression per argument
-            inverse_data: InverseData supplying the variable/parameter offsets
-            parameters: the problem's Parameters, empty when parameter-free
-            verbose: print solver output
-        """
-        parameters = list(parameters)
-        var_dict, n_vars = build_var_dict(inverse_data)
-        param_dict = build_param_dict(parameters, inverse_data)
-
-        c_obj = convert_expr(objective_expr, var_dict, n_vars, param_dict)
-        c_constraints = [convert_expr(e, var_dict, n_vars, param_dict)
-                         for e in constraint_exprs]
-        self._capsule = _diffengine.make_problem(c_obj, c_constraints, verbose)
-
-        if param_dict:
-            # Keep the node capsules alive alongside the problem capsule: a
-            # registered parameter can appear in no converted expression,
-            # and the engine must be able to update it on every later solve.
-            self._param_capsules = list(param_dict.values())
-            _diffengine.problem_register_params(
-                self._capsule, self._param_capsules)
-            # Set initial parameter values
-            theta = np.concatenate([
-                np.asarray(p.value, dtype=np.float64).flatten(order='F')
-                for p in parameters
-            ])
-            _diffengine.problem_update_params(self._capsule, theta)
+    def __init__(self, objective_expr, constraint_exprs, inverse_data, parameters=(), verbose=True):
+        variables = build_var_dict(inverse_data)
+        constraint_exprs = list(constraint_exprs)
+        params = build_param_dict(parameters)
+        self._params = [(p, inverse_data.param_id_map[i]) for i, p in params.items()]
+        obj = convert_expr(objective_expr, variables, params)
+        cons = [convert_expr(c, variables, params) for c in constraint_exprs]
+        self._size = inverse_data.x_length
+        self._constant = objective_expr.is_constant() and all(
+            c.is_constant() for c in constraint_exprs)
+        if self._constant:
+            # Problem requires a variable. Hold this internal coordinate at zero;
+            # it has no solver column and introduces no second derivatives.
+            obj = obj + sd.Variable(1, 1)
+        self._problem = sd.Problem(obj, cons)
+        offsets = {v: inverse_data.var_offsets[i] for i, v in variables.items()}
+        blocks = [offsets[v] + np.arange(v.size) for v in self._problem.variables if v in offsets]
+        self._cols = np.concatenate(blocks) if blocks else np.empty(0, dtype=np.intp)
+        self._identity = np.array_equal(self._cols, np.arange(self._size))
+        # The public API returns structure with values; a point must be set
+        # before the first structure query. Never infer sparsity from the values.
+        self._problem.set_values(np.zeros(self._problem.n_vars))
 
     @classmethod
-    def from_problem(cls, cvxpy_problem: cp.Problem, verbose: bool = True):
-        """Create a C problem from a CVXPY problem, lowering it first."""
-        inverse_data = InverseData(cvxpy_problem)
-        return cls(
-            cvxpy_problem.objective.expr,
-            [c.expr for c in cvxpy_problem.constraints],
-            inverse_data,
-            parameters=cvxpy_problem.parameters(),
-            verbose=verbose,
-        )
+    def from_problem(cls, problem, verbose=True):
+        return cls(problem.objective.expr, [c.expr for c in problem.constraints],
+                   InverseData(problem), problem.parameters(), verbose)
 
-    def update_params(self, theta: np.ndarray) -> None:
-        """Update parameter values in the C DAG.
+    def update_params(self, theta):
+        for p, start in self._params:
+            p.value = theta[start:start+p.size].reshape(p.shape, order="F")
 
-        Sparsity structures (Jacobian/Hessian) remain valid after this call.
-        """
-        _diffengine.problem_update_params(self._capsule, theta)
+    def set_values(self, u):
+        if not self._constant:
+            self._problem.set_values(u if self._identity else u[self._cols])
+
+    def objective_forward(self, u):
+        self.set_values(u)
+        return self._problem.objective()
+
+    def constraint_forward(self, u):
+        self.set_values(u)
+        return self._problem.constraints()
+
+    def gradient(self):
+        if self._identity and not self._constant:
+            return self._problem.gradient()
+        result = np.zeros(self._size)
+        if not self._constant:
+            result[self._cols] = self._problem.gradient()
+        return result
+
+    def _structure(self, csr, hessian=False):
+        rows = np.repeat(np.arange(csr.shape[0]), np.diff(csr.indptr))
+        cols = self._cols[csr.indices]
+        if hessian and not self._constant:
+            rows = self._cols[rows]
+        idx = np.flatnonzero(rows >= cols) if hessian else np.arange(len(cols))
+        idx = idx[np.lexsort((cols[idx], rows[idx]))]
+        return (rows[idx], cols[idx]), idx
 
     def init_jacobian_coo(self):
-        """Fill sparsity for the constraint Jacobian in COO format.
-
-        Must be called once before get_jacobian_sparsity_coo() or eval_jacobian_vals().
-        """
-        _diffengine.problem_init_jacobian_coo(self._capsule)
+        self._jac, self._jac_idx = self._structure(self._problem.jacobian())
 
     def init_hessian_coo_lower_tri(self):
-        """Fill sparsity for the Lagrangian Hessian (lower triangle, COO).
+        H = self._problem.hessian(1., np.zeros(self._problem.total_constraint_size))
+        self._hess, self._hess_idx = self._structure(H, hessian=True)
 
-        Must be called once before get_problem_hessian_sparsity_coo() or
-        eval_hessian_vals_coo_lower_tri().
-        """
-        _diffengine.problem_init_hessian_coo_lower_triangular(self._capsule)
+    def get_jacobian_sparsity_coo(self):
+        return self._jac
 
-    def objective_forward(self, u: np.ndarray) -> float:
-        """Evaluate objective. Returns obj_value float."""
-        return _diffengine.problem_objective_forward(self._capsule, u)
+    def get_problem_hessian_sparsity_coo(self):
+        return self._hess
 
-    def constraint_forward(self, u: np.ndarray) -> np.ndarray:
-        """Evaluate constraints only. Returns constraint_values array."""
-        return _diffengine.problem_constraint_forward(self._capsule, u)
+    def eval_jacobian_vals(self):
+        # Gather into owned arrays; the public CSR's data is overwritten in place.
+        return self._problem.jacobian().data[self._jac_idx]
 
-    def gradient(self) -> np.ndarray:
-        """Compute gradient of objective. Call objective_forward first. Returns gradient array."""
-        return _diffengine.problem_gradient(self._capsule)
-
-    def get_jacobian_sparsity_coo(self) -> tuple[np.ndarray, np.ndarray]:
-        """Return the sparsity pattern (row, col) of the constraint Jacobian.
-
-        Does not evaluate the Jacobian; only returns structural nonzero indices.
-        Call init_jacobian_coo() first.
-        """
-        rows, cols, unused_shape = _diffengine.get_jacobian_sparsity_coo(self._capsule)
-        return rows, cols
-
-    def eval_jacobian_vals(self) -> np.ndarray:
-        """Evaluate the constraint Jacobian and return its nonzero values.
-
-        The values correspond to the sparsity pattern from get_jacobian_sparsity_coo().
-        Call constraint_forward() first to set the evaluation point.
-        """
-        return _diffengine.problem_eval_jacobian_vals(self._capsule)
-
-    def get_problem_hessian_sparsity_coo(self) -> tuple[np.ndarray, np.ndarray]:
-        """Return the sparsity pattern (row, col) of the lower-triangular Lagrangian Hessian.
-
-        Does not evaluate the Hessian; only returns structural nonzero indices.
-        Call init_hessian_coo_lower_tri() first.
-        """
-        rows, cols, unused_shape = _diffengine.get_problem_hessian_sparsity_coo(self._capsule)
-        return rows, cols
-
-    def eval_hessian_vals_coo_lower_tri(
-        self, obj_factor: float, lagrange: np.ndarray
-    ) -> np.ndarray:
-        """Evaluate the lower-triangular Lagrangian Hessian and return its nonzero values.
-
-        Computes obj_factor * hess_f + sum(lagrange[i] * hess_gi), where f is the objective
-        and gi are the constraints. The values correspond to the sparsity pattern from
-        get_problem_hessian_sparsity_coo(). Only the lower triangle is returned.
-
-        Call objective_forward() and constraint_forward() first to set the evaluation point.
-        """
-        return _diffengine.problem_eval_hessian_vals_coo(self._capsule, obj_factor, lagrange)
+    def eval_hessian_vals_coo_lower_tri(self, obj_factor, lagrange):
+        return self._problem.hessian(obj_factor, lagrange).data[self._hess_idx]

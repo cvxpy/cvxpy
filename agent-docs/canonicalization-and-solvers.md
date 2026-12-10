@@ -96,8 +96,8 @@ suited to large DPP problems, and `RUST` is experimental.
 [Python backend entry points](../cvxpy/lin_ops/backends/)
 
 `DIFFENGINE` uses the nonlinear expression engine for conic matrix
-stuffing. It requires a parameter-free lowered problem and expressions
-of at most two dimensions.
+stuffing of lowered expressions of at most two dimensions. It updates
+parameter values and extracts concrete matrices rather than building DPP tensors.
 [DiffEngine stuffing](../cvxpy/reductions/solvers/nlp_solvers/diff_engine/cone_stuffing.py)
 
 Pass `canon_backend` to `solve()` or `get_problem_data()` to target a
@@ -113,3 +113,37 @@ Emscripten.
 [Stuffing compatibility checks](../cvxpy/reductions/solvers/solving_chain_utils.py) ·
 [Backend dispatch](../cvxpy/cvxcore/python/canonInterface.py) ·
 [Defaults](../cvxpy/settings.py)
+
+### SparseDiffPy public bindings (development branch)
+
+The NLP oracles and conic extractor share one adapter. It translates CVXPY
+leaves to standalone SparseDiffPy `Variable` and `Parameter` objects and
+compiles the objective and constraints together with `Problem`. Vectors are
+rows except where a matrix operation needs a column; packing, indexing and
+parameter updates use Fortran order. `Problem.variables` contains only the
+used leaves in creation order, not necessarily solver order. The adapter
+maps those columns to `InverseData` offsets, including gaps for omitted leaves.
+
+Arithmetic, stacking, reductions, transcendental functions and quadratic
+forms use public operators and atoms. Dense-stored low-density constant
+matrices are passed as CSR; parameter sparsity is never inferred from its
+current value. The pinned API has no `kron`, convolution, diagonal extraction
+or upper-triangle extraction: these lower to sparse linear maps and/or flat
+gathers. Expression-valued quadratic matrices use `sum(x * (Q @ x))`.
+Domain-restricted atoms expecting plain variables operate on the lowered
+DNLP problem, not an arbitrary uncanonicalized expression.
+
+There is no public structure-only query. `Problem` initializes derivatives at
+compile time, even in limited-memory mode; the adapter queries the CSR at an
+initial point for its **indices**, not its numerical nonzeros. It caches the
+CSR-to-solver permutations (lower triangle for Hessians) and gathers fresh
+values because the public matrices are updated in place.
+
+Development builds use SparseDiffPy `6de41938b41d86a017cb8e21ef78dddb9eec8acb`
+with its recorded SparseDiffEngine `f006c8230afba99b6010d5bb0d7c2e2db53e7d6e`.
+Install CVXPY's normal test dependencies in a dedicated environment first,
+then install the local SparseDiffPy checkout with its submodules initialized.
+Do not merge or change the published dependency range until a release with
+this API provides compatible wheels for the supported Python/platform matrix,
+including **cp315**. Verify the backend, stress and NLP tests from the release
+artifacts, then update the dependency range and README together.
