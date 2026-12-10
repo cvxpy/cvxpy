@@ -3718,6 +3718,65 @@ class TestCOPT(unittest.TestCase):
                 prob.solve(solver=cp.COPT)
         assert exc_info.value.__cause__ is error
 
+    def test_copt_explicit_cone_types(self) -> None:
+        """Pass explicit cone types to COPT's loadCone and loadExpCone.
+
+        Solves a small problem with two second-order cones of different
+        dimensions (3 and 4) and two exponential cones while wrapping
+        ``Model.loadCone`` and ``Model.loadExpCone``. Asserts that each call
+        receives explicit cone type sequences matching the cone count instead
+        of ``None`` (which segfaults ``loadCone`` in coptpy 9.0.1), and checks
+        the optimal value.
+        """
+        import coptpy
+
+        x = cp.Variable(2)
+        y = cp.Variable(3)
+        t = cp.Variable(2)
+        v = cp.Variable(2)
+        u = cp.Variable(2)
+        prob = cp.Problem(
+            cp.Minimize(cp.sum(t) + cp.sum(u)),
+            [
+                x == np.array([3.0, 4.0]),
+                y == np.array([2.0, 3.0, 6.0]),
+                cp.norm2(x) <= t[0],
+                cp.norm2(y) <= t[1],
+                v == np.array([0.0, 1.0]),
+                cp.exp(v) <= u,
+            ],
+        )
+
+        orig_load_cone = coptpy.Model.loadCone
+        orig_load_exp_cone = coptpy.Model.loadExpCone
+        cone_calls = []
+        exp_cone_calls = []
+
+        def record_load_cone(model, ncone, types, dims, indices):
+            cone_calls.append((ncone, types, list(dims)))
+            return orig_load_cone(model, ncone, types, dims, indices)
+
+        def record_load_exp_cone(model, ncone, types, indices):
+            exp_cone_calls.append((ncone, types))
+            return orig_load_exp_cone(model, ncone, types, indices)
+
+        with (
+            mock.patch.object(coptpy.Model, "loadCone", record_load_cone),
+            mock.patch.object(coptpy.Model, "loadExpCone", record_load_exp_cone),
+        ):
+            prob.solve(solver=cp.COPT)
+
+        self.assertEqual(prob.status, cp.OPTIMAL)
+        self.assertAlmostEqual(prob.value, 13.0 + np.e, places=4)
+        self.assertEqual(
+            cone_calls,
+            [(2, [coptpy.COPT.CONE_QUAD, coptpy.COPT.CONE_QUAD], [3, 4])],
+        )
+        self.assertEqual(
+            exp_cone_calls,
+            [(2, [coptpy.COPT.EXPCONE_PRIMAL, coptpy.COPT.EXPCONE_PRIMAL])],
+        )
+
 
 @unittest.skipUnless('COSMO' in INSTALLED_SOLVERS, 'COSMO is not installed.')
 class TestCOSMO(BaseTest):
