@@ -16,11 +16,9 @@ limitations under the License.
 from __future__ import annotations
 
 import unittest
-import unittest.mock
 
 import numpy as np
 import scipy.sparse as sp
-from sparsediffpy import _sparsediffengine as _diffengine
 
 import cvxpy as cp
 import cvxpy.settings as s
@@ -29,7 +27,9 @@ from cvxpy.reductions.dcp2cone.cone_matrix_stuffing import (
     ConeMatrixStuffing,
     ConeProg,
 )
+from cvxpy.reductions.inverse_data import InverseData
 from cvxpy.reductions.solvers.defines import INSTALLED_MI_SOLVERS
+from cvxpy.reductions.solvers.nlp_solvers.diff_engine import C_problem
 from cvxpy.reductions.solvers.nlp_solvers.diff_engine.converters import (
     convert_expr,
     convert_symbolic_quad_form,
@@ -40,6 +40,68 @@ SOLVER = cp.CLARABEL
 DIFFENGINE = s.DIFFENGINE_CANON_BACKEND
 
 
+def test_parameterized_solver_coordinates():
+    """Keep an omitted variable between active blocks in solver order.
+
+    Change both the point and the matrix parameter (including zeros). Reconstruct
+    each derivative using the original COO coordinates and compare it to calculus
+    in the solver's full, column-major space.
+    """
+    a, unused, X = cp.Variable(), cp.Variable(2), cp.Variable((2, 2))
+    P = cp.Parameter((2, 2), value=np.eye(2))
+    layout = cp.Problem(cp.Minimize(a + cp.sum(unused) + cp.sum(cp.multiply(P, X))))
+    f = cp.sum(cp.multiply(P, cp.square(X))) + a * X[0, 1]
+    g = cp.hstack([X[1, 0] * a, X[0, 1] + cp.square(a)])
+    inverse_data = InverseData(layout)
+    # Construct the engine variables in the reverse of the solver's storage order.
+    inverse_data.var_shapes = dict(reversed(inverse_data.var_shapes.items()))
+    backend = C_problem(f, [g], inverse_data, [P], verbose=False)
+    backend.init_jacobian_coo()
+    backend.init_hessian_coo_lower_tri()
+    jac = backend.get_jacobian_sparsity_coo()
+    hess = backend.get_problem_hessian_sparsity_coo()
+    assert np.all(hess[0] >= hess[1])
+    for scale, p in [(1, [1., 0., 2., 3.]), (1, [0., 4., 1., -1.]), (-2, [0., 4., 1., -1.])]:
+        p = np.array(p)
+        u = scale * np.arange(7., 14.)
+        a0, x = u[0], u[3:]
+        backend.update_params(p)
+        np.testing.assert_allclose(backend.objective_forward(u), p @ x**2 + a0 * x[2])
+        np.testing.assert_allclose(backend.constraint_forward(u), [x[1] * a0, x[2] + a0**2])
+        grad = np.r_[x[2], 0, 0, 2*p*x]
+        grad[5] += a0
+        np.testing.assert_allclose(backend.gradient(), grad)
+        J = np.zeros((2, 7))
+        J[0, [0, 4]] = [x[1], a0]
+        J[1, [0, 5]] = [2*a0, 1]
+        np.testing.assert_allclose(sp.coo_array((backend.eval_jacobian_vals(), jac),
+                                                shape=J.shape).toarray(), J)
+        H = np.diag(np.r_[-6, 0, 0, 4*p])
+        H[5, 0], H[4, 0] = 2., 5.
+        vals = backend.eval_hessian_vals_coo_lower_tri(2., np.array([5., -3.]))
+        np.testing.assert_allclose(sp.coo_array((vals, hess), shape=H.shape).toarray(), H)
+
+
+def test_parameter_only_empty_constraints():
+    """Bounds can leave no active variables or constraints after lowering.
+
+    Update the remaining parameter and check its value with the original solver
+    gradient size, an empty constraint vector, and no structural derivatives.
+    """
+    x, p = cp.Variable(3), cp.Parameter(value=2.)
+    layout = InverseData(cp.Problem(cp.Minimize(cp.sum(x) + p)))
+    backend = C_problem(p, [], layout, [p], verbose=False)
+    backend.init_jacobian_coo()
+    backend.init_hessian_coo_lower_tri()
+    backend.update_params(np.array([5.]))
+    u = np.arange(3.)
+    assert backend.objective_forward(u) == 5.
+    np.testing.assert_array_equal(backend.gradient(), np.zeros(3))
+    assert backend.constraint_forward(u).shape == (0,)
+    assert backend.eval_jacobian_vals().shape == (0,)
+    assert backend.eval_hessian_vals_coo_lower_tri(1., np.empty(0)).shape == (0,)
+
+
 class TestDiffengineConverter(BaseTest):
     """Converter correctness and fail-loud behavior: unsupported constructs
     must raise immediately instead of silently miscompiling."""
@@ -48,20 +110,20 @@ class TestDiffengineConverter(BaseTest):
         """convert_expr names the offending atom."""
         x = cp.Variable(4)
         with self.assertRaisesRegex(NotImplementedError, "cumsum"):
-            convert_expr(cp.cumsum(x), {x.id: None}, 4, {})
+            convert_expr(cp.cumsum(x), {x.id: None}, {})
 
     def test_symbolic_quad_form_block_indices_raises(self) -> None:
         x = cp.Variable(4)
         sqf = SymbolicQuadForm(x, sp.eye_array(4), cp.sum_squares(x),
                                block_indices=[np.array([0, 1]), np.array([2, 3])])
         with self.assertRaisesRegex(NotImplementedError, "block_indices"):
-            convert_symbolic_quad_form(sqf, {}, 4, {})
+            convert_symbolic_quad_form(sqf, None)
 
     def test_symbolic_quad_form_unsupported_orig_raises(self) -> None:
         x = cp.Variable(4)
         sqf = SymbolicQuadForm(x, sp.eye_array(4), cp.norm1(x))
         with self.assertRaisesRegex(NotImplementedError, "norm1"):
-            convert_symbolic_quad_form(sqf, {}, 4, {})
+            convert_symbolic_quad_form(sqf, None)
 
     def test_kron_parametric_operand_resolves(self) -> None:
         """A bare-Parameter kron operand stays symbolic and is re-evaluated
@@ -192,11 +254,8 @@ class TestDiffengineBackend(BaseTest):
         x = cp.Variable(n)
         prob = cp.Problem(cp.Minimize(cp.quad_form(x - 1, 3.0 * np.eye(n))), [x >= 0])
 
-        make_quad_form = _diffengine.make_quad_form
-        with unittest.mock.patch.object(
-                _diffengine, "make_quad_form", side_effect=make_quad_form) as spy:
-            data_de, _, _ = prob.get_problem_data(cp.OSQP, canon_backend=DIFFENGINE)
-        self.assertEqual([c.args[2] for c in spy.call_args_list], ["sparse"])
+        data_de, _, _ = prob.get_problem_data(cp.OSQP, canon_backend=DIFFENGINE)
+        self.assertEqual(data_de["P"].nnz, n)
 
         data_cpp, _, _ = prob.get_problem_data(cp.OSQP)
         for key in data_cpp:
