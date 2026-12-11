@@ -412,7 +412,7 @@ class GeoMean(AxisAtom):
         copy.w = self.w
         copy._keep = self._keep
         copy.approx_error = self.approx_error
-        return copy
+        return self._copy_label(copy)
 
 
 class GeoMeanApprox(GeoMean):

@@ -68,7 +68,7 @@ class indicator(Expression):
             return id_objects[id(self)]
         if args is None:
             args = self.args
-        return type(self)(list(args), self.err_tol)
+        return self._copy_label(type(self)(list(args), self.err_tol))
 
     def is_convex(self) -> bool:
         """The indicator is convex if every constraint is DCP.
