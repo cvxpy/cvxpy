@@ -21,6 +21,7 @@ import pytest
 
 import cvxpy as cp
 from cvxpy import Maximize, Minimize, Problem
+from cvxpy.atoms.elementwise.trig import atan2
 from cvxpy.transforms import linearize
 from cvxpy.transforms.partial_optimize import partial_optimize
 
@@ -764,6 +765,20 @@ class TestMultiVarAtomGradients:
         for factory in [atom, lambda x, y: cp.sum(atom(x, y))]:
             passed, message = expression_gradcheck_multi(factory, shapes, values)
             assert passed, message
+
+    @pytest.mark.parametrize("atom", [cp.maximum, cp.minimum, cp.rel_entr, cp.kl_div, atan2])
+    @pytest.mark.parametrize("shapes", [[(2, 3), (3,)], [(3,), (2, 3)], [(2, 1), (1, 3)]])
+    def test_broadcasting(self, atom, shapes):
+        """Each broadcast entry contributes to every output that reuses it.
+
+        Compare with finite differences, with either or both arguments broadcast.
+        The values have no ties, and max and min each pick from both arguments.
+        """
+        rng = np.random.default_rng(0)
+        values = [np.asarray(rng.uniform(0.5, 2.0, size=shape)) for shape in shapes]
+
+        passed, message = expression_gradcheck_multi(atom, shapes, values)
+        assert passed, message
 
     @pytest.mark.parametrize(
         "config",

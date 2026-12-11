@@ -651,6 +651,26 @@ class TestAtoms(BaseTest):
         prob = cp.Problem(obj, [X == X_val])
         prob.solve()
 
+    def test_broadcast_to_sparse_value(self) -> None:
+        """Broadcasting a sparse row gives a dense matrix repeating that row."""
+        row = Constant(sp.csc_array(np.array([[1.0, 0.0, 3.0]])))
+        expr = cp.broadcast_to(row, (2, 3))
+        np.testing.assert_array_equal(expr.value, [[1, 0, 3], [1, 0, 3]])
+
+    def test_entropy_broadcasting_solve(self) -> None:
+        """Solve with both arguments broadcast, which needs the canonicalizer.
+
+        The variables are fixed, so the optimum must match SciPy's value.
+        """
+        x_val = np.array([[1.0], [2.0]])
+        y_val = np.array([[3.0, 4.0, 5.0]])
+        x, y = Variable((2, 1)), Variable((1, 3))
+        for atom, reference in [(cp.kl_div, scipy.special.kl_div),
+                                (cp.rel_entr, scipy.special.rel_entr)]:
+            prob = Problem(Minimize(cp.sum(atom(x, y))), [x == x_val, y == y_val])
+            prob.solve(solver=cp.CLARABEL)
+            self.assertAlmostEqual(prob.value, reference(x_val, y_val).sum(), places=5)
+
     # Test sign logic for maximum.
     def test_maximum_sign(self) -> None:
         # Two args.

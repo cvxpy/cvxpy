@@ -20,11 +20,22 @@ import scipy.sparse as sp
 
 import cvxpy.lin_ops.lin_utils as lu
 import cvxpy.utilities as u
+from cvxpy.atoms.affine.broadcast_to import broadcast_to
 from cvxpy.atoms.atom import Atom
 
 
 class Elementwise(Atom):
     """ Abstract base class for elementwise atoms. """
+
+    def __init__(self, *args) -> None:
+        # Make broadcasting explicit, so that gradients and canonicalizers only
+        # see arguments that are scalar or have the same shape as the atom.
+        args = [Atom.cast(arg) for arg in args]
+        shape = u.shape.sum_shapes([arg.shape for arg in args])
+        super(Elementwise, self).__init__(*[
+            arg if arg.is_scalar() or arg.shape == shape else broadcast_to(arg, shape)
+            for arg in args
+        ])
 
     def shape_from_args(self) -> tuple[int, ...]:
         """Shape is the same as the sum of the arguments.
