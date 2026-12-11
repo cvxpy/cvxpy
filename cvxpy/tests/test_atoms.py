@@ -114,6 +114,40 @@ class TestAtoms(BaseTest):
         self.assertEqual(prob.status, cp.OPTIMAL)
         self.assertItemsAlmostEqual(t.value, np.linalg.norm(X_val, 1, axis=1, keepdims=True))
 
+    def test_keepdims_without_axis_value_shape(self) -> None:
+        """Test that full reductions with keepdims=True keep every dimension in their value.
+
+        Each atom reduces a (3,), (2, 3) or (2, 3, 4) variable over all axes,
+        so its shape is all ones. The value must have that shape, so that
+        indexing the expression works, and its single entry must equal the
+        NumPy reduction of the input.
+        """
+        rng = np.random.default_rng(0)
+        cases = [
+            ("norm1", lambda x, **kw: cp.norm1(x, **kw), lambda a: np.abs(a).sum()),
+            ("norm_inf", lambda x, **kw: cp.norm_inf(x, **kw), lambda a: np.abs(a).max()),
+            ("pnorm_2", lambda x, **kw: cp.pnorm(x, 2, **kw),
+             lambda a: np.sqrt((a ** 2).sum())),
+            ("pnorm_3", lambda x, **kw: cp.pnorm(x, 3, **kw),
+             lambda a: ((np.abs(a) ** 3).sum()) ** (1 / 3)),
+            ("sum_largest", lambda x, **kw: cp.sum_largest(x, 2, **kw),
+             lambda a: np.sort(a.ravel())[-2:].sum()),
+            ("sum_smallest", lambda x, **kw: cp.sum_smallest(x, 2, **kw),
+             lambda a: np.sort(a.ravel())[:2].sum()),
+            ("std", lambda x, **kw: cp.std(x, **kw), lambda a: np.std(a)),
+        ]
+        for shape in [(3,), (2, 3), (2, 3, 4)]:
+            x_val = rng.standard_normal(shape)
+            x = Variable(shape)
+            x.value = x_val
+            expected_shape = (1,) * len(shape)
+            for name, atom, reference in cases:
+                with self.subTest(atom=name, shape=shape):
+                    expr = atom(x, keepdims=True)
+                    self.assertEqual(expr.shape, expected_shape)
+                    self.assertEqual(np.shape(expr.value), expected_shape)
+                    self.assertAlmostEqual(expr[(0,) * len(shape)].value, reference(x_val))
+
     def test_axis_atom_copy_keeps_keepdims(self) -> None:
         """Rebuilding an axis atom with copy() keeps keepdims.
 

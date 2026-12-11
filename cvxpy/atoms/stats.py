@@ -42,7 +42,10 @@ def std(x, axis=None, keepdims=False, ddof=0) -> Expression:
     `ddof` is the quantity to use in the Bessel correction.
     """
     if axis is None:
-        return norm((x - mean(x)).flatten(order='F'), 2) / np.sqrt(x.size - ddof)
+        result = norm((x - mean(x)).flatten(order='F'), 2) / np.sqrt(x.size - ddof)
+        if keepdims:
+            result = reshape(result, cvxpy_sum(x, keepdims=True).shape, order='F')
+        return result
 
     centered = x - mean(x, axis, True)
     scale = np.sqrt(axis_size(x, axis) - ddof)
