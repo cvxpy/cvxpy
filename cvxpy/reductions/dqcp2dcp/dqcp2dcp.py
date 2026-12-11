@@ -24,7 +24,6 @@ from cvxpy.atoms.elementwise.minimum import minimum
 from cvxpy.atoms.max import max as max_atom
 from cvxpy.atoms.min import min as min_atom
 from cvxpy.constraints import Inequality
-from cvxpy.expressions.constants.constant import Constant
 from cvxpy.expressions.constants.parameter import Parameter
 from cvxpy.expressions.variable import Variable
 from cvxpy.problems.objective import Minimize
@@ -189,10 +188,12 @@ class Dqcp2Dcp(Canonicalization):
         # either lhs or rhs is quasiconvex (and not convex)
         assert isinstance(constr, Inequality)
 
-        # Rewriting a literal zero would recreate the same constraint.
-        if lhs.is_zero() and not isinstance(lhs, Constant):
+        # Short-circuit non-constant zero expressions (e.g. 0 * sign(x)) so we
+        # do not invert them and divide by zero; constant zeros are already
+        # valid bounds and rewriting them would recurse.
+        if lhs.is_zero() and not lhs.is_constant():
             return self._canonicalize_constraint(0 <= rhs)
-        if rhs.is_zero() and not isinstance(rhs, Constant):
+        if rhs.is_zero() and not rhs.is_constant():
             return self._canonicalize_constraint(lhs <= 0)
 
         if lhs.is_quasiconvex() and not lhs.is_convex():

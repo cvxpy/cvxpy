@@ -863,6 +863,17 @@ class TestDqcp(base_test.BaseTest):
                 problem.solve(qcp=True, solver=SOLVER)
                 self.assertEqual(problem.status, s.OPTIMAL)
 
+    def test_zero_nonconstant_inequality(self) -> None:
+        """Short-circuit non-constant zero expressions without dividing by zero."""
+        x = cp.Variable()
+        problem = cp.Problem(
+            cp.Minimize(0),
+            [0 * cp.sign(x) <= 0, 0 <= 0 * cp.sign(x), 0 * cp.ceil(x) <= 0, x == 2.0],
+        )
+        problem.solve(qcp=True, solver=SOLVER)
+        self.assertEqual(problem.status, s.OPTIMAL)
+        self.assertAlmostEqual(x.value, 2.0)
+
     @pytest.mark.skipif(cp.HIGHS not in cp.installed_solvers(), reason="HiGHS is not installed")
     def test_dqcp_reuses_variable_from_previous_solve(self) -> None:
         """HiGHS leaves x at zero. The second problem can still find a positive x."""
