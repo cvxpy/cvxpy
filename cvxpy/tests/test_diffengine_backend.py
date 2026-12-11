@@ -15,6 +15,7 @@ limitations under the License.
 """
 from __future__ import annotations
 
+import os
 import unittest
 import unittest.mock
 
@@ -28,6 +29,7 @@ from cvxpy.atoms.quad_form import SymbolicQuadForm
 from cvxpy.reductions.dcp2cone.cone_matrix_stuffing import (
     ConeMatrixStuffing,
     ConeProg,
+    ParamConeProg,
 )
 from cvxpy.reductions.solvers.defines import INSTALLED_MI_SOLVERS
 from cvxpy.reductions.solvers.nlp_solvers.diff_engine.converters import (
@@ -310,6 +312,19 @@ class TestDiffengineSelection(BaseTest):
                     if isinstance(r, ConeMatrixStuffing)][0]
         return stuffing.canon_backend
 
+    def test_truncated_chain_retains_tensors(self) -> None:
+        """Stop a parameter-free chain at stuffing as gcsopt does and recover
+        the linear objective and constraint, including their offsets.
+        """
+        x = cp.Variable()
+        prob = cp.Problem(cp.Minimize(2 * x + 3), [5 * x + 7 >= 0])
+        chain = prob._construct_chain(solver=cp.SCS, solver_opts={"use_quad_obj": False})
+        stuffing = chain.get(ConeMatrixStuffing)
+        chain.reductions = chain.reductions[:chain.reductions.index(stuffing) + 1]
+        prog, _ = chain.apply(prob)
+        np.testing.assert_array_equal(prog.q.toarray().ravel(), [2, 3])
+        np.testing.assert_array_equal(prog.A.toarray().ravel(), [5, 7])
+
     def test_explicit_diffengine_param_free(self) -> None:
         x = cp.Variable(3)
         prob = cp.Problem(cp.Minimize(cp.sum_squares(x - 1)), [x >= 0])
@@ -321,22 +336,91 @@ class TestDiffengineSelection(BaseTest):
         self.assertAlmostEqual(prob.value, 0.0)
         self.assertItemsAlmostEqual(x.value, np.ones(3), places=4)
 
-    def test_backend_switch_invalidates_cache(self) -> None:
-        """An explicit canon_backend on a re-solve must not silently reuse the
-        chain cached for a different backend."""
+    def test_backend_switch(self) -> None:
+        """Switch a parameter-free solve to SciPy and back; each chain must match the request."""
+        self.enterContext(unittest.mock.patch.dict(os.environ))
+        os.environ.pop("CVXPY_DEFAULT_CANON_BACKEND", None)
         x = cp.Variable(3)
         prob = cp.Problem(cp.Minimize(cp.sum_squares(x - 1)), [x >= 0])
         prob.solve(solver=SOLVER)
         first = self._stuffing_backend(prob._cache.solving_chain)
-        self.assertNotEqual(first, DIFFENGINE)
-        prob.solve(solver=SOLVER, canon_backend=DIFFENGINE)
+        self.assertEqual(first, DIFFENGINE)  # the parameter-free default
+        prob.solve(solver=SOLVER, canon_backend=s.SCIPY_CANON_BACKEND)
         self.assertEqual(self._stuffing_backend(prob._cache.solving_chain),
-                         DIFFENGINE)
+                         s.SCIPY_CANON_BACKEND)
         prob.solve(solver=SOLVER)
         self.assertEqual(self._stuffing_backend(prob._cache.solving_chain), first)
+
+    def test_env_backend(self) -> None:
+        """An environment override compiles a parameter-free solve with SciPy's tensor path."""
+        x = cp.Variable(3)
+        prob = cp.Problem(cp.Minimize(cp.sum_squares(x - 1)), [x >= 0])
+        with unittest.mock.patch.dict(
+                os.environ, {"CVXPY_DEFAULT_CANON_BACKEND": s.SCIPY_CANON_BACKEND}):
+            prob.solve(solver=SOLVER)
+        self.assertIsNone(self._stuffing_backend(prob._cache.solving_chain))
+        self.assertIsInstance(prob._cache.param_prog, ParamConeProg)
+        self.assertItemsAlmostEqual(x.value, np.ones(3), places=4)
 
     def test_nd_problem_explicit_diffengine_raises(self) -> None:
         x = cp.Variable((2, 2, 2))
         prob = cp.Problem(cp.Minimize(cp.sum_squares(x)))
         with self.assertRaisesRegex(ValueError, "dimension greater than 2"):
             prob.get_problem_data(SOLVER, canon_backend=DIFFENGINE)
+
+
+class TestDiffengineAtomCoverage(BaseTest):
+    """Every affine atom states how the DIFFENGINE backend handles it."""
+
+    # Not reachable by the converter for a reason the three checks below
+    # cannot see.
+    EXEMPT = {
+        # Abstract base of the *_wrap atoms, each of which has a converter.
+        "Wrap",
+        # Not affine (neither convex nor concave), so a DCP problem only
+        # contains it over constants, which the converter evaluates as a leaf
+        # or CallbackParamFold folds.
+        "cumprod",
+        # Complex2Real removes these from complex arguments. A real or imag
+        # left over a real argument has no graph_implementation, so no backend
+        # can stuff it.
+        "real",
+        "imag",
+    }
+
+    def test_affine_atoms_declare_diffengine_support(self) -> None:
+        """No affine atom can make an auto-selected DIFFENGINE raise.
+
+        Affine atoms survive Dcp2Cone and reach the converter, and CVXPY selects
+        DIFFENGINE whenever every atom reports _supports_diffengine(). Walk every
+        concrete AffAtom subclass and require one of the following:
+        - a converter (ATOM_CONVERTERS, or an atom convert_expr special-cases),
+        - a Dcp2Cone canonicalizer that rewrites it away, or
+        - an override of _supports_diffengine.
+        A new atom with none of these would fail at solve time instead of
+        falling back to a tensor backend.
+        """
+        import inspect
+
+        from cvxpy.atoms.affine.affine_atom import AffAtom
+        from cvxpy.reductions.dcp2cone.canonicalizers import CANON_METHODS
+        from cvxpy.reductions.solvers.nlp_solvers.diff_engine.registry import (
+            ATOM_CONVERTERS,
+        )
+        from cvxpy.utilities.canonical import Canonical
+
+        def subclasses(cls):
+            for sub in cls.__subclasses__():
+                yield sub
+                yield from subclasses(sub)
+
+        undeclared = sorted(
+            cls.__name__ for cls in set(subclasses(AffAtom))
+            if not inspect.isabstract(cls)
+            and cls.__name__ not in self.EXEMPT
+            and cls.__name__ not in ATOM_CONVERTERS
+            and cls.__name__ not in ("MulExpression", "multiply")
+            and cls not in CANON_METHODS
+            and cls._supports_diffengine is Canonical._supports_diffengine
+        )
+        self.assertEqual(undeclared, [])

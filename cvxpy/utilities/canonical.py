@@ -16,10 +16,13 @@ limitations under the License.
 
 import abc
 import copy
+from typing import TypeVar
 
 import cvxpy.lin_ops.lin_utils as lu
 from cvxpy.utilities import performance_utils as pu
 from cvxpy.utilities.deterministic import unique_list
+
+_T = TypeVar("_T")
 
 
 class Canonical(metaclass=abc.ABCMeta):
@@ -107,9 +110,16 @@ class Canonical(metaclass=abc.ABCMeta):
             assert len(args) == len(self.args)
         data = self.get_data()
         if data is not None:
-            return type(self)(*(args + data))
+            copied = type(self)(*(args + data))
         else:
-            return type(self)(*args)
+            copied = type(self)(*args)
+        return self._copy_label(copied)
+
+    def _copy_label(self, copied: _T) -> _T:
+        label = getattr(self, '_label', None)
+        if label is not None and copied is not self:
+            setattr(copied, '_label', label)
+        return copied
 
     def _supports_cpp(self) -> bool:
         """

@@ -326,13 +326,20 @@ class COPT(ConicSolver):
 
             # Load cone data
             if dims[s.SOC_DIM]:
-                model.loadCone(ncone, None, dims[s.SOC_DIM],
-                               range(A.shape[1] - nconedim - nexpconedim, A.shape[1] - nexpconedim))
+                model.loadCone(
+                    ncone,
+                    [copt.COPT.CONE_QUAD] * ncone,
+                    dims[s.SOC_DIM],
+                    range(A.shape[1] - nconedim - nexpconedim, A.shape[1] - nexpconedim),
+                )
 
             # Load exponential cone data
             if dims[s.EXP_DIM]:
-                model.loadExpCone(nexpcone, None,
-                                  range(A.shape[1] - nexpconedim, A.shape[1]))
+                model.loadExpCone(
+                    nexpcone,
+                    [copt.COPT.EXPCONE_PRIMAL] * nexpcone,
+                    range(A.shape[1] - nexpconedim, A.shape[1]),
+                )
 
         # Request a dual Farkas ray so an infeasibility certificate is available
         # for infeasible problems (not the dualized PSD path, and not MIPs). Set

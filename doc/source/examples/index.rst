@@ -67,6 +67,8 @@ Basic applications
 
 - :doc:`Total variation in-painting <applications/tv_inpainting>` `[.ipynb] <https://colab.research.google.com/github/cvxpy/examples/blob/master/notebooks/WWW/tv_inpainting.ipynb>`_
 
+- `Equitable budget allocation <https://colab.research.google.com/github/cvxpy/examples/blob/main/notebooks/WWW/equitable_allocation.ipynb>`_
+
 
 .. _dgp-examples:
 

@@ -96,7 +96,7 @@ class gmatmul(Atom):
     def copy(self, args=None, id_objects=None):
         """Returns a shallow copy; ``A`` is the first constructor argument."""
         args = self.args if args is None else args
-        return type(self)(self.A, *args)
+        return self._copy_label(type(self)(self.A, *args))
 
     def sign_from_args(self) -> tuple[bool, bool]:
         """Returns sign (is positive, is negative) of the expression.

@@ -467,7 +467,7 @@ class GeoMeanApprox(GeoMean):
         copy.cone_lb = self.cone_lb
         copy.cone_num_over = self.cone_num_over
         copy.cone_num = self.cone_num
-        return copy
+        return self._copy_label(copy)
 
     def pretty_tree(self) -> None:
         print(prettydict(self.tree))

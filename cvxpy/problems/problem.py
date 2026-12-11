@@ -840,11 +840,12 @@ class Problem(u.Canonical):
         key = self._cache.make_key(solver, gp, ignore_dpp, use_quad_obj, canon_backend)
         if key != self._cache.key:
             self._cache.invalidate()
-            solving_chain = self._construct_chain(
-                solver=solver, gp=gp,
+            solving_chain = resolve_and_build_chain(
+                self, solver=solver, gp=gp,
                 enforce_dpp=enforce_dpp,
                 ignore_dpp=ignore_dpp,
                 canon_backend=canon_backend,
+                use_param_free_diffengine=True,
                 solver_opts=solver_opts)
             self._cache.key = key
             self._cache.solving_chain = solving_chain
@@ -922,7 +923,9 @@ class Problem(u.Canonical):
         Construct the chains required to reformulate and solve the problem.
 
         Resolves the solver and builds a solving chain that performs the
-        numeric reductions and solves the problem.
+        numeric reductions and solves the problem. Unlike ``get_problem_data``,
+        this entry point retains the tensor backend for ordinary parameter-free
+        chains: callers such as gcsopt truncate the chain to read its tensors.
 
         Arguments
         ---------
