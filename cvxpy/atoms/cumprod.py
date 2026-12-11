@@ -49,6 +49,27 @@ class cumprod(AffAtom, AxisAtom):
         """The same as the input."""
         return self.args[0].shape
 
+    def sign_from_args(self) -> tuple[bool, bool]:
+        """Returns sign (is positive, is negative) of the expression.
+
+        A product of nonpositive entries alternates in sign, so only a
+        nonnegative argument gives a known sign, as for ``prod``. The one
+        exception is an axis of length one, where cumprod is the identity
+        and the argument's sign carries over.
+        """
+        if self._axis_has_length_one():
+            return (self.args[0].is_nonneg(), self.args[0].is_nonpos())
+        if self.args[0].is_nonneg():
+            return (True, False)
+        return (False, False)
+
+    def _axis_has_length_one(self) -> bool:
+        """Is the product taken along an axis with a single entry?"""
+        shape = self.args[0].shape
+        if self.axis is None or not shape:
+            return self.args[0].size == 1
+        return shape[self.axis] == 1
+
     def is_atom_convex(self) -> bool:
         """Is the atom convex?"""
         return False
