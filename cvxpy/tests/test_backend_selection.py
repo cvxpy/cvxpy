@@ -2,7 +2,7 @@
 
 The backend selection priority is:
 1. User-specified backend (via canon_backend parameter)
-2. COO for DPP problems with total parameter size >= DPP_PARAM_THRESHOLD (1000)
+2. For parameterized DPP, SCIPY below DPP_PARAM_THRESHOLD (1000), COO at or above it
 3. CPP if supported
 4. SCIPY as fallback when CPP doesn't work
 """
@@ -36,8 +36,9 @@ class TestBackendSelectionDPP:
         stuffing = [r for r in chain.reductions if isinstance(r, ConeMatrixStuffing)][0]
         assert stuffing.canon_backend == s.COO_CANON_BACKEND
 
-    def test_small_dpp_selects_cpp(self):
-        """DPP problem with < 1000 params should use default (CPP)."""
+    def test_small_dpp_selects_scipy(self, monkeypatch):
+        """A small DPP parameter matrix selects SCIPY unless the environment overrides it."""
+        monkeypatch.delenv("CVXPY_DEFAULT_CANON_BACKEND", raising=False)
         A = cp.Parameter((10, 10))  # 100 params
         x = cp.Variable(10)
         prob = cp.Problem(cp.Minimize(cp.sum_squares(A @ x)))
@@ -47,7 +48,12 @@ class TestBackendSelectionDPP:
 
         chain = prob._construct_chain(solver=cp.CLARABEL)
         stuffing = [r for r in chain.reductions if isinstance(r, ConeMatrixStuffing)][0]
-        # None means use default (CPP)
+        assert stuffing.canon_backend == s.SCIPY_CANON_BACKEND
+
+        monkeypatch.setenv("CVXPY_DEFAULT_CANON_BACKEND", "COO")
+        chain = prob._construct_chain(solver=cp.CLARABEL)
+        stuffing = next(r for r in chain.reductions if isinstance(r, ConeMatrixStuffing))
+        # Leave selection to the existing environment-based default.
         assert stuffing.canon_backend is None
 
     def test_exactly_threshold_selects_coo(self):
@@ -198,8 +204,8 @@ class TestBackendSelectionSolve:
         prob.solve(solver=cp.CLARABEL)
         assert prob.status == cp.OPTIMAL
 
-    def test_small_dpp_solves_with_cpp(self):
-        """Small DPP problem should solve successfully with default CPP."""
+    def test_small_dpp_solves(self):
+        """Solve a small parameterized least-squares problem using the default backend."""
         np.random.seed(42)
         A = cp.Parameter((10, 10))
         A.value = np.random.randn(10, 10)
