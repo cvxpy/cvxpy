@@ -2464,6 +2464,52 @@ class TestAtoms(BaseTest):
         self.assertEqual(g.is_convex(), False)
         self.assertEqual(g.is_concave(), False)
 
+    def test_partial_optimize_dcp_error(self) -> None:
+        """Solve problems that are not DCP and contain partial_optimize.
+
+        The DCPError message names the subexpressions that break the rules,
+        and finding them walks into the problem inside partial_optimize.
+        g(y) = min_x (x - y)^2 + x^2 = y^2 / 2 is convex, so maximizing it,
+        scaling it by a parameter of unknown sign, or bounding it from below
+        is not DCP. h and k come from inner problems that are themselves not
+        DCP, through the objective and through a constraint. Each case checks
+        that solve raises DCPError and that the last line of the message is
+        the violation itself, not an enclosing problem or expression.
+        """
+        x, y = Variable(), Variable()
+        g = partial_optimize(
+            Problem(cp.Minimize(cp.square(x - y) + cp.square(x))), opt_vars=[x])
+        q = Parameter(value=2.0)
+        h = partial_optimize(Problem(cp.Minimize(cp.sqrt(x)), [x >= y]), opt_vars=[x])
+        k = partial_optimize(Problem(cp.Minimize(x), [cp.square(x) == y]), opt_vars=[x])
+        lower_bound = g >= 1
+        cases = [
+            ("maximize convex", Problem(cp.Maximize(g)),
+             "You are trying to maximize a function that is convex."),
+            ("unknown sign", Problem(cp.Minimize(q * g)), str(q * g)),
+            ("constraint", Problem(cp.Minimize(y), [lower_bound]), f"|--  {lower_bound}"),
+            ("inner objective", Problem(cp.Minimize(h)), str(h.args[0].objective)),
+            ("inner constraint", Problem(cp.Minimize(k)), str(k.args[0].constraints[0])),
+        ]
+        for name, prob, expected in cases:
+            with self.subTest(name):
+                with self.assertRaises(cp.error.DCPError) as cm:
+                    prob.solve()
+                self.assertEqual(str(cm.exception).splitlines()[-1], expected)
+
+    def test_partial_optimize_dgp_error(self) -> None:
+        """Solve with gp=True a problem that is not DGP and contains
+        partial_optimize. h(b) = min_{a >= 2} a * b is log-log convex, but
+        h - b is not DGP because -b is not positive. Check that solve raises
+        DGPError and that the last line of the message is -b.
+        """
+        a, b = Variable(pos=True), Variable(pos=True)
+        h = partial_optimize(Problem(cp.Minimize(a * b), [a >= 2]), opt_vars=[a])
+        prob = Problem(cp.Minimize(h - b), [b >= 1])
+        with self.assertRaises(cp.error.DGPError) as cm:
+            prob.solve(gp=True)
+        self.assertEqual(str(cm.exception).splitlines()[-1], str(-b))
+
     def test_partial_optimize_eval_1norm(self) -> None:
         """Test the partial_optimize atom.
         """
