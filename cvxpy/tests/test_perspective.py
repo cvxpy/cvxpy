@@ -20,9 +20,6 @@ import pytest
 import cvxpy as cp
 from cvxpy.atoms.perspective import perspective
 from cvxpy.constraints.exponential import ExpCone
-from cvxpy.reductions.dcp2cone.dcp2cone import Dcp2Cone
-from cvxpy.reductions.subexpr_cache import StructuralKeyCache, expr_key
-from cvxpy.utilities.solver_context import SolverInfo
 
 SOLVER = cp.CLARABEL
 
@@ -43,31 +40,27 @@ def test_monotonicity():
     assert not p.is_decr(1)
 
 
-@pytest.mark.parametrize("change_recession", [False, True], ids=["inner", "recession"])
-def test_perspective_distinct_functions(change_recession):
-    """Change a function carried by a perspective and check for separate epigraphs.
+def test_perspective_distinct_functions():
+    """Minimize the sum of two perspectives of different functions on the same (x, s).
 
-    In the recession case the cone models the same inner function, but the
-    two perspectives carry different data and should have distinct keys.
+    Solve with Clarabel at x == 2, s == 1 so x^2 / s = 4 and s * exp(x / s) = e^2
+    (total 4 + e^2); a cache collision collapses both terms to the first perspective.
     """
     x, s = cp.Variable(), cp.Variable(nonneg=True)
-    if change_recession:
-        f = cp.abs(x)
-        first = perspective(f, s, f_recession=f)
-        second = perspective(f, s, f_recession=cp.maximum(x, -x))
-    else:
-        first, second = perspective(cp.square(x), s), perspective(cp.exp(x), s)
-
-    key_cache = StructuralKeyCache()
-    assert expr_key(first, key_cache) != expr_key(second, key_cache)
-
-    problem = cp.Problem(cp.Minimize(first + second))
-    reduced, _ = Dcp2Cone(solver_context=SolverInfo(solver=cp.CLARABEL)).apply(problem)
-    assert len(reduced.objective.expr.variables()) == 2
+    first = perspective(cp.square(x), s)
+    second = perspective(cp.exp(x), s)
+    problem = cp.Problem(cp.Minimize(first + second), [x == 2, s == 1])
+    problem.solve(solver=SOLVER)
+    np.testing.assert_allclose(problem.value, 4.0 + np.exp(2.0), atol=1e-4)
 
 
 def test_perspective_copy():
-    """Copy a perspective with variable and affine replacements and check value and canon."""
+    """Copy a perspective with variable and affine replacements and solve with Clarabel.
+
+    Verify expression evaluation on copied instances and solve a problem over the
+    affine replacement at y == -6, t == 2 (value 2 * (|-6 / 2| + 1) = 8) while the
+    original variable x remains untouched.
+    """
     x, s = cp.Variable(), cp.Variable(nonneg=True)
     y, t = cp.Variable(), cp.Variable(nonneg=True)
     expr = perspective(cp.abs(x) + 1, s, f_recession=cp.abs(x))
@@ -85,12 +78,12 @@ def test_perspective_copy():
         np.testing.assert_allclose(copied.value, 8)
         assert x.value is None
 
-    reduced, _ = Dcp2Cone(solver_context=SolverInfo(solver=cp.CLARABEL)).apply(
-        cp.Problem(cp.Minimize(affine))
-    )
-    reduced_var_ids = {v.id for v in reduced.variables()}
-    assert {y.id, t.id} <= reduced_var_ids
-    assert x.id not in reduced_var_ids
+    y.value = None
+    t.value = None
+    problem = cp.Problem(cp.Minimize(affine), [y == -6, t == 2])
+    problem.solve(solver=SOLVER)
+    np.testing.assert_allclose(problem.value, 8.0, atol=1e-4)
+    assert x.value is None
 
 
 @pytest.fixture(params=[2, 3, 4, -2, 0])

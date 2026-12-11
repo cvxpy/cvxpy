@@ -34,10 +34,8 @@ from cvxpy.atoms.affine.upper_tri import upper_tri_to_full
 from cvxpy.atoms.errormsg import SECOND_ARG_SHOULD_NOT_BE_EXPRESSION_ERROR_MESSAGE
 from cvxpy.expressions.constants import Constant, Parameter
 from cvxpy.expressions.variable import Variable
-from cvxpy.reductions.dcp2cone.dcp2cone import Dcp2Cone
 from cvxpy.reductions.eliminate_pwl.canonicalizers.norm1_canon import norm1_canon
 from cvxpy.reductions.solvers.defines import INSTALLED_MI_SOLVERS
-from cvxpy.reductions.subexpr_cache import StructuralKeyCache, expr_key
 from cvxpy.tests.base_test import BaseTest
 from cvxpy.transforms.partial_optimize import partial_optimize
 
@@ -3767,16 +3765,17 @@ def test_geo_mean_axis_with_weights() -> None:
 
 @pytest.mark.parametrize("approx", [False, True])
 def test_geo_mean_zero_weight_patterns(approx) -> None:
-    """Move a zero weight and check that each mean has its own key and auxiliary variable."""
-    x = cp.Variable(3)
+    """Maximize the sum of two geometric means with different zero-weight positions.
+
+    Solve with Clarabel at x <= [1, 4, 9] so the two means achieve sqrt(1 * 9) = 3
+    and sqrt(4 * 9) = 6 (total 9); a cache collision collapses them to 3 + 3 = 6.
+    """
+    x = cp.Variable(3, nonneg=True)
     first = cp.geo_mean(x, [1, 0, 1], approx=approx)
     second = cp.geo_mean(x, [0, 1, 1], approx=approx)
-    key_cache = StructuralKeyCache()
-    assert expr_key(first, key_cache) != expr_key(second, key_cache)
-
-    problem = cp.Problem(cp.Minimize(-first - second))
-    reduced, _ = Dcp2Cone().apply(problem)
-    assert len(reduced.objective.expr.variables()) == 2
+    problem = cp.Problem(cp.Maximize(first + second), [x <= [1, 4, 9]])
+    problem.solve(solver=cp.CLARABEL)
+    np.testing.assert_allclose(problem.value, 9.0, atol=1e-4)
 
 
 @pytest.mark.parametrize("approx", [False, True])
