@@ -15,6 +15,8 @@ limitations under the License.
 """
 from unittest.mock import patch
 
+import numpy as np
+
 import cvxpy as cp
 import cvxpy.settings as s
 from cvxpy.constraints import PSD, SOC, ExpCone, NonNeg, PowCone3D, Zero
@@ -248,6 +250,103 @@ class TestPickDefaultSolver(BaseTest):
         self.assertTrue(
             self._is_commercial(solver) or isinstance(solver, HighsSolver)
             or solver is None)
+
+    def test_partial_optimize_quadratic_objective(self) -> None:
+        """partial_optimize inside a quadratic objective must not crash ProblemForm (#3728)."""
+        from cvxpy.transforms.partial_optimize import partial_optimize
+
+        u = cp.Variable(3)
+        v = cp.Variable(3)
+        inner = cp.Problem(cp.Minimize(cp.sum_squares(u - v)), [u >= 0])
+        g = partial_optimize(inner, opt_vars=[u])
+
+        prob = cp.Problem(cp.Minimize(g + cp.sum_squares(v + 1)))
+        form = ProblemForm(prob)
+        self.assertTrue(form.has_quadratic_objective())
+        self.assertIn(SOC, form.cones(quad_obj=True))
+        self.assertIn(NonNeg, form.cones(quad_obj=True))
+        self.assertTrue(form.has_constraints())
+
+        val = prob.solve()
+        self.assertAlmostEqual(val, 1.5, places=5)
+        self.assertItemsAlmostEqual(v.value, [-0.5, -0.5, -0.5], places=4)
+
+    def test_partial_optimize_eval_params(self) -> None:
+        """partial_optimize with eval_params=True (ignore_dpp=True) in objective and constraints."""
+        from cvxpy.transforms.partial_optimize import partial_optimize
+
+        u = cp.Variable(3)
+        v = cp.Variable(3)
+        p = cp.Parameter(3, value=np.ones(3))
+        inner = cp.Problem(cp.Minimize(cp.sum_squares(u - v)), [u >= 0])
+        g = partial_optimize(inner, opt_vars=[u])
+
+        # Non-quadratic parameterized objective solved with ignore_dpp=True.
+        prob_norm = cp.Problem(cp.Minimize(g + cp.norm(v + p, 2)))
+        form_norm = ProblemForm(prob_norm, eval_params=True)
+        self.assertIn(SOC, form_norm.cones())
+        self.assertIn(NonNeg, form_norm.cones())
+        val_norm = prob_norm.solve(ignore_dpp=True)
+        expected = cp.Problem(
+            cp.Minimize(cp.sum_squares(u - v) + cp.norm(v + p, 2)),
+            [u >= 0],
+        ).solve()
+        self.assertAlmostEqual(val_norm, expected, places=4)
+
+        # Quadratic parameterized objective solved with ignore_dpp=True.
+        prob_quad = cp.Problem(cp.Minimize(g + cp.sum_squares(v + p)))
+        form_quad = ProblemForm(prob_quad, eval_params=True)
+        self.assertTrue(form_quad.has_quadratic_objective())
+        self.assertIn(SOC, form_quad.cones(quad_obj=True))
+        self.assertIn(NonNeg, form_quad.cones(quad_obj=True))
+        self.assertAlmostEqual(prob_quad.solve(ignore_dpp=True), 1.5, places=5)
+
+        # partial_optimize inside a constraint with eval_params=True.
+        prob_constr = cp.Problem(cp.Minimize(cp.sum(v) + cp.sum(p)), [g <= 1.0])
+        form_constr = ProblemForm(prob_constr, eval_params=True)
+        self.assertIn(SOC, form_constr.cones())
+        self.assertIn(NonNeg, form_constr.cones())
+        self.assertTrue(np.isfinite(prob_constr.solve(ignore_dpp=True)))
+
+    def test_partial_optimize_stacked_and_inner_cones(self) -> None:
+        """Stacked partial_optimize and inner cone constraints propagate to ProblemForm."""
+        from cvxpy.transforms.partial_optimize import partial_optimize
+
+        # Stacked partial_optimize in a quadratic objective.
+        w = cp.Variable(2)
+        u = cp.Variable(2)
+        v = cp.Variable(2)
+        inner1 = cp.Problem(cp.Minimize(cp.sum_squares(w - u)), [w >= 0])
+        g1 = partial_optimize(inner1, opt_vars=[w])
+        inner2 = cp.Problem(cp.Minimize(g1 + cp.sum_squares(u - v)), [u <= 1])
+        g2 = partial_optimize(inner2, opt_vars=[u])
+        prob_stacked = cp.Problem(cp.Minimize(g2 + cp.sum_squares(v + 1)))
+        form_stacked = ProblemForm(prob_stacked)
+        self.assertIn(SOC, form_stacked.cones(quad_obj=True))
+        self.assertIn(NonNeg, form_stacked.cones(quad_obj=True))
+        self.assertTrue(np.isfinite(prob_stacked.solve()))
+
+        # Inner PSD constraint with no outer constraints.
+        U = cp.Variable((2, 2), symmetric=True)
+        V = cp.Variable((2, 2), symmetric=True)
+        inner_sdp = cp.Problem(cp.Minimize(cp.sum_squares(U - V)), [U >> 0])
+        g_sdp = partial_optimize(inner_sdp, opt_vars=[U])
+        prob_sdp = cp.Problem(cp.Minimize(g_sdp + cp.sum_squares(V + np.eye(2))))
+        form_sdp = ProblemForm(prob_sdp)
+        self.assertIn(PSD, form_sdp.cones(quad_obj=True))
+        self.assertIn(SOC, form_sdp.cones(quad_obj=True))
+        self.assertTrue(form_sdp.has_constraints())
+        self.assertAlmostEqual(prob_sdp.solve(), 1.0, places=4)
+
+        # Inner Inequality constraint with linear inner objective and no outer constraints.
+        a = cp.Variable(2)
+        b = cp.Variable(2)
+        inner_lp = cp.Problem(cp.Minimize(cp.sum(a)), [a >= b])
+        g_lp = partial_optimize(inner_lp, opt_vars=[a])
+        prob_lp = cp.Problem(cp.Minimize(g_lp))
+        form_lp = ProblemForm(prob_lp)
+        self.assertIn(NonNeg, form_lp.cones())
+        self.assertTrue(form_lp.has_constraints())
 
 
 class TestResolveAndBuildChain(BaseTest):

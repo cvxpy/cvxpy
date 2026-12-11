@@ -46,6 +46,7 @@ from cvxpy.constraints import (
 )
 from cvxpy.constraints.constraint import Constraint
 from cvxpy.error import DCPError, DGPError
+from cvxpy.expressions import cvxtypes
 from cvxpy.expressions.leaf import Leaf
 from cvxpy.reductions.cone2cone.approx import APPROX_CONE_CONVERSIONS
 from cvxpy.reductions.dcp2cone.canonicalizers import CANON_METHODS
@@ -57,6 +58,29 @@ if TYPE_CHECKING:
     from cvxpy.expressions.expression import Expression
     from cvxpy.problems.problem import Problem
     from cvxpy.reductions.solvers.solver import Solver
+
+
+def _partial_problem_cone_atoms(
+    expr: Expression, eval_params: bool = False,
+) -> list[type]:
+    """Collect cone atoms inside a PartialProblem.
+
+    Mirrors ``Dcp2Cone.canonicalize_tree``, which canonicalizes a
+    ``PartialProblem`` inner objective and constraints with ``affine_above=False``
+    (conic path rather than the outer QP path).
+    """
+    if expr.is_constant() and (eval_params or not expr.parameters()):
+        return []
+    inner = expr.args[0]
+    inner_constrs = (
+        [c for c in inner.constraints if c.variables()]
+        if eval_params
+        else inner.constraints
+    )
+    result: list[type] = _expr_cone_atoms(inner.objective.expr, eval_params)
+    for constr in inner_constrs:
+        result += _expr_cone_atoms(constr, eval_params)
+    return result
 
 
 def _objective_cone_atoms(
@@ -85,6 +109,8 @@ def _objective_cone_atoms(
         for arg in expr.args:
             result += _objective_cone_atoms(arg, False, eval_params)
         return result
+    if type(expr) == cvxtypes.partial_problem():
+        return _partial_problem_cone_atoms(expr, eval_params)
     if expr.is_constant() and (eval_params or not expr.parameters()):
         return []
 
@@ -127,6 +153,8 @@ def _expr_cone_atoms(expr: Expression, eval_params: bool = False) -> list[type]:
         for arg in expr.args:
             result += _expr_cone_atoms(arg, eval_params)
         return result
+    if type(expr) == cvxtypes.partial_problem():
+        return _partial_problem_cone_atoms(expr, eval_params)
     if expr.is_constant() and (eval_params or not expr.parameters()):
         return []
     result: list[type] = []
@@ -228,20 +256,38 @@ class ProblemForm:
 
         atoms = base_obj_atoms + constr_atoms
 
-        # SuppFuncAtom creates constraints during canonicalization that
-        # aren't visible at the problem level.  Collect their constraint
-        # types and atoms so the solving chain knows which cones are needed.
-        if SuppFuncAtom in atoms:
-            def _collect_suppfunc_info(expr):
-                if isinstance(expr, SuppFuncAtom):
-                    for c in expr._parent.constraints:
-                        constr_types.add(type(c))
-                        atoms.extend(c.atoms())
-                for arg in expr.args:
-                    _collect_suppfunc_info(arg)
-            _collect_suppfunc_info(problem.objective.expr)
-            for constr in relevant_constrs:
-                _collect_suppfunc_info(constr)
+        # SuppFuncAtom and PartialProblem wrap inner Problem objects whose
+        # constraints aren't visible in problem.constraints. Collect their
+        # constraint types (and SuppFuncAtom inner atoms) so cone analysis
+        # sees all cones needed after canonicalization.
+        partial_problem_cls = cvxtypes.partial_problem()
+
+        def _collect_nested_info(expr) -> None:
+            if isinstance(expr, Leaf):
+                return
+            if type(expr) == partial_problem_cls:
+                inner = expr.args[0]
+                inner_constrs = (
+                    [c for c in inner.constraints if c.variables()]
+                    if eval_params
+                    else inner.constraints
+                )
+                for c in inner_constrs:
+                    constr_types.add(type(c))
+                _collect_nested_info(inner.objective.expr)
+                for c in inner_constrs:
+                    _collect_nested_info(c)
+                return
+            if isinstance(expr, SuppFuncAtom):
+                for c in expr._parent.constraints:
+                    constr_types.add(type(c))
+                    atoms.extend(c.atoms())
+            for arg in expr.args:
+                _collect_nested_info(arg)
+
+        _collect_nested_info(problem.objective.expr)
+        for constr in relevant_constrs:
+            _collect_nested_info(constr)
 
         if SOC in constr_types or any(atom in SOC_ATOMS for atom in atoms):
             cones.add(SOC)
