@@ -602,8 +602,11 @@ SINGLE_VAR_ATOM_CONFIGS = [
                    "unrestricted"),
     AtomTestConfig("cumsum_axis_none", lambda x: cp.cumsum(x, axis=None), [(2, 3)],
                    "unrestricted"),
-    AtomTestConfig("cummax", lambda x: cp.cummax(x), [(4,)], "unrestricted",
-                   skip_reason="cummax gradient has subdifferential issues"),
+    AtomTestConfig("cummax", lambda x: cp.cummax(x), [(4,)], "unrestricted"),
+    AtomTestConfig("cummax_2d_axis1", lambda x: cp.cummax(x, axis=1), [(2, 3)],
+                   "unrestricted"),
+    AtomTestConfig("cummax_3d_axis1", lambda x: cp.cummax(x, axis=1), [(2, 3, 4)],
+                   "unrestricted"),
     AtomTestConfig("diff", lambda x: cp.diff(x), [(4,)], "unrestricted"),
     AtomTestConfig("diff_3d_axis0", lambda x: cp.diff(x, axis=0), [(3, 4, 5)],
                    "unrestricted"),
@@ -1015,6 +1018,33 @@ class TestSpecialCases:
             assert isinstance(grad, dict)
             assert x in grad
             np.testing.assert_array_equal(grad[x].toarray(), np.zeros((3, 3)))
+
+    def test_cummax_grad(self):
+        """cummax's gradient is the full Jacobian of a same-shape output.
+
+        Each output entry copies the input entry holding the running maximum,
+        so its column of the Jacobian has a single 1 in that entry's row. For
+        [1, 3, 2, 4] the third output is the second input, and a matrix
+        input works along either axis.
+        """
+        x = cp.Variable(4)
+        x.value = np.array([1.0, 3.0, 2.0, 4.0])
+        expected = np.array([
+            [1, 0, 0, 0],
+            [0, 1, 1, 0],
+            [0, 0, 0, 0],
+            [0, 0, 0, 1],
+        ])
+        np.testing.assert_array_equal(cp.cummax(x).grad[x].toarray(), expected)
+
+        X = cp.Variable((2, 2))
+        X.value = np.array([[1.0, 0.0], [0.0, 2.0]])
+        # Entries in column-major order are 1, 0, 0, 2.
+        expected = {0: [[1, 1, 0, 0], [0, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
+                    1: [[1, 0, 1, 0], [0, 1, 0, 0], [0, 0, 0, 0], [0, 0, 0, 1]]}
+        for axis in (0, 1):
+            grad = cp.cummax(X, axis=axis).grad[X].toarray()
+            np.testing.assert_array_equal(grad, expected[axis])
 
     def test_grad_undefined_atoms(self):
         """Atoms with undefined gradients should return None per variable, not crash."""
