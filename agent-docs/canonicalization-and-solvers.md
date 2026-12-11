@@ -96,13 +96,16 @@ suited to large DPP problems, and `RUST` is experimental.
 [Python backend entry points](../cvxpy/lin_ops/backends/)
 
 `DIFFENGINE` uses the nonlinear expression engine for conic matrix
-stuffing. It requires a parameter-free lowered problem and expressions
-of at most two dimensions.
-[DiffEngine stuffing](../cvxpy/reductions/solvers/nlp_solvers/diff_engine/cone_stuffing.py)
+stuffing. It returns concrete matrices through `apply_parameters()`,
+not parameter tensors.
+[DiffEngine stuffing](../cvxpy/reductions/solvers/nlp_solvers/diff_engine/cone_program.py)
 
 Pass `canon_backend` to `solve()` or `get_problem_data()` to target a
-particular backend. With no explicit backend, the solving chain can select
-COO for a DPP problem whose total parameter size reaches
+particular backend. With no backend override, both entry points select
+DIFFENGINE for eligible parameter-free problems. Direct callers of
+`Problem._construct_chain()` keep the tensor default in this case, since
+they may stop after stuffing and read `.q` and `.A`. The solving chain can
+select COO for a DPP problem whose total parameter size reaches
 `DPP_PARAM_THRESHOLD` (1,000). During stuffing, problems with expressions
 that exceed two dimensions or lack CPP support can fall back to SciPy.
 If stuffing still has no backend choice, it reads

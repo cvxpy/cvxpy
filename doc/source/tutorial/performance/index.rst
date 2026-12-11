@@ -192,7 +192,8 @@ keyword argument to ``.solve()``:
 
 The available backends are:
 
-- **DIFFENGINE** (default for ``ignore_dpp=True`` and non-DPP solves): a C autodiff engine
+- **DIFFENGINE** (default for eligible parameter-free, ``ignore_dpp=True`` and non-DPP
+  solves): a C autodiff engine
   that evaluates the expression trees directly instead of building parameter tensors.
 - **CPP** (default otherwise): The original C++ implementation. Works well for most problems.
 - **SCIPY**: A pure Python implementation using SciPy sparse matrices. Often faster for
@@ -200,14 +201,16 @@ The available backends are:
 - **COO**: A pure Python implementation using 3D COO sparse tensors. Best for
   DPP-compliant problems with large parameters.
 
-On an ``ignore_dpp=True`` or non-DPP solve, the parameter tensors would have to be rebuilt
-on every solve, so CVXPY selects DIFFENGINE there instead: it keeps the parameters symbolic
-in a compiled program and re-evaluates it when their values change, so re-solves skip
-canonicalization. CVXPY keeps the tensor path for unsupported problems.
+For eligible parameter-free problems, ``solve()`` and ``get_problem_data()``
+use DIFFENGINE to extract the matrices directly without building parameter tensors.
+On an eligible ``ignore_dpp=True`` or non-DPP solve, DIFFENGINE keeps the parameters
+symbolic in a compiled program and re-evaluates it when their values change, so
+re-solves skip canonicalization. CVXPY keeps the tensor path for unsupported problems.
 
 To keep the previous behavior, name a tensor backend with ``canon_backend=`` or the
-``CVXPY_DEFAULT_CANON_BACKEND`` environment variable. CVXPY then substitutes the parameter
-values and re-canonicalizes on every solve, as it did before DIFFENGINE existed.
+``CVXPY_DEFAULT_CANON_BACKEND`` environment variable. CVXPY then uses that backend in both
+cases. On an ``ignore_dpp=True`` or non-DPP solve, it substitutes the parameter values and
+re-canonicalizes on every solve, as it did before DIFFENGINE existed.
 
 .. _verbose-diagnostics:
 
