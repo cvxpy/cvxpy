@@ -389,39 +389,6 @@ class GeoMean(AxisAtom):
     def get_data(self):
         return [self._p_orig, self.max_denom, self.axis, self.keepdims]
 
-    def copy(self, args=None, id_objects=None):
-        """Returns a shallow copy of the GeoMean atom.
-
-        Parameters
-        ----------
-        args : list, optional
-            The arguments to reconstruct the atom. If args=None, use the
-            current args of the atom.
-
-        Returns
-        -------
-        GeoMean atom
-        """
-        if id_objects is not None and id(self) in id_objects:
-            return id_objects[id(self)]
-        if args is None:
-            args = self.args
-        else:
-            assert len(args) == len(self.args)
-        # Reuse the processed weights and approximation data.
-        copy = type(self).__new__(type(self))
-        AxisAtom.__init__(copy, *args, axis=self.axis, keepdims=self.keepdims)
-        if copy._reduced_size() != self._keep.size:
-            raise ValueError('x and p must have the same number of elements.')
-        # Emulate __init__()
-        copy._p_orig = self._p_orig
-        copy.p = self.p
-        copy.max_denom = self.max_denom
-        copy.w = self.w
-        copy._keep = self._keep
-        copy.approx_error = self.approx_error
-        return copy
-
 
 class GeoMeanApprox(GeoMean):
     """GeoMean with SOC-based canonicalization.
@@ -479,7 +446,22 @@ class GeoMeanApprox(GeoMean):
         """Returns a shallow copy of the GeoMeanApprox atom."""
         if id_objects is not None and id(self) in id_objects:
             return id_objects[id(self)]
-        copy = super().copy(args=args, id_objects=id_objects)
+        if args is None:
+            args = self.args
+        else:
+            assert len(args) == len(self.args)
+
+        # Reuse the weights and SOC decomposition computed during construction.
+        copy = type(self).__new__(type(self))
+        AxisAtom.__init__(copy, *args, axis=self.axis, keepdims=self.keepdims)
+        if copy._reduced_size() != self._keep.size:
+            raise ValueError('x and p must have the same number of elements.')
+        copy._p_orig = self._p_orig
+        copy.p = self.p
+        copy.max_denom = self.max_denom
+        copy.w = self.w
+        copy._keep = self._keep
+        copy.approx_error = self.approx_error
         copy.w_dyad = self.w_dyad
         copy.tree = self.tree
         copy.cone_lb = self.cone_lb

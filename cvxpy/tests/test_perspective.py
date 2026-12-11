@@ -67,7 +67,7 @@ def test_perspective_distinct_functions(change_recession):
 
 
 def test_perspective_copy():
-    """Copy a perspective and check that replacement variables reach both functions."""
+    """Copy a perspective with variable and affine replacements and check value and canon."""
     x, s = cp.Variable(), cp.Variable(nonneg=True)
     y, t = cp.Variable(), cp.Variable(nonneg=True)
     expr = perspective(cp.abs(x) + 1, s, f_recession=cp.abs(x))
@@ -77,10 +77,20 @@ def test_perspective_copy():
     assert shallow.args[0] is s
 
     y.value, t.value = -6, 2
-    for copied in (expr.copy(args=[t, y]), expr.tree_copy({id(s): t, id(x): y})):
+    affine = expr.copy(args=[t, 2 * y + 6])
+    for copied in (expr.copy(args=[t, y]), expr.tree_copy({id(s): t, id(x): y}), affine):
         assert copied.args[0] is t
+        assert copied.f is expr.f
+        assert copied.f_recession is expr.f_recession
         np.testing.assert_allclose(copied.value, 8)
-        np.testing.assert_allclose(copied.f_recession.value, 6)
+        assert x.value is None
+
+    reduced, _ = Dcp2Cone(solver_context=SolverInfo(solver=cp.CLARABEL)).apply(
+        cp.Problem(cp.Minimize(affine))
+    )
+    reduced_var_ids = {v.id for v in reduced.variables()}
+    assert {y.id, t.id} <= reduced_var_ids
+    assert x.id not in reduced_var_ids
 
 
 @pytest.fixture(params=[2, 3, 4, -2, 0])

@@ -25,7 +25,9 @@ from cvxpy.expressions.variable import Variable
 from cvxpy.utilities import scopes
 
 
-class perspective(Atom):
+def perspective(
+    f: Expression, s: Variable, f_recession: Expression | None = None
+) -> PerspectiveAtom:
     r"""Implements the perspective transform of a convex or concave scalar
     expression. Uses the fact that given a cone form for the epigraph of :math:`f` via
 
@@ -45,30 +47,20 @@ class perspective(Atom):
     a `Callable`, so you cannot create compositions such as :math:`p(g(x),s)`, where
     :math:`p(z,s) = sf(z/s)` is the perpective transform of :math:`f`.
     """
+    return PerspectiveAtom(s, *f.variables(), f, f_recession)
 
-    def __init__(self, f: Expression, s: Variable, f_recession: Expression = None) -> None:
-        self.f = f
-        self.f_recession = f_recession
-        super(perspective, self).__init__(s, *f.variables())
+
+class PerspectiveAtom(Atom):
+    """The public factory takes (f, s). This constructor takes the arguments
+    followed by get_data(), in the order Canonical.copy uses to rebuild an atom.
+    """
+
+    def __init__(self, s, *args):
+        *inputs, self.f, self.f_recession = args
+        super().__init__(s, *inputs)
 
     def get_data(self):
         return [self.f, self.f_recession]
-
-    def copy(self, args=None, id_objects=None):
-        """Copy the perspective and substitute replacement variables in its functions."""
-        if id_objects is not None and id(self) in id_objects:
-            return id_objects[id(self)]
-        if args is None:
-            return type(self)(self.f, self.args[0], self.f_recession)
-
-        assert len(args) == len(self.args)
-        replacements = {} if id_objects is None else dict(id_objects)
-        replacements.update((id(old), new) for old, new in zip(self.args[1:], args[1:]))
-        f = self.f.tree_copy(id_objects=replacements)
-        recession = self.f_recession
-        if recession is not None:
-            recession = recession.tree_copy(id_objects=replacements)
-        return type(self)(f, args[0], recession)
 
     def _supports_diffengine(self) -> bool:
         # perspective_canon compiles f through its own chain, substituting the
@@ -109,7 +101,7 @@ class perspective(Atom):
 
         def set_vals(vals, s_val):
             for var, val in zip(f.variables(), vals):
-                var.value = val/s_val
+                var.value = None if val is None else val / s_val
 
         set_vals(values[1:], s_val=values[0])
 
