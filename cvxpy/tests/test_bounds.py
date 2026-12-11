@@ -624,6 +624,33 @@ class TestBoundsUtilityFunctions:
         assert np.all(lb == -np.inf)
         assert np.all(ub == np.inf)
 
+    @pytest.mark.parametrize("shape1,shape2,expected_shape", [
+        ((4,), (4,), ()),
+        ((4,), (4, 3), (3,)),
+        ((3, 4), (4,), (3,)),
+        ((2, 3, 4), (4, 5), (2, 3, 5)),
+        ((2, 3, 4), (4,), (2, 3)),
+        ((3, 4), (2, 4, 5), (2, 3, 5)),
+    ], ids=["vector-vector", "vector-matrix", "matrix-vector", "batch-matrix",
+            "batch-vector", "matrix-batch"])
+    def test_matmul_bounds_both_intervals_shape(self, shape1, shape2,
+                                                expected_shape) -> None:
+        """Give unbounded interval products the shape np.matmul gives.
+
+        Both operands range over [0, 1], so neither is a point and
+        matmul_bounds returns unbounded bounds. The cases cover a 1-D operand
+        on either side, which adds no axis to the result, and leading batch
+        axes on either side. The batch, row, inner and column sizes all
+        differ, so an axis taken from the wrong operand changes the shape.
+        """
+        from cvxpy.utilities.bounds import matmul_bounds
+        lb, ub = matmul_bounds(np.zeros(shape1), np.ones(shape1),
+                               np.zeros(shape2), np.ones(shape2))
+        assert lb.shape == expected_shape
+        assert ub.shape == expected_shape
+        assert np.all(lb == -np.inf)
+        assert np.all(ub == np.inf)
+
     # -------------------- Sign refinement --------------------
     @pytest.mark.parametrize("is_nonneg,is_nonpos,expected_lb,expected_ub", [
         (True, False, [0, 0], [3, 4]),
@@ -763,6 +790,24 @@ class TestHIGHSBoundsPropagation:
         assert np.allclose(data['upper_bounds'][:2], 1)
         assert np.allclose(data['lower_bounds'][2:], -5)
         assert np.allclose(data['upper_bounds'][2:], -3)
+
+    def test_get_problem_data_parameter_inner_product(self) -> None:
+        """Compile abs(p @ x - 1) for HIGHS with a vector parameter p.
+
+        HIGHS accepts variable bounds, so the abs canonicalization asks for
+        the bounds of p @ x - 1 to bound its auxiliary variable. The problem
+        is DPP, so p stays symbolic and has no bounds, and p @ x is a product
+        of two intervals with a scalar result. The test passes if the problem
+        compiles and the bounds of x reach the solver. Counting the entries
+        of the bound vectors avoids depending on the order of the variables.
+        """
+        p = cp.Parameter(4, value=np.array([1.0, 2.0, 3.0, 4.0]))
+        x = cp.Variable(4, bounds=[-1, 1])
+        prob = cp.Problem(cp.Minimize(cp.abs(p @ x - 1)))
+        data, _, _ = prob.get_problem_data(cp.HIGHS)
+
+        assert np.count_nonzero(data['lower_bounds'] == -1) == 4
+        assert np.count_nonzero(data['upper_bounds'] == 1) == 4
 
 
 class TestBoundsMemoryOptimization:
