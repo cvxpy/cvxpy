@@ -19,6 +19,7 @@ from typing import Any
 import numpy as np
 
 from cvxpy import problems
+from cvxpy.atoms.affine.index import _IndexBase
 from cvxpy.atoms.elementwise.maximum import maximum
 from cvxpy.atoms.elementwise.minimum import minimum
 from cvxpy.atoms.max import max as max_atom
@@ -61,6 +62,23 @@ def _get_lazy_and_real_constraints(constraints):
     return lazy_constraints, real_constraints
 
 
+def _lower_scalar_selections(expr, domains):
+    """Move scalar indices through pointwise atoms, retaining their domains."""
+    if expr.is_dcp():
+        return expr
+    if isinstance(expr, _IndexBase):
+        selection = expr._dqcp_scalar_selection()
+        if selection is not None:
+            lowered, domain = selection
+            for constraint in domain:
+                domains.append(_lower_scalar_selections(constraint, domains))
+            return _lower_scalar_selections(lowered, domains)
+    args = [_lower_scalar_selections(arg, domains) for arg in expr.args]
+    if any(new is not old for new, old in zip(args, expr.args)):
+        return expr.copy(args)
+    return expr
+
+
 class Dqcp2Dcp(Canonicalization):
     """Reduce DQCP problems to a parameterized DCP problem.
 
@@ -96,14 +114,18 @@ class Dqcp2Dcp(Canonicalization):
     def apply(self, problem):
         """Recursively canonicalize the objective and every constraint.
         """
+        domains = []
+        objective = _lower_scalar_selections(problem.objective.expr, domains)
+        original_constraints = [
+            _lower_scalar_selections(constr, domains) for constr in problem.constraints
+        ]
         constraints = []
-        for constr in problem.constraints:
+        for constr in original_constraints + domains:
             constraints += self._canonicalize_constraint(constr)
         lazy, real = _get_lazy_and_real_constraints(constraints)
         feas_problem = problems.problem.Problem(Minimize(0), real)
         feas_problem._lazy_constraints = lazy
 
-        objective = problem.objective.expr
         if objective.is_nonneg():
             t = Parameter(nonneg=True)
         elif objective.is_nonpos():
@@ -186,9 +208,9 @@ class Dqcp2Dcp(Canonicalization):
         assert isinstance(constr, Inequality)
 
         # short-circuit zero-valued expressions to simplify inverse logic
-        if lhs.is_zero():
+        if lhs.is_zero() and not lhs.is_constant():
             return self._canonicalize_constraint(0 <= rhs)
-        if rhs.is_zero():
+        if rhs.is_zero() and not rhs.is_constant():
             return self._canonicalize_constraint(lhs <= 0)
 
         if lhs.is_quasiconvex() and not lhs.is_convex():
