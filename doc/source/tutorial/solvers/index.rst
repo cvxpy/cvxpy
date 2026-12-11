@@ -90,6 +90,8 @@ The table below shows the types of problems the supported solvers can handle.
 +----------------+----+----+------+-----+-----+-----+-----+
 | `QOCO`_        | X  | X  | X    |     |     |     |     |
 +----------------+----+----+------+-----+-----+-----+-----+
+| `QICS`_        | X  | X  | X    | X   |     |     |     |
++----------------+----+----+------+-----+-----+-----+-----+
 | `CPLEX`_       | X  | X  | X    |     |     |     | X   |
 +----------------+----+----+------+-----+-----+-----+-----+
 | `NAG`_         | X  | X  | X    |     |     |     |     |
@@ -311,7 +313,7 @@ cached previous solution as described above (rather than from the ``value`` fiel
 Setting solver options
 ----------------------
 
-The `OSQP`_, `ECOS`_, `GLOP`_, `MOREAU`_, `MOSEK`_, `MPAX`_, `CBC`_, `CVXOPT`_, `NAG`_, `PDLP`_, `QOCO`_, `GUROBI`_, `SCS`_ ,
+The `OSQP`_, `ECOS`_, `GLOP`_, `MOREAU`_, `MOSEK`_, `MPAX`_, `CBC`_, `CVXOPT`_, `NAG`_, `PDLP`_, `QOCO`_, `QICS`_, `GUROBI`_, `SCS`_ ,
  `CLARABEL`_, `DAQP`_, `PIQP`_, `PROXQP`_, `CUOPT`_ and `KNITRO`_ Python interfaces allow you to set solver options such 
  as the maximum number of iterations. You can pass these options along through CVXPY as keyword arguments.
 
@@ -769,6 +771,12 @@ Here is the complete list of solver options.
 
     For others see `QOCO documentation <https://qoco-org.github.io/qoco/qoco/api/settings.html#settings>`_.
 
+.. info:: `QICS`_ options:
+    :collapsible:
+
+    QICS solver options can be specified in CVXPY as keyword arguments (for example ``max_iter``, ``max_time``, ``tol_gap``, ``tol_feas``).
+    For all options see `QICS documentation <https://qics.readthedocs.io/en/stable/api/qics.Solver.html>`_.
+
 .. info:: `GUROBI`_ options:
     :collapsible:
 
@@ -964,6 +972,7 @@ will be the same as the class variable ``SUPPORTED_CONSTRAINTS``.
 .. _OSQP: https://osqp.org/
 .. _PDLP: https://developers.google.com/optimization
 .. _QOCO: https://qoco-org.github.io/qoco/
+.. _QICS: https://qics.readthedocs.io/
 .. _SCIP: https://scip.zib.de/
 .. _XPRESS: https://www.fico.com/en/products/fico-xpress-optimization
 .. _SCIPY: https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.linprog.html#scipy.optimize.linprog
