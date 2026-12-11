@@ -20,6 +20,7 @@ import numpy as np
 import cvxpy.utilities.performance_utils as perf
 from cvxpy.constraints.constraint import Constraint
 from cvxpy.expressions.expression import Expression
+from cvxpy.utilities import scopes
 
 
 class indicator(Expression):
@@ -46,10 +47,36 @@ class indicator(Expression):
         all_args = sum([c.args for c in self.args], [])
         return all([arg.is_constant() for arg in all_args])
 
-    def is_convex(self) -> bool:
-        """Is the expression convex?
+    def copy(self, args=None, id_objects=None):
+        """Returns a shallow copy of the indicator.
+
+        The constructor takes the constraints as a single list, so the
+        inherited copy, which passes each argument separately, does not apply.
+
+        Parameters
+        ----------
+        args : list, optional
+            The constraints of the copy. If args=None, use the
+            current constraints of the indicator.
+
+        Returns
+        -------
+        indicator
         """
-        return True
+        id_objects = {} if id_objects is None else id_objects
+        if id(self) in id_objects:
+            return id_objects[id(self)]
+        if args is None:
+            args = self.args
+        return type(self)(list(args), self.err_tol)
+
+    def is_convex(self) -> bool:
+        """The indicator is convex if every constraint is DCP.
+
+        During DPP analysis the constraints must also be DPP.
+        """
+        dpp = scopes.dpp_scope_active()
+        return all(constr.is_dcp(dpp=dpp) for constr in self.args)
 
     def is_concave(self) -> bool:
         """Is the expression concave?
@@ -109,7 +136,13 @@ class indicator(Expression):
     def is_dpp(self, context: str = 'dcp') -> bool:
         """The expression is a disciplined parameterized expression.
         """
-        return False
+        if context.lower() == 'dcp':
+            with scopes.dpp_scope():
+                return self.is_convex()
+        elif context.lower() == 'dgp':
+            return False
+        else:
+            raise ValueError("Unsupported context", context)
 
     def name(self) -> str:
         """Returns the string representation of the expression.
