@@ -21,6 +21,7 @@ from cvxpy.reductions.solvers.nlp_solvers.diff_engine.converters import convert_
 from cvxpy.reductions.solvers.nlp_solvers.diff_engine.helpers import (
     build_param_dict,
     build_var_dict,
+    pack_parameter_values,
 )
 
 
@@ -57,10 +58,7 @@ class C_problem:
             _diffengine.problem_register_params(
                 self._capsule, self._param_capsules)
             # Set initial parameter values
-            theta = np.concatenate([
-                np.asarray(p.value, dtype=np.float64).flatten(order='F')
-                for p in parameters
-            ])
+            theta = pack_parameter_values(parameters)
             _diffengine.problem_update_params(self._capsule, theta)
 
     @classmethod

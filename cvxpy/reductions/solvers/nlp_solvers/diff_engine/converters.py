@@ -101,25 +101,29 @@ def convert_matmul(expr, children, var_dict, n_vars, param_dict):
         if A.ndim == 1:
             A = A.reshape(1, -1)
         param_node = children[0] if left_arg.parameters() else None
+        if param_node is not None:
+            return make_dense_left_matmul(param_node, children[1], to_dense_float(A))
         if sparse.issparse(A):
-            return make_sparse_left_matmul(param_node, children[1], A)
+            return make_sparse_left_matmul(children[1], A)
         # A constant dense matrix that is mostly zeros: route it to the sparse CSR binding
         # to avoid building a dense Jacobian/Hessian. Restricted to constants
         # (param_node is None) because sparsifying a parametric matrix would freeze its
         # sparsity pattern to the current value.
         density = np.count_nonzero(A) / A.size if A.size else 1.0
-        if param_node is None and density < s.SPARSE_DENSITY_THRESHOLD:
-            return make_sparse_left_matmul(None, children[1], sparse.csr_array(A))
-        return make_dense_left_matmul(param_node, children[1], A)
+        if density < s.SPARSE_DENSITY_THRESHOLD:
+            return make_sparse_left_matmul(children[1], sparse.csr_array(A))
+        return make_dense_left_matmul(None, children[1], A)
 
     elif right_arg.is_constant():
         A = right_arg.value
         if A.ndim == 1:
             A = A.reshape(-1, 1)
         param_node = children[1] if right_arg.parameters() else None
+        if param_node is not None:
+            return make_dense_right_matmul(param_node, children[0], to_dense_float(A))
         if sparse.issparse(A):
-            return make_sparse_right_matmul(param_node, children[0], A)
-        return make_dense_right_matmul(param_node, children[0], A)
+            return make_sparse_right_matmul(children[0], A)
+        return make_dense_right_matmul(None, children[0], A)
 
     else:
         # The diffengine doesn't natively support a 1D right operand in matmul,

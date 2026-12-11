@@ -257,6 +257,12 @@ def _build_solving_chain(
             warn(DPP_ERROR_MSG)
         params = problem.parameters()
         use_engine = requested_backend in (None, DIFFENGINE_CANON_BACKEND)
+        if requested_backend is None and any(
+            p.sparse_idx is not None or sp.issparse(p.value) for p in params
+        ):
+            # Symbolic engine parameters need dense storage. EvalParams can
+            # substitute a sparse constant without allocating that dense block.
+            use_engine = False
         if use_engine and _diffengine_eligible(problem, gp, solver_instance):
             canon_backend = DIFFENGINE_CANON_BACKEND
             reductions.insert(0, CallbackParamFold() if params else EvalParams())

@@ -42,6 +42,7 @@ from cvxpy.reductions.matrix_stuffing import (
     extract_upper_bounds,
 )
 from cvxpy.reductions.solvers.nlp_solvers.diff_engine.extractor import DiffEngineExtractor
+from cvxpy.reductions.solvers.nlp_solvers.diff_engine.helpers import pack_parameter_values
 
 
 class _Matrices(NamedTuple):
@@ -105,9 +106,7 @@ class DiffengineConeProg(ConeProg):
         """
         if not self.parameters:
             return np.zeros(0)
-        return np.concatenate([
-            np.asarray(p.value, dtype=np.float64).flatten(order='F')
-            for p in self.parameters])
+        return pack_parameter_values(self.parameters)
 
     def apply_parameters(self, id_to_param_value=None, zero_offset: bool = False,
                          keep_zeros: bool = False, quad_obj: bool = False):

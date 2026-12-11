@@ -83,6 +83,37 @@ class TestIgnoreDppSelection(BaseTest):
                 else:
                     self.assertEqual(backend, expected)
 
+    def test_sparse_matrix_parameter(self) -> None:
+        """Compare left and right products as a sparse parameter changes pattern.
+
+        Automatic selection substitutes sparse constants; explicitly requesting
+        the engine keeps the parameter live. Both must match the dense products.
+        """
+        first = sp.csc_array([[1., 0.], [0., 2.]])
+        second = sp.csc_array([[0., 3.], [4., 0.]])
+        point = np.array([1., 2.])
+        for backend in (None, DIFFENGINE):
+            with self.subTest(backend=backend):
+                p = cp.Parameter((2, 2), value=first)
+                x, z = cp.Variable(2), cp.Variable(2)
+                problem = cp.Problem(cp.Minimize(cp.sum(z)), [x == point, z == p @ x + 2 * (x @ p)])
+                for matrix in (first, second):
+                    p.value = matrix
+                    problem.solve(solver=SOLVER, ignore_dpp=True, canon_backend=backend)
+                    np.testing.assert_allclose(z.value, matrix @ point + 2 * (point @ matrix))
+                    self.assertEqual(_stuffing_backend(problem._cache.solving_chain), backend)
+
+    def test_dense_parameter_becomes_sparse(self) -> None:
+        """A cached symbolic program accepts a sparse value with new nonzeros."""
+        p = cp.Parameter((2, 2), value=np.eye(2))
+        x = cp.Variable(2)
+        problem = cp.Problem(cp.Minimize(cp.sum(x)), [p @ x == [2., 3.]])
+        problem.solve(solver=SOLVER, ignore_dpp=True)
+        self.assertEqual(_stuffing_backend(problem._cache.solving_chain), DIFFENGINE)
+        p.value = sp.csc_array([[0., 2.], [3., 0.]])
+        problem.solve(solver=SOLVER, ignore_dpp=True)
+        np.testing.assert_allclose(x.value, [1., 1.])
+
     def test_symbolic_resolve(self) -> None:
         """Parametric problems keep their parameters symbolic: the chain
         folds non-affine parametric constants (no EvalParams), and values
