@@ -273,8 +273,6 @@ class Oracles:
             raise ValueError("update_params called but problem has no parameters. "
                              "This is a bug and should be reported.")
 
-        theta = np.concatenate([
-            np.asarray(p.value, dtype=np.float64).flatten(order='F')
-            for p in problem.parameters()
-        ])
-        self.c_problem.update_params(theta)
+        from cvxpy.reductions.solvers.nlp_solvers.diff_engine.helpers import pack_parameter_values
+
+        self.c_problem.update_params(pack_parameter_values(problem.parameters()))

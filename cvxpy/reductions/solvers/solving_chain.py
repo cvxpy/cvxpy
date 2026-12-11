@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -176,7 +177,10 @@ def _build_solving_chain(
     canon_backend : str, optional
         Canonicalization backend ('CPP', 'SCIPY', 'COO', or 'DIFFENGINE').
         'DIFFENGINE' keeps parameters symbolic and re-evaluates them on each
-        solve.
+        solve. When neither this nor ``CVXPY_DEFAULT_CANON_BACKEND`` is set,
+        non-DPP and ``ignore_dpp`` solves use 'DIFFENGINE' where it applies.
+        Naming a tensor backend instead bakes the parameter values in with
+        ``EvalParams``.
     solver_opts : dict, optional
         Solver-specific options.
 
@@ -241,24 +245,29 @@ def _build_solving_chain(
             f"The {DIFFENGINE_CANON_BACKEND} backend cannot be used with "
             "problems that have expressions of dimension greater than 2.")
 
+    # A backend named here or through CVXPY_DEFAULT_CANON_BACKEND opts out of
+    # the automatic DIFFENGINE selection below.
+    requested_backend = (canon_backend if canon_backend is not None
+                         else os.environ.get('CVXPY_DEFAULT_CANON_BACKEND'))
+
     if ignore_dpp or not is_dpp:
         if not ignore_dpp and enforce_dpp:
             raise DPPError(DPP_ERROR_MSG)
         if not ignore_dpp:
             warn(DPP_ERROR_MSG)
-        # An explicit DIFFENGINE request keeps parameters symbolic and
-        # re-evaluates them on each solve. Otherwise, and where the engine
-        # does not apply, EvalParams substitutes them before canonicalization.
-        if (canon_backend == DIFFENGINE_CANON_BACKEND and problem.parameters()
-                and _diffengine_eligible(problem, gp, solver_instance)):
-            # The canonicalizers that consume parameter values (quad_form
-            # with a parametric P, perspective over a parametric f) opt out
-            # through _supports_diffengine. Non-affine parametric constants
-            # fold to CallbackParam leaves so Dcp2Cone never epigraph-relaxes
-            # them unsoundly.
-            reductions = [CallbackParamFold()] + reductions
+        params = problem.parameters()
+        use_engine = requested_backend in (None, DIFFENGINE_CANON_BACKEND)
+        if requested_backend is None and any(
+            p.sparse_idx is not None or sp.issparse(p.value) for p in params
+        ):
+            # Symbolic engine parameters need dense storage. EvalParams can
+            # substitute a sparse constant without allocating that dense block.
+            use_engine = False
+        if use_engine and _diffengine_eligible(problem, gp, solver_instance):
+            canon_backend = DIFFENGINE_CANON_BACKEND
+            reductions.insert(0, CallbackParamFold() if params else EvalParams())
         else:
-            reductions = [EvalParams()] + reductions
+            reductions.insert(0, EvalParams())
     else:
         if canon_backend is None:
             total_param_size = sum(p.size for p in problem.parameters())
