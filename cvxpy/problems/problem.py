@@ -1109,8 +1109,14 @@ class Problem(u.Canonical):
                         kwargs["high"] = low * -1
                 chain = Chain(problem=self, reductions=reductions)
                 soln = bisection.bisect(
-                    chain.reduce(), solver=solver, verbose=verbose, **kwargs)
-                self.unpack(chain.retrieve(soln))
+                    chain.reduce(), solver=solver, verbose=verbose,
+                    canon_backend=canon_backend, **kwargs)
+                solution = chain.retrieve(soln)
+                self.unpack(solution)
+                if solution.attr.get("dqcp_boundary_value"):
+                    # Values at a boundary can be discontinuous under the
+                    # numerical perturbations in the returned primal point.
+                    self._value = solution.opt_val
                 return self.value
 
         if nlp and self.is_dnlp():

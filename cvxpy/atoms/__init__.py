@@ -81,6 +81,7 @@ from cvxpy.atoms.geo_mean import GeoMean, GeoMeanApprox, geo_mean
 from cvxpy.atoms.gmatmul import gmatmul
 from cvxpy.atoms.harmonic_mean import harmonic_mean
 from cvxpy.atoms.inv_prod import inv_prod
+from cvxpy.atoms.irr import IRR
 from cvxpy.atoms.lambda_max import lambda_max
 from cvxpy.atoms.lambda_min import lambda_min
 from cvxpy.atoms.lambda_sum_largest import lambda_sum_largest

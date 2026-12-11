@@ -279,6 +279,20 @@ for ``x > 0``, is quasilinear.
 The atoms ``cvxpy.length(x)``, which returns the index of the last nonzero
 element in :math:`x \in \mathbf{R}^n``, is quasiconvex.
 
+**Internal rate of return.**
+The atom ``cvxpy.IRR(x)`` computes the internal rate of return of a cash flow
+vector :math:`x = (x_0, x_1, \dots, x_n) \in \mathbf{R}^{n+1}` (:math:`n \ge 1`),
+defined as the smallest interest rate :math:`r \ge 0` for which the present value
+:math:`\sum_{i=0}^{n} (1 + r)^{-i} x_i` is zero (when :math:`\sum_{i=0}^{n} x_i > 0`).
+This atom is quasiconcave, nonnegative on its domain, and nondecreasing in ``x``.
+When the sum of the cash flows is zero, the IRR is zero; a negative sum gives
+:math:`-\infty`, and a positive sum with no nonnegative root gives :math:`+\infty`.
+Because :math:`\operatorname{IRR}` is positively homogeneous of degree 0 and
+DQCP represents its superlevel sets by their closed conic hulls, constrain the
+scale of ``x`` (e.g., fix :math:`x_0 = -1`) when maximizing ``IRR(x)``.
+General cash flows with more than one future period can require a semidefinite
+solver.
+
 Solving DQCP problems
 ---------------------
 A DQCP problem ``problem`` can be solved by calling ``problem.solve(qcp=True)``.
