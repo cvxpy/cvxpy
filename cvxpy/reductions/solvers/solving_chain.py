@@ -145,6 +145,8 @@ def _build_solving_chain(
     ignore_dpp: bool = False,
     canon_backend: str | None = None,
     solver_opts: dict | None = None,
+    *,
+    use_param_free_diffengine: bool = False,
 ) -> "SolvingChain":
     """Build a reduction chain for a specific solver.
 
@@ -183,6 +185,8 @@ def _build_solving_chain(
         ``EvalParams``.
     solver_opts : dict, optional
         Solver-specific options.
+    use_param_free_diffengine : bool
+        Select DIFFENGINE automatically for eligible parameter-free solves.
 
     Returns
     -------
@@ -268,11 +272,13 @@ def _build_solving_chain(
             reductions.insert(0, CallbackParamFold() if params else EvalParams())
         else:
             reductions.insert(0, EvalParams())
-    else:
-        if canon_backend is None:
-            total_param_size = sum(p.size for p in problem.parameters())
-            if total_param_size >= DPP_PARAM_THRESHOLD:
-                canon_backend = COO_CANON_BACKEND
+    elif canon_backend is None:
+        params = problem.parameters()
+        if (use_param_free_diffengine and not params and requested_backend is None
+                and _diffengine_eligible(problem, gp, solver_instance)):
+            canon_backend = DIFFENGINE_CANON_BACKEND
+        elif sum(p.size for p in params) >= DPP_PARAM_THRESHOLD:
+            canon_backend = COO_CANON_BACKEND
 
     # --- Canonicalization reductions (problem_form + solver_context) ---
     use_quad = True if solver_opts is None else solver_opts.get('use_quad_obj', True)
@@ -449,6 +455,8 @@ def resolve_and_build_chain(
     ignore_dpp: bool = False,
     canon_backend: str | None = None,
     solver_opts: dict | None = None,
+    *,
+    use_param_free_diffengine: bool = False,
 ) -> "SolvingChain":
     """Resolve a solver argument and build a solving chain.
 
@@ -475,6 +483,8 @@ def resolve_and_build_chain(
         Canonicalization backend (``'CPP'``, ``'SCIPY'``, or ``'COO'``).
     solver_opts : dict or None
         Solver-specific options.
+    use_param_free_diffengine : bool
+        Select DIFFENGINE automatically for eligible parameter-free solves.
 
     Returns
     -------
@@ -498,6 +508,7 @@ def resolve_and_build_chain(
         ignore_dpp=ignore_dpp,
         canon_backend=canon_backend,
         solver_opts=solver_opts,
+        use_param_free_diffengine=use_param_free_diffengine,
     )
 
 
