@@ -277,7 +277,7 @@ Currently, the following canonicalization backends are supported:
    | solves): a C autodiff engine that
    | evaluates the expression trees directly and keeps parameters symbolic, rather than
    | building parameter tensors.
-*  CPP (default otherwise): The original C++ implementation, also referred to as CVXCORE.
+*  CPP (deprecated): The original C++ implementation, also referred to as CVXCORE.
 *  | SCIPY: A pure Python implementation based on the SciPy sparse module.
    | Generally fast for problems that are already vectorized.
 *  | COO: A pure Python implementation using 3D COO sparse tensors with O(nnz) operations.

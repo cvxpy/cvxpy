@@ -9,6 +9,47 @@ on:
           - '*'
 
 jobs:
+  cvxcore_runtime:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cvxcore: [absent, present]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - name: Install CVXPY
+        env:
+          CVXPY_NO_CVXCORE: ${{ matrix.cvxcore == 'absent' && '1' || '0' }}
+        run: |
+          uv venv
+          uv pip install --python .venv/bin/python --no-cache -e ".[testing]" diffcp
+      - name: Exercise automatic selection without cvxcore
+        if: matrix.cvxcore == 'absent'
+        run: |
+          .venv/bin/python - <<'PY'
+          import os
+          from importlib.util import find_spec
+          import diffcp
+          assert "CVXPY_DEFAULT_CANON_BACKEND" not in os.environ
+          assert find_spec("cvxpy.cvxcore.python._cvxcore") is None
+          PY
+          .venv/bin/pytest -q \
+            cvxpy/tests/test_diffengine_backend.py::TestDiffengineBackend::test_soc_solve_matches_default_with_duals \
+            cvxpy/tests/test_grad.py::TestCompositeExpressions::test_norm_of_affine \
+            cvxpy/tests/test_grad.py::TestSpecialCases::test_linearize \
+            cvxpy/tests/test_dpp.py::TestDcp::test_solve_dpp_problem \
+            cvxpy/tests/test_derivative.py::TestBackward::test_scalar_quadratic
+      - name: Exercise explicit CPP with cvxcore
+        if: matrix.cvxcore == 'present'
+        run: |
+          .venv/bin/python -c 'from cvxpy.cvxcore.python import _cvxcore'
+          .venv/bin/pytest -q cvxpy/tests/test_backend_selection.py -k deprecated_cpp
+
   test_backends:
     runs-on: ubuntu-latest
     strategy:

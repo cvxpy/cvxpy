@@ -1,10 +1,6 @@
 """Tests for canonicalization backend selection logic.
 
-The backend selection priority is:
-1. User-specified backend (via canon_backend parameter)
-2. COO for DPP problems with total parameter size >= DPP_PARAM_THRESHOLD (1000)
-3. CPP if supported
-4. SCIPY as fallback when CPP doesn't work
+Cover automatic routing, backend compatibility, and explicit overrides.
 """
 
 from __future__ import annotations
@@ -18,6 +14,7 @@ import cvxpy as cp
 import cvxpy.settings as s
 from cvxpy.reductions.dcp2cone.cone_matrix_stuffing import ConeMatrixStuffing
 from cvxpy.reductions.solvers.solving_chain_utils import get_canon_backend
+from cvxpy.utilities.warn import CvxpyDeprecationWarning
 
 
 class TestBackendSelectionDPP:
@@ -36,8 +33,8 @@ class TestBackendSelectionDPP:
         stuffing = [r for r in chain.reductions if isinstance(r, ConeMatrixStuffing)][0]
         assert stuffing.canon_backend == s.COO_CANON_BACKEND
 
-    def test_small_dpp_selects_cpp(self):
-        """DPP problem with < 1000 params should use default (CPP)."""
+    def test_small_dpp_uses_tensor_default(self):
+        """A small DPP problem leaves the tensor backend at its default."""
         A = cp.Parameter((10, 10))  # 100 params
         x = cp.Variable(10)
         prob = cp.Problem(cp.Minimize(cp.sum_squares(A @ x)))
@@ -47,7 +44,6 @@ class TestBackendSelectionDPP:
 
         chain = prob._construct_chain(solver=cp.CLARABEL)
         stuffing = [r for r in chain.reductions if isinstance(r, ConeMatrixStuffing)][0]
-        # None means use default (CPP)
         assert stuffing.canon_backend is None
 
     def test_exactly_threshold_selects_coo(self):
@@ -96,6 +92,21 @@ class TestBackendSelectionDPP:
 
 class TestBackendSelectionUserOverride:
     """Tests for user-specified backend override."""
+
+    @pytest.mark.parametrize("via_env", [False, True], ids=["keyword", "environment"])
+    def test_deprecated_cpp(self, monkeypatch, via_env):
+        """Select CPP through each public override and check the warning and LP optimum."""
+        pytest.importorskip("cvxpy.cvxcore.python._cvxcore")
+        x = cp.Variable()
+        problem = cp.Problem(cp.Minimize(x), [x >= 2])
+        options = {}
+        if via_env:
+            monkeypatch.setenv("CVXPY_DEFAULT_CANON_BACKEND", "CPP")
+        else:
+            monkeypatch.delenv("CVXPY_DEFAULT_CANON_BACKEND", raising=False)
+            options["canon_backend"] = cp.CPP_CANON_BACKEND
+        with pytest.warns(CvxpyDeprecationWarning, match="CPP canonicalization backend"):
+            assert problem.solve(solver=cp.CLARABEL, **options) == pytest.approx(2)
 
     def test_user_scipy_overrides_dpp_coo(self):
         """User-specified SCIPY should override DPP-based COO selection."""
@@ -198,8 +209,8 @@ class TestBackendSelectionSolve:
         prob.solve(solver=cp.CLARABEL)
         assert prob.status == cp.OPTIMAL
 
-    def test_small_dpp_solves_with_cpp(self):
-        """Small DPP problem should solve successfully with default CPP."""
+    def test_small_dpp_solves_with_default(self):
+        """Small DPP problem should solve successfully with automatic selection."""
         np.random.seed(42)
         A = cp.Parameter((10, 10))
         A.value = np.random.randn(10, 10)
