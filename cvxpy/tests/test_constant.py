@@ -242,9 +242,9 @@ def test_prod():
 
 @pytest.mark.parametrize("axis", [None, 0, 1])
 def test_sparse_prod_duplicate_entries(axis):
-    """The two entries at (0, 0) sum to 3 for the full, column and row products."""
-    A = cp.Constant(sp.csc_array(([1., 2., 5., 4., 6.], [0, 0, 1, 0, 1], [0, 3, 5]),
-                                 shape=(2, 2)))
+    """Sum a sparse parameter's duplicate entries for full, column and row products."""
+    value = sp.csc_array(([1., 2., 5., 4., 6.], [0, 0, 1, 0, 1], [0, 3, 5]), shape=(2, 2))
+    A = cp.Parameter(value.shape, value=value)
     expected = np.prod([[3., 4.], [5., 6.]], axis=axis)
     np.testing.assert_array_equal(cp.prod(A, axis=axis).value, expected)
     assert A.value.nnz == 5
