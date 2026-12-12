@@ -19,13 +19,14 @@ import numpy as np
 
 import cvxpy.settings as s
 import cvxpy.utilities as u
-from cvxpy.atoms import sum, trace
+from cvxpy.atoms import multiply, sum
 from cvxpy.expressions.constants.constant import Constant
 from cvxpy.expressions.expression import Expression
 from cvxpy.expressions.variable import Variable
 from cvxpy.problems.objective import Maximize, Minimize
 from cvxpy.problems.problem import Problem
 from cvxpy.utilities import scopes
+from cvxpy.utilities.deterministic import unique_list
 
 
 def partial_optimize(
@@ -131,6 +132,22 @@ class PartialProblem(Expression):
         """Returns info needed to reconstruct the expression besides the args.
         """
         return [self.opt_vars, self.dont_opt_vars, self.solver]
+
+    def copy(self, args=None, id_objects=None):
+        """Keep the variables fixed by value and grad in sync with the copied problem."""
+        if id_objects is not None and id(self) in id_objects:
+            return id_objects[id(self)]
+        dont_opt_vars = self.dont_opt_vars
+        if args is None:
+            args = self.args
+        elif id_objects:
+            # A replacement can be an expression involving several variables.
+            dont_opt_vars = unique_list([
+                v for x in self.dont_opt_vars for v in id_objects.get(id(x), x).variables()
+            ])
+        return self._copy_label(type(self)(
+            *args, self.opt_vars, dont_opt_vars, self.solver, **self._solve_kwargs
+        ))
 
     def is_constant(self) -> bool:
         return len(self.args[0].variables()) == 0
@@ -276,12 +293,7 @@ class PartialProblem(Expression):
             lagr = self.args[0].objective.args[0]
             for constr in self.args[0].constraints:
                 # TODO: better way to get constraint expressions.
-                lagr_multiplier = self.cast(sign * constr.dual_value)
-                prod = lagr_multiplier.T @ constr.expr
-                if prod.is_scalar():
-                    lagr += sum(prod)
-                else:
-                    lagr += trace(prod)
+                lagr += sum(multiply(sign * constr.dual_value, constr.expr))
             grad_map = lagr.grad
             result = {var: grad_map[var] for var in self.dont_opt_vars}
         else:  # Unbounded, infeasible, or solver error.
