@@ -2626,6 +2626,19 @@ class TestAtoms(BaseTest):
         self.assertAlmostEqual(y.value, 42)
         self.assertAlmostEqual(p2.constraints[0].dual_value, 42)
 
+    def test_partial_optimize_tree_copy(self) -> None:
+        """Copy a 1-norm from x to y and check its value and gradient at y = (-3, 4)."""
+        x, y, t = Variable(2), Variable(2), Variable(2)
+        problem = Problem(Minimize(cp.sum(t)), [-t <= x, x <= t])
+        f = partial_optimize(problem, opt_vars=[t], solver=cp.CLARABEL)
+        g = f.tree_copy({id(x): y})
+
+        x.value = [1, 1]
+        y.value = [-3, 4]
+        self.assertAlmostEqual(g.value, 7)
+        np.testing.assert_allclose(g.grad[y].toarray(), [[-1], [1]], atol=1e-6)
+        self.assertAlmostEqual(f.value, 2)
+
     def test_partial_optimize_stacked(self) -> None:
         """Minimize the 1-norm in the usual way
         """
