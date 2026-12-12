@@ -1,4 +1,20 @@
-"""Experimental stationarity diagnostics for smooth convex problems."""
+"""
+Copyright, the CVXPY authors
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+"""
+
+# Experimental stationarity diagnostics for smooth convex problems.
 
 import numpy as np
 import scipy.sparse as sp
@@ -23,8 +39,13 @@ def _variable_stationarity_residual(var, gradient):
     ):
         raise NotImplementedError("Unsupported variable attributes.")
 
-    if var.value is None or gradient is None:
-        raise ValueError("Missing primal value or gradient.")
+    if var.value is None:
+        raise ValueError("Missing primal value.")
+
+    if gradient is None:
+        raise ValueError(
+            "Lagrangian gradient is unavailable or undefined."
+        )
 
     if sp.issparse(gradient):
         gradient = gradient.toarray()

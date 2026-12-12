@@ -1,5 +1,5 @@
 """
-Copyright 2025 Steven Diamond
+Copyright, the CVXPY authors
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -143,6 +143,7 @@ def test_unsupported_integer_variable():
     with pytest.raises(NotImplementedError):
         _smooth_stationarity_residuals(problem)
 
+
 def test_stationarity_after_solve():
     x = cp.Variable(2, nonneg=True)
     constraint = cp.sum(x) == 1
@@ -181,3 +182,12 @@ def test_nonpositive_boundary_wrong_gradient():
     x.value = 0.0
 
     assert _smooth_stationarity_residuals(problem)[x] == pytest.approx(2.0)
+
+
+def test_undefined_gradient():
+    x = cp.Variable(nonneg=True)
+    problem = cp.Problem(cp.Minimize(-cp.sqrt(x)))
+    x.value = 0.0
+
+    with pytest.raises(ValueError, match="gradient is unavailable"):
+        _smooth_stationarity_residuals(problem)
