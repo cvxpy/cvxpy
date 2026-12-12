@@ -3781,15 +3781,12 @@ def test_geo_mean_axis_with_weights() -> None:
 
 @pytest.mark.parametrize("approx", [False, True])
 def test_geo_mean_zero_weight_patterns(approx) -> None:
-    """Maximize the sum of two geometric means with different zero-weight positions.
-
-    Solve with Clarabel at x <= [1, 4, 9] so the two means achieve sqrt(1 * 9) = 3
-    and sqrt(4 * 9) = 6 (total 9); a cache collision collapses them to 3 + 3 = 6.
-    """
+    """At [1, 4, 9] the two geometric means are 3 and 6, so the largest feasible t is 9."""
     x = cp.Variable(3, nonneg=True)
+    t = cp.Variable()
     first = cp.geo_mean(x, [1, 0, 1], approx=approx)
     second = cp.geo_mean(x, [0, 1, 1], approx=approx)
-    problem = cp.Problem(cp.Maximize(first + second), [x <= [1, 4, 9]])
+    problem = cp.Problem(cp.Maximize(t), [x == [1, 4, 9], t <= first + second])
     problem.solve(solver=cp.CLARABEL)
     np.testing.assert_allclose(problem.value, 9.0, atol=1e-4)
 

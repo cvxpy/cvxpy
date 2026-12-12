@@ -53,11 +53,13 @@ class Constant(Leaf):
         if intf.is_sparse(value):
             self._value = intf.DEFAULT_SPARSE_INTF.const_to_matrix(
                 value, convert_scalars=True)
-            # Defensively copy if the conversion aliased the caller's data,
-            # since sign/PSD attributes are cached against the value.
-            if hasattr(value, 'data') and hasattr(self._value, 'data') and \
-                    np.may_share_memory(self._value.data, value.data):
+            # A dtype conversion can copy data but still share the caller's
+            # indices. Summing duplicates can modify both arrays in place.
+            if not self._value.has_canonical_format or (
+                hasattr(value, 'data') and np.may_share_memory(self._value.data, value.data)
+            ):
                 self._value = self._value.copy()
+            self._value.sum_duplicates()
             self._sparse = True
         else:
             if isinstance(value, list) and any(isinstance(i, list) for i in value):

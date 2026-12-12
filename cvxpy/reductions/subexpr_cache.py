@@ -79,7 +79,8 @@ class _AliasedArrayKey:
             return NotImplemented
         if self._source_id != other._source_id:
             return False
-        return np.array_equal(self._snapshot, other._snapshot, equal_nan=True)
+        # Compare float64 bits without copying. atan2 distinguishes +0.0 from -0.0.
+        return np.array_equal(self._snapshot.view(np.uint64), other._snapshot.view(np.uint64))
 
 
 class UncacheableError(Exception):
@@ -202,13 +203,9 @@ def _constant_key(expr: Constant) -> Signature:
 
 
 def _sparse_constant_key(expr: Constant, value: sp.sparray) -> Signature:
-    """Key sparse Constant values without converting them to object arrays."""
+    """Use the same canonical sparse storage that Constant uses for evaluation."""
     if value.ndim == 2 and value.nnz <= _CONSTANT_VALUE_HASH_MAX_SIZE:
         sparse = value.tocsc(copy=False)
-        if not sparse.has_canonical_format:
-            sparse = sparse.copy()
-            sparse.sum_duplicates()
-            sparse.sort_indices()
         return (
             "sparse-const-val",
             sparse.shape,
@@ -219,7 +216,6 @@ def _sparse_constant_key(expr: Constant, value: sp.sparray) -> Signature:
         )
     if value.ndim > 2 and value.nnz <= _CONSTANT_VALUE_HASH_MAX_SIZE:
         sparse = value.tocoo(copy=False)
-        sparse.sum_duplicates()
         coords = sparse.coords
         return (
             "sparse-const-val",
@@ -233,7 +229,10 @@ def _sparse_constant_key(expr: Constant, value: sp.sparray) -> Signature:
 
 def _hashable_value(v: object, key_cache: StructuralKeyCache) -> Hashable:
     """Best-effort conversion of a ``get_data()`` entry to a hashable form."""
-    if v is None or isinstance(v, (int, float, bool, str, bytes)):
+    # True == 1 in Python, but a boolean mask and integer indices select different entries.
+    if isinstance(v, bool):
+        return ("bool", v)
+    if v is None or isinstance(v, (int, float, str, bytes)):
         return v
     if isinstance(v, tuple):
         return tuple(_hashable_value(e, key_cache) for e in v)

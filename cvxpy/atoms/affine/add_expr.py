@@ -138,6 +138,8 @@ class AddExpression(AffAtom):
         -------
         AddExpression atom
         """
+        if id_objects is not None and id(self) in id_objects:
+            return id_objects[id(self)]
         if args is None:
             # The __init__ method of AddExpression recreates the args,
             # but passes *arg_groups to the super class for checks.

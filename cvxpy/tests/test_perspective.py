@@ -41,15 +41,12 @@ def test_monotonicity():
 
 
 def test_perspective_distinct_functions():
-    """Minimize the sum of two perspectives of different functions on the same (x, s).
-
-    Solve with Clarabel at x == 2, s == 1 so x^2 / s = 4 and s * exp(x / s) = e^2
-    (total 4 + e^2); a cache collision collapses both terms to the first perspective.
-    """
+    """At x = 2 and s = 1, the two perspectives require a minimum t of 4 + exp(2)."""
     x, s = cp.Variable(), cp.Variable(nonneg=True)
+    t = cp.Variable()
     first = perspective(cp.square(x), s)
     second = perspective(cp.exp(x), s)
-    problem = cp.Problem(cp.Minimize(first + second), [x == 2, s == 1])
+    problem = cp.Problem(cp.Minimize(t), [x == 2, s == 1, t >= first + second])
     problem.solve(solver=SOLVER)
     np.testing.assert_allclose(problem.value, 4.0 + np.exp(2.0), atol=1e-4)
 
@@ -57,9 +54,8 @@ def test_perspective_distinct_functions():
 def test_perspective_copy():
     """Copy a perspective with variable and affine replacements and solve with Clarabel.
 
-    Verify expression evaluation on copied instances and solve a problem over the
-    affine replacement at y == -6, t == 2 (value 2 * (|-6 / 2| + 1) = 8) while the
-    original variable x remains untouched.
+    Check the copies at y = -6, then minimize the upper bound on |2y + 6| + t
+    at y = 1 and t = 2. The original variable x should remain untouched.
     """
     x, s = cp.Variable(), cp.Variable(nonneg=True)
     y, t = cp.Variable(), cp.Variable(nonneg=True)
@@ -80,9 +76,10 @@ def test_perspective_copy():
 
     y.value = None
     t.value = None
-    problem = cp.Problem(cp.Minimize(affine), [y == -6, t == 2])
+    u = cp.Variable()
+    problem = cp.Problem(cp.Minimize(u), [y == 1, t == 2, u >= affine])
     problem.solve(solver=SOLVER)
-    np.testing.assert_allclose(problem.value, 8.0, atol=1e-4)
+    np.testing.assert_allclose(problem.value, 10.0, atol=1e-4)
     assert x.value is None
 
 
