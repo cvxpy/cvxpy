@@ -12,6 +12,7 @@ import pytest
 
 import cvxpy as cp
 import cvxpy.settings as s
+from cvxpy.cvxcore.python import canonInterface
 from cvxpy.reductions.dcp2cone.cone_matrix_stuffing import ConeMatrixStuffing
 from cvxpy.reductions.solvers.solving_chain_utils import get_canon_backend
 from cvxpy.utilities.warn import CvxpyDeprecationWarning
@@ -33,18 +34,25 @@ class TestBackendSelectionDPP:
         stuffing = [r for r in chain.reductions if isinstance(r, ConeMatrixStuffing)][0]
         assert stuffing.canon_backend == s.COO_CANON_BACKEND
 
-    def test_small_dpp_uses_tensor_default(self):
-        """A small DPP problem leaves the tensor backend at its default."""
-        A = cp.Parameter((10, 10))  # 100 params
-        x = cp.Variable(10)
-        prob = cp.Problem(cp.Minimize(cp.sum_squares(A @ x)))
+    @pytest.mark.parametrize("override", [None, s.COO_CANON_BACKEND])
+    def test_small_dpp_backend(self, monkeypatch, override):
+        """Compile a scalar DPP problem and check which tensor backend builds its data."""
+        if override is None:
+            monkeypatch.delenv("CVXPY_DEFAULT_CANON_BACKEND", raising=False)
+        else:
+            monkeypatch.setenv("CVXPY_DEFAULT_CANON_BACKEND", override)
+        calls = []
+        get_backend = canonInterface.get_backend
 
-        assert prob.is_dpp()
-        assert sum(p.size for p in prob.parameters()) < s.DPP_PARAM_THRESHOLD
+        def record_backend(name, *args):
+            calls.append(name)
+            return get_backend(name, *args)
 
-        chain = prob._construct_chain(solver=cp.CLARABEL)
-        stuffing = [r for r in chain.reductions if isinstance(r, ConeMatrixStuffing)][0]
-        assert stuffing.canon_backend is None
+        monkeypatch.setattr(canonInterface, "get_backend", record_backend)
+        x = cp.Variable()
+        problem = cp.Problem(cp.Minimize(x), [x >= cp.Parameter(value=2)])
+        problem.get_problem_data(cp.CLARABEL)
+        assert set(calls) == {override or s.SCIPY_CANON_BACKEND}
 
     def test_exactly_threshold_selects_coo(self):
         """DPP problem with exactly DPP_PARAM_THRESHOLD params should select COO."""
