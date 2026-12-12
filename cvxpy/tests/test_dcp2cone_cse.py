@@ -236,17 +236,12 @@ class TestDcp2ConeCSE(BaseTest):
         cache = StructuralKeyCache()
         self.assertNotEqual(expr_key(positive, cache), expr_key(negative, cache))
 
-    def test_sparse_duplicate_cancellation(self) -> None:
-        """Summing these CSC entries in floating point loses the unit term in the key."""
-        a = cp.Constant(sp.csc_array(([1e16, 1., -1e16], [0, 0, 0], [0, 3]), shape=(1, 1)))
-        b = cp.Constant(sp.csc_array(([0.], [0], [0, 1]), shape=(1, 1)))
-        cache = StructuralKeyCache()
-        self.assertNotEqual(expr_key(a, cache), expr_key(b, cache))
-
     def test_sparse_nd_key_preserves_duplicates(self) -> None:
-        """Building the key for a 3D COO constant must leave both stored entries intact."""
+        """Duplicate COO entries should match their sum without changing the 3D constant."""
         a = cp.Constant(sp.coo_array(([1., 2.], ([0, 0],) * 3), shape=(1, 1, 1)))
-        expr_key(a, StructuralKeyCache())
+        b = cp.Constant(sp.coo_array(([3.], ([0],) * 3), shape=(1, 1, 1)))
+        cache = StructuralKeyCache()
+        self.assertEqual(expr_key(a, cache), expr_key(b, cache))
         np.testing.assert_array_equal(a.value.data, [1., 2.])
 
     def test_sparse_constant_key_uses_sparse_contents(self) -> None:

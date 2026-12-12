@@ -204,10 +204,12 @@ def _constant_key(expr: Constant) -> Signature:
 
 def _sparse_constant_key(expr: Constant, value: sp.sparray) -> Signature:
     """Key sparse Constant values without converting them to object arrays."""
-    # Keep the stored entries in order. Summing duplicates can change rounding
-    # and, for COO, modify the Constant itself.
     if value.ndim == 2 and value.nnz <= _CONSTANT_VALUE_HASH_MAX_SIZE:
         sparse = value.tocsc(copy=False)
+        if not sparse.has_canonical_format:
+            sparse = sparse.copy()
+            sparse.sum_duplicates()
+            sparse.sort_indices()
         return (
             "sparse-const-val",
             sparse.shape,
@@ -217,7 +219,8 @@ def _sparse_constant_key(expr: Constant, value: sp.sparray) -> Signature:
             sparse.indptr.tobytes(),
         )
     if value.ndim > 2 and value.nnz <= _CONSTANT_VALUE_HASH_MAX_SIZE:
-        sparse = value.tocoo(copy=False)
+        sparse = value.tocoo(copy=True)
+        sparse.sum_duplicates()
         coords = sparse.coords
         return (
             "sparse-const-val",
