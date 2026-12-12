@@ -977,6 +977,14 @@ class TestSpecialCases:
             grad = expr.grad
             assert grad == {}
 
+    def test_partial_problem_scalar_constraints(self):
+        """At x = -3, the active scalar constraint t >= -x gives |x| a derivative of -1."""
+        x, t = cp.Variable(), cp.Variable()
+        prob = Problem(Minimize(t), [t >= x, t >= -x])
+        expr = partial_optimize(prob, opt_vars=[t], solver=cp.CLARABEL)
+        x.value = -3
+        np.testing.assert_allclose(expr.grad[x], -1, atol=1e-6)
+
     def test_quad_form_issue_1260(self):
         """Test quad_form gradient access after solving (issue 1260)."""
         n = 10

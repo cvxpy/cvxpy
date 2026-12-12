@@ -19,7 +19,7 @@ import numpy as np
 
 import cvxpy.settings as s
 import cvxpy.utilities as u
-from cvxpy.atoms import sum, trace
+from cvxpy.atoms import multiply, sum
 from cvxpy.expressions.constants.constant import Constant
 from cvxpy.expressions.expression import Expression
 from cvxpy.expressions.variable import Variable
@@ -293,12 +293,7 @@ class PartialProblem(Expression):
             lagr = self.args[0].objective.args[0]
             for constr in self.args[0].constraints:
                 # TODO: better way to get constraint expressions.
-                lagr_multiplier = self.cast(sign * constr.dual_value)
-                prod = lagr_multiplier.T @ constr.expr
-                if prod.is_scalar():
-                    lagr += sum(prod)
-                else:
-                    lagr += trace(prod)
+                lagr += sum(multiply(sign * constr.dual_value, constr.expr))
             grad_map = lagr.grad
             result = {var: grad_map[var] for var in self.dont_opt_vars}
         else:  # Unbounded, infeasible, or solver error.
