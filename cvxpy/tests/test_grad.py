@@ -928,6 +928,26 @@ class TestSpecialCases:
         assert (lin_expr.value >= expr.value).all()
         np.testing.assert_array_almost_equal(lin_expr.value, manual.value)
 
+    def test_linearize_vector_to_column(self):
+        """Linearizing a column of squares keeps one tangent per vector entry."""
+        x = cp.Variable(2)
+        x.value = [1, 2]
+        expr = cp.reshape(cp.square(x), (2, 1), order="F")
+        tangent = linearize(expr)
+        x.value = [2, 3]
+        assert tangent.shape == (2, 1)
+        np.testing.assert_allclose(tangent.value, [[3], [8]])
+
+    @pytest.mark.parametrize("weights", [1., np.array([1., 2.])])
+    def test_linearize_scalar_input(self, weights):
+        """A scalar increment gives each weighted square its own tangent value."""
+        x = cp.Variable()
+        x.value = 2.
+        tangent = linearize(cp.square(cp.multiply(weights, x)))
+        x.value = 3.
+        assert tangent.shape == np.shape(weights)
+        np.testing.assert_allclose(tangent.value, 8 * weights**2)
+
     def test_partial_problem(self):
         """Test grad for partial minimization/maximization problems."""
         a = cp.Variable(name='a')
