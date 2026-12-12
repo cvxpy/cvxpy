@@ -143,17 +143,6 @@ class index(AffAtom):
         return (obj, [])
 
 
-def _copy_key(key):
-    """Snapshot mutable indices, including those inside a multi-axis key."""
-    if isinstance(key, tuple):
-        return tuple(_copy_key(k) for k in key)
-    if isinstance(key, list):
-        return [k if isinstance(k, int) else _copy_key(k) for k in key]
-    if isinstance(key, (np.ndarray, memoryview)):
-        return np.array(key)
-    return key
-
-
 class special_index(AffAtom):
     """Indexing using logical indexing or a list of indices.
 
@@ -171,12 +160,12 @@ class special_index(AffAtom):
         return bounds_utils.index_bounds(lb, ub, self.key)
 
     def __init__(self, expr: Expression, key) -> None:
-        self.key = _copy_key(key)
+        self.key = key
         # Order the entries of expr and select them using key.
         expr = index.cast(expr)
         idx_mat = np.arange(expr.size)
         idx_mat = np.reshape(idx_mat, expr.shape, order='F')
-        self._select_mat = idx_mat[self.key]
+        self._select_mat = idx_mat[key]
         self._shape = self._select_mat.shape
         super(special_index, self).__init__(expr)
 

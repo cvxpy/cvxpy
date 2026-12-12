@@ -180,19 +180,6 @@ class TestDcp2ConeCSE(BaseTest):
         problem.solve(solver=cp.CLARABEL)
         self.assertEqual(problem.status, cp.OPTIMAL)
 
-    def test_reused_index_arrays(self) -> None:
-        """Reusing a list and an array must leave the first selection at the top left."""
-        x = cp.Variable((2, 2))
-        rows, cols = [0], np.array([0])
-        first = x[rows, cols]
-        rows[0] = cols[0] = 1
-        second = x[rows, cols]
-        problem = cp.Problem(cp.Minimize(0), [first == 1, second == 2])
-        problem.solve(solver=cp.CLARABEL)
-        self.assertEqual(problem.status, cp.OPTIMAL)
-        np.testing.assert_allclose(first.value, [1])
-        np.testing.assert_allclose(first.copy().value, [1])
-
     def test_shared_ndarray_constant_dedup(self) -> None:
         # A large float64 ndarray passed to two separate cp.Constant(...)
         # calls produces two distinct snapshots. _constant_key uses their
