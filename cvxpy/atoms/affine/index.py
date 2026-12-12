@@ -147,12 +147,10 @@ def _copy_key(key):
     """Snapshot mutable indices, including those inside a multi-axis key."""
     if isinstance(key, tuple):
         return tuple(_copy_key(k) for k in key)
-    if isinstance(key, (list, np.ndarray, memoryview)):
-        indices = np.array(key)
-        # NumPy treats an empty list as integer indices even though np.array([]) is float.
-        if isinstance(key, list) and not indices.size:
-            return indices.astype(np.intp)
-        return indices
+    if isinstance(key, list):
+        return [k if isinstance(k, int) else _copy_key(k) for k in key]
+    if isinstance(key, (np.ndarray, memoryview)):
+        return np.array(key)
     return key
 
 
