@@ -164,6 +164,9 @@ class Canonical(metaclass=abc.ABCMeta):
         else:
             with DefaultDeepCopyContextManager(self):  # Avoid infinite recursion
                 new = copy.deepcopy(self, memo)
+            # The cached canonical form refers to leaves by id, and the
+            # copied leaves get new ids, so it must be rebuilt for the copy.
+            new.__dict__.pop('_lazy_canonical_form', None)
             if getattr(self, 'id', None) is not None:
                 new_id = lu.get_id()
                 new.id = new_id

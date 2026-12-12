@@ -188,6 +188,13 @@ class Problem(u.Canonical):
         # solver_context : The solver context: supported constrains and bounds.
         self.solver_context : SolverInfo | None = None
 
+    def __deepcopy__(self, memo):
+        new = super().__deepcopy__(memo)
+        # The compiled program is keyed by the original variable, parameter
+        # and constraint ids, and the copy's leaves get new ids.
+        new._cache = Cache()
+        return new
+
     @perf.compute_once
     def _aggregate_metrics(self) -> dict:
         """
