@@ -173,8 +173,8 @@ class Power(Elementwise):
 
     def __init__(self, x, p, max_denom: int = 1024) -> None:
         # Copies and structural keys must use the exponent at construction time.
-        if isinstance(p, (np.ndarray, list)):
-            p = np.asarray(p).item()
+        if isinstance(p, np.ndarray) and p.ndim == 0:
+            p = p.item()
         self._p_orig = p
         # NB: It is important that the exponent is an attribute, not
         # an argument. This prevents parametrized exponents from being replaced
