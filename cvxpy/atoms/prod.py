@@ -128,7 +128,16 @@ class Prod(AxisAtom):
         Returns:
             A NumPy ndarray or None.
         """
-        return np.prod(value) / value
+        zeros = value == 0
+        num_zeros = np.count_nonzero(zeros)
+        if num_zeros == 0:
+            return np.prod(value) / value
+
+        # Each partial derivative omits just one factor from the product.
+        grad = np.zeros_like(value)
+        if num_zeros == 1:
+            grad[zeros] = np.prod(value[~zeros])
+        return grad
 
     def _grad(self, values):
         """Gives the (sub/super)gradient of the atom w.r.t. each argument.
