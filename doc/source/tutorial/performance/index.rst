@@ -195,11 +195,14 @@ The available backends are:
 - **DIFFENGINE** (default for eligible parameter-free, ``ignore_dpp=True`` and non-DPP
   solves): a C autodiff engine
   that evaluates the expression trees directly instead of building parameter tensors.
-- **CPP** (default otherwise): The original C++ implementation. Works well for most problems.
+- **CPP**: The original C++ implementation.
 - **SCIPY**: A pure Python implementation using SciPy sparse matrices. Often faster for
   already-vectorized problems.
 - **COO**: A pure Python implementation using 3D COO sparse tensors. Best for
   DPP-compliant problems with large parameters.
+
+For parameterized DPP problems, the default is SCIPY below 1,000 total parameter
+entries and COO at or above 1,000. The cutoff counts entries, not parameter objects.
 
 For eligible parameter-free problems, ``solve()`` and ``get_problem_data()``
 use DIFFENGINE to extract the matrices directly without building parameter tensors.

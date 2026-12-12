@@ -279,6 +279,8 @@ def _build_solving_chain(
             canon_backend = DIFFENGINE_CANON_BACKEND
         elif sum(p.size for p in params) >= DPP_PARAM_THRESHOLD:
             canon_backend = COO_CANON_BACKEND
+        elif params and requested_backend is None:
+            canon_backend = s.SCIPY_CANON_BACKEND
 
     # --- Canonicalization reductions (problem_form + solver_context) ---
     use_quad = True if solver_opts is None else solver_opts.get('use_quad_obj', True)

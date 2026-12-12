@@ -106,7 +106,9 @@ DIFFENGINE for eligible parameter-free problems. Direct callers of
 `Problem._construct_chain()` keep the tensor default in this case, since
 they may stop after stuffing and read `.q` and `.A`. The solving chain can
 select COO for a DPP problem whose total parameter size reaches
-`DPP_PARAM_THRESHOLD` (1,000). During stuffing, problems with expressions
+`DPP_PARAM_THRESHOLD` (1,000). Below that threshold, parameterized DPP
+problems default to SciPy unless an environment override is set.
+During stuffing, problems with expressions
 that exceed two dimensions or lack CPP support can fall back to SciPy.
 If stuffing still has no backend choice, it reads
 `CVXPY_DEFAULT_CANON_BACKEND`. The built-in default is CPP, or SciPy on
