@@ -22,15 +22,11 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.12"
-      - name: Install CVXPY
-        env:
-          CVXPY_NO_CVXCORE: ${{ matrix.cvxcore == 'absent' && '1' || '0' }}
-        run: |
-          uv venv
-          uv pip install --python .venv/bin/python --no-cache -e ".[testing]" diffcp
+      - run: uv venv
       - name: Exercise automatic selection without cvxcore
         if: matrix.cvxcore == 'absent'
         run: |
+          CVXPY_NO_CVXCORE=1 uv pip install --python .venv/bin/python --no-cache -e ".[testing]" diffcp
           .venv/bin/python - <<'PY'
           import os
           from importlib.util import find_spec
@@ -47,8 +43,9 @@ jobs:
       - name: Exercise explicit CPP with cvxcore
         if: matrix.cvxcore == 'present'
         run: |
+          uv pip install --python .venv/bin/python --no-cache -e ".[testing]"
           .venv/bin/python -c 'from cvxpy.cvxcore.python import _cvxcore'
-          .venv/bin/pytest -q cvxpy/tests/test_backend_selection.py -k deprecated_cpp
+          .venv/bin/pytest -q cvxpy/tests/test_backend_selection.py::TestBackendSelectionUserOverride::test_deprecated_cpp
 
   test_backends:
     runs-on: ubuntu-latest
