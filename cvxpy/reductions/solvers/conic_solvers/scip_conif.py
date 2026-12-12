@@ -389,21 +389,14 @@ class SCIP(ConicSolver):
 
             is_mip = data[s.BOOL_IDX] or data[s.INT_IDX]
             has_soc_constr = len(dims[s.SOC_DIM]) > 0
-            if not (is_mip or has_soc_constr):
-                # Not the following code calculating the dual values does not
-                # always return the correct values, see tests `test_scip_lp_2`
-                # and `test_scip_socp_1`.
-                vals = []
-
-                # Get linear duals.
-                for lc in constraints:
-                    if lc is not None and lc.isLinear():
-                        dual = model.getDualsolLinear(lc)
-                        vals.append(dual)
-
-                solution["y"] = -np.array(vals)
-                solution[s.EQ_DUAL] = solution["y"][0:dims[s.EQ_DIM]]
-                solution[s.INEQ_DUAL] = solution["y"][dims[s.EQ_DIM]:]
+            if not (is_mip or has_soc_constr) and model.getStatus() == "optimal":
+                duals = self._linear_duals(
+                    model, constraints, solution["primal"], data, dims
+                )
+                if duals is not None:
+                    solution["y"] = -duals
+                    solution[s.EQ_DUAL] = solution["y"][0:dims[s.EQ_DIM]]
+                    solution[s.INEQ_DUAL] = solution["y"][dims[s.EQ_DIM]:]
 
         solution["status"] = STATUS_MAP[model.getStatus()]
         if solution["status"] == s.SOLVER_ERROR and model.getNCountedSols() > 0:
@@ -420,6 +413,84 @@ class SCIP(ConicSolver):
             solution["status"] = s.OPTIMAL_INACCURATE
 
         return solution
+
+    @staticmethod
+    def _linear_duals(
+            model: ScipModel,
+            constraints: list,
+            primal: np.ndarray,
+            data: dict[str, Any],
+            dims: dict[str, int | list],
+    ) -> np.ndarray | None:
+        """Return the duals of the linear rows as d(objective)/d(b), or None.
+
+        SCIP folds some rows on a single variable into that variable's bound,
+        and reports a zero dual for them. The multiplier left over in
+        ``c - A^T d`` is then attributed to a binding single-variable row with
+        a dual-feasible sign. The duals are returned only if they satisfy primal
+        feasibility, dual feasibility, complementary slackness and stationarity
+        (up to active native variable bounds), using SCIP's primal and dual
+        feasibility tolerances.
+        """
+        A = data[s.A].tocsr()
+        A.eliminate_zeros()
+        b = data[s.B]
+        c = data[s.C]
+        n_eq = dims[s.EQ_DIM]
+        nrows = n_eq + dims[s.LEQ_DIM]
+        row_nnz = np.diff(A.indptr)
+        duals = np.zeros(nrows)
+        for i in np.flatnonzero(row_nnz[:nrows] > 0):
+            duals[i] = model.getDualsolLinear(constraints[i])
+
+        lb = data.get(s.LOWER_BOUNDS)
+        ub = data.get(s.UPPER_BOUNDS)
+        lb = np.full(len(c), -np.inf) if lb is None else lb
+        ub = np.full(len(c), np.inf) if ub is None else ub
+        ptol = model.getParam("numerics/feastol")
+        tol = model.getParam("numerics/dualfeastol") * max(1.0, np.abs(c).max(initial=0.0))
+        at_lb = np.isfinite(lb) & (primal - lb <= ptol * np.maximum(1.0, np.abs(lb)))
+        at_ub = np.isfinite(ub) & (ub - primal <= ptol * np.maximum(1.0, np.abs(ub)))
+        slack_tol = ptol * np.maximum(1.0, np.abs(b))
+
+        def stationary(reduced):
+            return (
+                (np.abs(reduced) <= tol)
+                | (at_lb & (reduced >= -tol))
+                | (at_ub & (reduced <= tol))
+            )
+
+        reduced = c - A.T @ duals
+        unexplained = np.flatnonzero(~stationary(reduced))
+        if unexplained.size:
+            A_cols = A.tocsc()
+        for j in unexplained:
+            start, end = A_cols.indptr[j], A_cols.indptr[j + 1]
+            for i, coeff in zip(A_cols.indices[start:end], A_cols.data[start:end]):
+                delta = reduced[j] / coeff
+                binds = abs(b[i] - coeff * primal[j]) <= slack_tol[i]
+                if i >= nrows or row_nnz[i] != 1 or not binds:
+                    continue
+                if i < n_eq or duals[i] + delta <= tol:
+                    duals[i] += delta
+                    break
+        reduced = c - A.T @ duals
+        slack = b[:nrows] - A @ primal
+        primal_feasible = np.all(slack[n_eq:] >= -slack_tol[n_eq:]) and np.all(
+            np.abs(slack[:n_eq]) <= slack_tol[:n_eq]
+        )
+        ineq_duals = duals[n_eq:]
+        complementary = np.all(
+            (np.abs(ineq_duals) <= tol) | (np.abs(slack[n_eq:]) <= slack_tol[n_eq:])
+        )
+        if not (
+            primal_feasible
+            and complementary
+            and np.all(ineq_duals <= tol)
+            and stationary(reduced).all()
+        ):
+            return None
+        return duals
 
     def add_model_lin_constr(
         self,
