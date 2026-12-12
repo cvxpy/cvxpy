@@ -244,6 +244,11 @@ def convert_transpose(expr, children):
     if len(expr.args[0].shape) <= 1:
         return children[0]
 
+    # Explicit axes can be the identity permutation, e.g. moveaxis(x, 0, 0)
+    # inside geo_mean(x, axis=0). That leaves the expression unchanged.
+    if expr.axes is not None and [ax % 2 for ax in expr.axes] == [0, 1]:
+        return children[0]
+
     # If the child is a vector (shape (n,1) or (1,n), use reshape to transpose
     child_shape = normalize_shape(expr.args[0].shape)
     if 1 in child_shape:

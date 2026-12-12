@@ -108,6 +108,24 @@ class TestDiffengineBackend(BaseTest):
                 self.assertEqual(prob.status, cp.OPTIMAL)
                 self.assertItemsAlmostEqual(t.value, expected, places=4)
 
+    def test_identity_transpose_is_a_no_op(self) -> None:
+        """geo_mean(X, axis=0) moves axis 0 to position 0, which is a transpose
+        with the identity permutation. Bound X entrywise by M and maximize the
+        geometric mean of the first column; the optimum is the geometric mean
+        of M[:, 0] = (1, 27, 1), which is 3. A square X checks the value and a
+        non-square X checks that the shapes still line up."""
+        M = np.array([[1.0, 2.0, 4.0, 1.0],
+                      [27.0, 1.0, 1.0, 1.0],
+                      [1.0, 1.0, 2.0, 1.0]])
+        for n in (3, 4):
+            with self.subTest(n=n):
+                X = cp.Variable((3, n), nonneg=True)
+                prob = cp.Problem(cp.Maximize(cp.geo_mean(X, axis=0)[0]),
+                                  [X <= M[:, :n]])
+                prob.solve(solver=SOLVER, canon_backend=DIFFENGINE)
+                self.assertEqual(prob.status, cp.OPTIMAL)
+                self.assertAlmostEqual(prob.value, 3.0, places=4)
+
     def test_constant_nonlinear_subtree_is_evaluated(self) -> None:
         """A nonlinear atom over plain constants is evaluated numerically;
         the engine cannot differentiate through it."""
