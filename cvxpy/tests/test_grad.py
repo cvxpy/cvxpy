@@ -886,6 +886,25 @@ class TestCompositeExpressions:
 class TestSpecialCases:
     """Tests that require specific expected values or special handling."""
 
+    @pytest.mark.parametrize("shift", [709.5, 1000.0, -1000.0])
+    def test_log_sum_exp_grad_shift_invariance(self, shift):
+        """Shifting all entries leaves log_sum_exp's softmax gradient finite and unchanged."""
+        x = cp.Variable(2)
+        base = np.array([0.0, 1.0])
+        x.value = base + shift
+        expected = np.exp(base) / np.sum(np.exp(base))
+        grad = cp.log_sum_exp(x).grad[x].toarray().ravel()
+        np.testing.assert_allclose(grad, expected)
+
+    def test_log_sum_exp_grad_extreme_axes(self):
+        """Column-wise log_sum_exp produces finite softmax gradients at extreme magnitudes."""
+        x = cp.Variable((2, 2))
+        x.value = np.array([[1000.0, -1000.0], [1000.0, -999.0]])
+        grad = cp.log_sum_exp(x, axis=0).grad[x].toarray()
+        p0 = np.exp([0.0, 1.0]) / np.sum(np.exp([0.0, 1.0]))
+        expected = np.array([[0.5, 0.0], [0.5, 0.0], [0.0, p0[0]], [0.0, p0[1]]])
+        np.testing.assert_allclose(grad, expected)
+
     def test_linearize(self):
         """Test linearize method."""
         x = cp.Variable(2)
