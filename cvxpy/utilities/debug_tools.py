@@ -35,18 +35,27 @@ def build_non_disciplined_error_msg(problem, discipline_type) -> str:
     else:
         raise ValueError("Unknown discipline type")
 
+    def children(expr):
+        # The problem inside partial_optimize keeps its constraints in a
+        # list in args, next to its objective.
+        args = []
+        for arg in expr.args:
+            args += arg if isinstance(arg, list) else [arg]
+        return args
+
     def find_non_prop_leaves(expr, res=None):
         if res is None:
             res = []
-        if (len(expr.args) == 0 and getattr(expr, prop_name)()):
+        args = children(expr)
+        if (len(args) == 0 and getattr(expr, prop_name)()):
             return res
         if ((not getattr(expr, prop_name)()) and
-                all(getattr(child, prop_name)() for child in expr.args)):
+                all(getattr(child, prop_name)() for child in args)):
             str_expr = str(expr)
             if discipline_type == DGP and isinstance(expr, Variable):
                 str_expr += " <-- needs to be declared positive"
             res.append(str_expr)
-        for child in expr.args:
+        for child in args:
             res = find_non_prop_leaves(child, res)
         return res
 
