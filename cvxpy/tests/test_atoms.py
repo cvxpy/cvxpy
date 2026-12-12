@@ -3731,6 +3731,20 @@ def test_sum_largest_oversized_k(values, k, axis, initialize) -> None:
     np.testing.assert_allclose(t.value, values.sum(axis=axis), atol=1e-6)
 
 
+@pytest.mark.parametrize("approx", [False, True])
+def test_power_mutable_exponent(approx) -> None:
+    """Reusing an exponent array should give a minimum of 2**2 + 2**4 at x = 2."""
+    x, t = cp.Variable(), cp.Variable()
+    p = np.array(2.0)
+    square = cp.power(x, p, approx=approx)
+    p[...] = 4
+    fourth = cp.power(x, p, approx=approx)
+    problem = cp.Problem(cp.Minimize(t), [x == 2, t >= square + fourth])
+    problem.solve(solver=cp.CLARABEL)
+    np.testing.assert_allclose(problem.value, 20, atol=1e-5)
+    np.testing.assert_allclose(square.copy().value, 4, atol=1e-5)
+
+
 GEO_MEAN_AXES = [None, 0, 1, 2, -1, -2, -3, (0, 1), (1, 2), (0, 2), (0, 1, 2)]
 
 
@@ -3768,15 +3782,12 @@ def test_geo_mean_axis_with_weights() -> None:
 
 @pytest.mark.parametrize("approx", [False, True])
 def test_geo_mean_zero_weight_patterns(approx) -> None:
-    """Maximize the sum of two geometric means with different zero-weight positions.
-
-    Solve with Clarabel at x <= [1, 4, 9] so the two means achieve sqrt(1 * 9) = 3
-    and sqrt(4 * 9) = 6 (total 9); a cache collision collapses them to 3 + 3 = 6.
-    """
+    """At [1, 4, 9] the two geometric means are 3 and 6, so the largest feasible t is 9."""
     x = cp.Variable(3, nonneg=True)
+    t = cp.Variable()
     first = cp.geo_mean(x, [1, 0, 1], approx=approx)
     second = cp.geo_mean(x, [0, 1, 1], approx=approx)
-    problem = cp.Problem(cp.Maximize(first + second), [x <= [1, 4, 9]])
+    problem = cp.Problem(cp.Maximize(t), [x == [1, 4, 9], t <= first + second])
     problem.solve(solver=cp.CLARABEL)
     np.testing.assert_allclose(problem.value, 9.0, atol=1e-4)
 

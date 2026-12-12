@@ -233,7 +233,10 @@ def _sparse_constant_key(expr: Constant, value: sp.sparray) -> Signature:
 
 def _hashable_value(v: object, key_cache: StructuralKeyCache) -> Hashable:
     """Best-effort conversion of a ``get_data()`` entry to a hashable form."""
-    if v is None or isinstance(v, (int, float, bool, str, bytes)):
+    # True == 1 in Python, but a boolean mask and integer indices select different entries.
+    if isinstance(v, bool):
+        return ("bool", v)
+    if v is None or isinstance(v, (int, float, str, bytes)):
         return v
     if isinstance(v, tuple):
         return tuple(_hashable_value(e, key_cache) for e in v)
