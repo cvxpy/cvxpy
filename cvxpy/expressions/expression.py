@@ -850,13 +850,14 @@ class Expression(u.Canonical):
         if self.shape == () or other.shape == ():
             raise ValueError("Scalar operands are not allowed, use '*' instead")
 
-        if isinstance(self, cvxtypes.matmul_expr()):
-            # LHS is matrix multiplication expr, so candidate for QuadForm:
-            # Specifically, iff the matrix multiplication is of the form x.T @ A @ y
-            # such that x == y, A is constant matrix and x is a variable, then it is a QuadForm.
-            if self.args[0] is other and not other.is_constant() and self.args[1].is_constant():
-                from cvxpy.expressions.cvxtypes import quad_form
-                return quad_form()(other, self.args[1])
+        # Exclude elementwise multiply, which subclasses MulExpression.
+        if type(self) is cvxtypes.matmul_expr() and other.ndim == 1:
+            lhs, A = self.args
+            # For 1-D vectors, x.H is x for real x and conj(x) otherwise.
+            real = lhs is other and other.is_real()
+            conjugated = isinstance(lhs, cvxtypes.conj()) and lhs.args[0] is other
+            if (real or conjugated) and not other.is_constant() and A.is_constant():
+                return cvxtypes.quad_form()(other, A)
 
         return cvxtypes.matmul()(self, other)
 

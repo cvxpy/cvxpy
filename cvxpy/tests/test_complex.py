@@ -590,6 +590,23 @@ class TestComplex(BaseTest):
         self.assertAlmostEqual(result, ref, places=4)
         self.assertLessEqual(cp.lambda_sum_largest(X, 2).value, 5 + 1e-4)
 
+    def test_complex_quadratic_product(self) -> None:
+        """Check that x.T @ P @ x matches NumPy without conjugating complex x."""
+        x = Variable(2, complex=True)
+        P = np.eye(2)
+        expr = x.T @ P @ x
+        x.value = np.array([1 + 1j, 2])
+
+        np.testing.assert_allclose(expr.value, x.value.T @ P @ x.value)
+        assert expr.is_complex()
+
+    def test_imaginary_quadratic_product_dcp(self) -> None:
+        """Minimizing x.T @ I @ x violates DCP since it is concave for imaginary x."""
+        x = Variable(2, imag=True)
+        problem = Problem(Minimize(x.T @ np.eye(2) @ x))
+
+        assert not problem.is_dcp()
+
     def test_quad_form(self) -> None:
         """Test quad_form atom.
         """
