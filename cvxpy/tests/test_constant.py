@@ -240,6 +240,16 @@ def test_prod():
     assert np.allclose(cp.prod(sp.coo_matrix(B)).value, 24)
 
 
+@pytest.mark.parametrize("axis", [None, 0, 1])
+def test_sparse_prod_duplicate_entries(axis):
+    """The two entries at (0, 0) sum to 3 for the full, column and row products."""
+    A = cp.Constant(sp.csc_array(([1., 2., 5., 4., 6.], [0, 0, 1, 0, 1], [0, 3, 5]),
+                                 shape=(2, 2)))
+    expected = np.prod([[3., 4.], [5., 6.]], axis=axis)
+    np.testing.assert_array_equal(cp.prod(A, axis=axis).value, expected)
+    assert A.value.nnz == 5
+
+
 def test_sparse_expression_values_are_sparse_arrays():
     lhs = cp.Constant(sp.csc_matrix(np.eye(2)))
     rhs = cp.Constant(np.ones((2, 2)))
