@@ -226,6 +226,29 @@ class TestDcp2ConeCSE(BaseTest):
         key_cache = StructuralKeyCache()
         self.assertNotEqual(expr_key(c1, key_cache), expr_key(c2, key_cache))
 
+    def test_signed_zero_in_large_constants(self) -> None:
+        """Two snapshots of the same buffer give opposite angles at the negative x-axis."""
+        y = np.zeros(65)
+        positive = cp.nlp.atan2(cp.Constant(y), -1)
+        y[0] = -0.0
+        negative = cp.nlp.atan2(cp.Constant(y), -1)
+
+        cache = StructuralKeyCache()
+        self.assertNotEqual(expr_key(positive, cache), expr_key(negative, cache))
+
+    def test_sparse_duplicate_cancellation(self) -> None:
+        """Summing these CSC entries in floating point loses the unit term in the key."""
+        a = cp.Constant(sp.csc_array(([1e16, 1., -1e16], [0, 0, 0], [0, 3]), shape=(1, 1)))
+        b = cp.Constant(sp.csc_array(([0.], [0], [0, 1]), shape=(1, 1)))
+        cache = StructuralKeyCache()
+        self.assertNotEqual(expr_key(a, cache), expr_key(b, cache))
+
+    def test_sparse_nd_key_preserves_duplicates(self) -> None:
+        """Building the key for a 3D COO constant must leave both stored entries intact."""
+        a = cp.Constant(sp.coo_array(([1., 2.], ([0, 0],) * 3), shape=(1, 1, 1)))
+        expr_key(a, StructuralKeyCache())
+        np.testing.assert_array_equal(a.value.data, [1., 2.])
+
     def test_sparse_constant_key_uses_sparse_contents(self) -> None:
         rows = np.array([0, 1])
         cols = np.array([1, 0])
