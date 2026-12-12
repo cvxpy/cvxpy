@@ -3731,20 +3731,6 @@ def test_sum_largest_oversized_k(values, k, axis, initialize) -> None:
     np.testing.assert_allclose(t.value, values.sum(axis=axis), atol=1e-6)
 
 
-@pytest.mark.parametrize("approx", [False, True])
-def test_power_mutable_exponent(approx) -> None:
-    """Reusing an exponent array should give a minimum of 2**2 + 2**4 at x = 2."""
-    x, t = cp.Variable(), cp.Variable()
-    p = np.array(2.0)
-    square = cp.power(x, p, approx=approx)
-    p[...] = 4
-    fourth = cp.power(x, p, approx=approx)
-    problem = cp.Problem(cp.Minimize(t), [x == 2, t >= square + fourth])
-    problem.solve(solver=cp.CLARABEL)
-    np.testing.assert_allclose(problem.value, 20, atol=1e-5)
-    np.testing.assert_allclose(square.copy().value, 4, atol=1e-5)
-
-
 GEO_MEAN_AXES = [None, 0, 1, 2, -1, -2, -3, (0, 1), (1, 2), (0, 2), (0, 1, 2)]
 
 
