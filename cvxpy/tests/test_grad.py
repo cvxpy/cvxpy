@@ -686,6 +686,12 @@ MULTI_VAR_ATOM_CONFIGS = [
                        [("unrestricted", (3,)), ("unrestricted", (3,))]),
     MultiVarAtomConfig("multiply_broadcast", lambda x, y: cp.multiply(x, y),
                        [("unrestricted", (3, 1)), ("unrestricted", (1, 3))]),
+    MultiVarAtomConfig("divide", lambda x, y: x / y,
+                       [("unrestricted", (3,)), ("positive", (3,))]),
+    MultiVarAtomConfig("divide_broadcast", lambda x, y: x / y,
+                       [("unrestricted", (2, 3)), ("positive", (1,))]),
+    MultiVarAtomConfig("diff_pos", lambda x, y: cp.diff_pos(x + 3, y),
+                       [("positive", (3,)), ("positive", (3,))]),
 
     # === Matrix operations ===
     MultiVarAtomConfig("matmul", lambda x, y: x @ y,
