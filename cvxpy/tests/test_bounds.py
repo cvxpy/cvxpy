@@ -242,6 +242,13 @@ class TestBoundsPropagation:
         assert np.allclose(lb, 2)
         assert np.allclose(ub, 5)
 
+    def test_broadcast_to(self) -> None:
+        """Bounds of a broadcast vector repeat along the new leading axis."""
+        x = cp.Variable(3, bounds=[np.array([1, 2, 3]), np.array([4, 5, 6])])
+        lb, ub = cp.broadcast_to(x, (2, 3)).get_bounds()
+        np.testing.assert_array_equal(lb, [[1, 2, 3], [1, 2, 3]])
+        np.testing.assert_array_equal(ub, [[4, 5, 6], [4, 5, 6]])
+
     # -------------------- Reductions --------------------
     @pytest.mark.parametrize("axis,expected_shape,expected_lb,expected_ub", [
         (None, (), 6, 12),  # full sum: 2*3*1=6, 2*3*2=12

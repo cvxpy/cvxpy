@@ -21,6 +21,7 @@ import cvxpy.lin_ops.lin_op as lo
 import cvxpy.lin_ops.lin_utils as lu
 from cvxpy.atoms.affine.affine_atom import AffAtom
 from cvxpy.constraints.constraint import Constraint
+from cvxpy.utilities import bounds as bounds_utils
 from cvxpy.utilities import performance_utils as perf
 
 
@@ -54,8 +55,14 @@ class broadcast_to(AffAtom):
     def is_atom_log_log_concave(self) -> bool:
         return True
 
+    @AffAtom.numpy_numeric
     def numeric(self, values):
         return np.broadcast_to(values[0], shape=self.broadcast_shape)
+
+    def bounds_from_args(self) -> tuple[np.ndarray, np.ndarray]:
+        """Returns bounds for broadcast expression."""
+        lb, ub = self.args[0].get_bounds()
+        return bounds_utils.broadcast_bounds(lb, ub, self.broadcast_shape)
 
     def get_data(self) -> list[int | None]:
         return [self.broadcast_shape]
