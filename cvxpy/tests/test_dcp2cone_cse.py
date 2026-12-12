@@ -236,13 +236,26 @@ class TestDcp2ConeCSE(BaseTest):
         cache = StructuralKeyCache()
         self.assertNotEqual(expr_key(positive, cache), expr_key(negative, cache))
 
-    def test_sparse_nd_key_preserves_duplicates(self) -> None:
-        """Duplicate COO entries should match their sum without changing the 3D constant."""
-        a = cp.Constant(sp.coo_array(([1., 2.], ([0, 0],) * 3), shape=(1, 1, 1)))
-        b = cp.Constant(sp.coo_array(([3.], ([0],) * 3), shape=(1, 1, 1)))
+    def test_sparse_csc_constant_with_duplicates(self) -> None:
+        """The constant and its key should use the same sums, leaving the input CSC intact."""
+        source = sp.csc_array(([5, 1, 2], [1, 0, 0], [0, 3]), shape=(2, 1))
+        a = cp.Constant(source)
+        b = cp.Constant(sp.csc_array(([3., 5.], [0, 1], [0, 2]), shape=(2, 1)))
+        np.testing.assert_array_equal(a.value.data, [3., 5.])
         cache = StructuralKeyCache()
         self.assertEqual(expr_key(a, cache), expr_key(b, cache))
-        np.testing.assert_array_equal(a.value.data, [1., 2.])
+        np.testing.assert_array_equal(source.indices, [1, 0, 0])
+        np.testing.assert_array_equal(source.indptr, [0, 3])
+
+    def test_sparse_nd_constant_with_duplicates(self) -> None:
+        """Combine duplicate 3D entries before keying the constant and leave the input intact."""
+        source = sp.coo_array(([1., 2.], ([0, 0],) * 3), shape=(1, 1, 1))
+        a = cp.Constant(source)
+        b = cp.Constant(sp.coo_array(([3.], ([0],) * 3), shape=(1, 1, 1)))
+        np.testing.assert_array_equal(a.value.data, [3.])
+        cache = StructuralKeyCache()
+        self.assertEqual(expr_key(a, cache), expr_key(b, cache))
+        np.testing.assert_array_equal(source.data, [1., 2.])
 
     def test_sparse_constant_key_uses_sparse_contents(self) -> None:
         rows = np.array([0, 1])
