@@ -723,7 +723,7 @@ class Expression(u.Canonical):
 
     # Arithmetic operators.
     @staticmethod
-    def cast(expr: "Expression"):
+    def cast(expr: ExpressionLike) -> "Expression":
         """Converts a non-Expression to a Constant.
         """
         if isinstance(expr, list):

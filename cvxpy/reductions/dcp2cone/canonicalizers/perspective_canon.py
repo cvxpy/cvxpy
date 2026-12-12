@@ -94,17 +94,17 @@ def perspective_canon(expr, args, solver_context: SolverInfo | None = None):
 
     end_inds = sorted(prob_canon.var_id_to_col.values()) + [x_canon.shape[0]]
 
-    for var in expr.f.variables():
+    for var, arg in zip(expr.f.variables(), args[1:], strict=True):
         reduced_id = var_id_map.get(var.id, [var.id])[0]
         start_ind = prob_canon.var_id_to_col[reduced_id]
         end_ind = end_inds[end_inds.index(start_ind) + 1]
         if var.attributes["diag"]:  # checking for diagonal first because diagonal is also symmetric
-            constraints += [diag(var) == x_canon[start_ind:end_ind]]
+            constraints += [diag(arg) == x_canon[start_ind:end_ind]]
         elif var.is_symmetric() and var.size > 1:
             n = var.shape[0]
             inds = np.triu_indices(n, k=0)  # includes diagonal
-            constraints += [var[inds] == x_canon[start_ind:end_ind]]
+            constraints += [arg[inds] == x_canon[start_ind:end_ind]]
         else:
-            constraints.append(vec(var, order="F") == x_canon[start_ind:end_ind])
+            constraints.append(vec(arg, order="F") == x_canon[start_ind:end_ind])
 
     return (1 if expr.f.is_convex() else -1) * t, constraints
