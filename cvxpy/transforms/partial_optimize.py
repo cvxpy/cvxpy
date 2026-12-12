@@ -93,8 +93,12 @@ def partial_optimize(
                     )
 
     # Replace the opt_vars in prob with new variables.
-    id_to_new_var = {id(var): Variable(var.shape,
-                                       **var.attributes) for var in opt_vars}
+    id_to_new_var = {}
+    for var in opt_vars:
+        new_var = Variable(var.shape, **var.attributes)
+        if var.label is not None:
+            new_var.set_label(var.label)
+        id_to_new_var[id(var)] = new_var
     new_obj = prob.objective.tree_copy(id_to_new_var)
     new_constrs = [con.tree_copy(id_to_new_var)
                    for con in prob.constraints]

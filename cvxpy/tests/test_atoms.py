@@ -3764,3 +3764,46 @@ def test_geo_mean_axis_with_weights() -> None:
     M = np.arange(1.0, 7.0).reshape(2, 3)
     got = cp.geo_mean(cp.Constant(M), [3, 1], axis=0)
     assert np.allclose(np.array(got.value), (M[0] ** 3 * M[1]) ** (1 / 4))
+
+
+@pytest.mark.parametrize("approx", [False, True])
+def test_geo_mean_zero_weight_patterns(approx) -> None:
+    """Maximize the sum of two geometric means with different zero-weight positions.
+
+    Solve with Clarabel at x <= [1, 4, 9] so the two means achieve sqrt(1 * 9) = 3
+    and sqrt(4 * 9) = 6 (total 9); a cache collision collapses them to 3 + 3 = 6.
+    """
+    x = cp.Variable(3, nonneg=True)
+    first = cp.geo_mean(x, [1, 0, 1], approx=approx)
+    second = cp.geo_mean(x, [0, 1, 1], approx=approx)
+    problem = cp.Problem(cp.Maximize(first + second), [x <= [1, 4, 9]])
+    problem.solve(solver=cp.CLARABEL)
+    np.testing.assert_allclose(problem.value, 9.0, atol=1e-4)
+
+
+@pytest.mark.parametrize("approx", [False, True])
+def test_geo_mean_copy_with_zero_weights(approx) -> None:
+    """Copy a weighted row-wise mean and verify its values and argument validation."""
+    x, y = cp.Variable((2, 3)), cp.Variable((2, 3))
+    weights = [Fraction(1, 3), 0, Fraction(2, 3)]
+    mean = cp.geo_mean(x, weights, approx=approx, axis=1, keepdims=True)
+    copied = mean.copy(args=[y])
+    rebuilt = type(mean)(y, *mean.get_data())
+    y.value = np.array([[1, -10, 8], [8, -20, 27]])
+
+    for expr in (copied, rebuilt):
+        assert expr.args[0] is y
+        assert expr.w == mean.w
+        np.testing.assert_allclose(expr.value, [[4], [18]])
+
+    assert mean.copy(id_objects={id(mean): copied}) is copied
+    with pytest.raises(ValueError, match="x and p must have the same number of elements"):
+        mean.copy(args=[cp.Variable((2, 2))])
+
+
+@pytest.mark.parametrize("approx", [False, True])
+@pytest.mark.parametrize("weights", [[1, -1, 1], [0, 0, 0]])
+def test_geo_mean_rejects_invalid_weights(approx, weights) -> None:
+    """Check that constructing either mean rejects negative and all-zero weights."""
+    with pytest.raises(ValueError, match="powers must be nonnegative and not all zero"):
+        cp.geo_mean(cp.Variable(3), weights, approx=approx)
