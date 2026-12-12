@@ -545,6 +545,33 @@ class TestComplex(BaseTest):
         prob.solve(solver=cp.SCS, eps=1e-6)
         self.assertAlmostEqual(obj.value, 3*np.log(3))
 
+    def test_tr_inv_hermitian_value(self) -> None:
+        """tr_inv of a complex Hermitian constant uses the matrix itself, not its real part.
+
+        X = [[2, 1j], [-1j, 2]] has eigenvalues 1 and 3, so tr(X^-1) = 1 + 1/3. The real
+        part of X is 2I, whose tr_inv is 1, so a value of 1 means the imaginary part was
+        dropped.
+        """
+        X = np.array([[2, 1j], [-1j, 2]])
+        self.assertAlmostEqual(cp.tr_inv(X).value, 4 / 3)
+
+    def test_tr_inv_hermitian_solve(self) -> None:
+        """tr_inv of a Hermitian variable compiles and solves to the right value.
+
+        Fixing X to the matrix above, the optimum must be tr(X^-1) = 4/3. The second
+        problem minimizes tr_inv over Hermitian X >> 0 with real(trace(X)) <= 6; by
+        symmetry and convexity the optimum is X = 2I with tr_inv = 3/2. Both need a
+        solve because the complex-to-real lifting of tr_inv is what is tested.
+        """
+        X0 = np.array([[2, 1j], [-1j, 2]])
+        X = Variable((2, 2), hermitian=True)
+        prob = Problem(Minimize(cp.tr_inv(X)), [X == X0])
+        self.assertAlmostEqual(prob.solve(solver=cp.CLARABEL), 4 / 3, places=5)
+
+        Y = Variable((3, 3), hermitian=True)
+        prob = Problem(Minimize(cp.tr_inv(Y)), [Y >> 0, cp.real(cp.trace(Y)) <= 6])
+        self.assertAlmostEqual(prob.solve(solver=cp.CLARABEL), 1.5, places=5)
+
     def test_eigval_atoms(self) -> None:
         """Test eigenvalue atoms.
         """
