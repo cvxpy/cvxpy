@@ -271,13 +271,14 @@ Users can select from multiple canonicalization backends by adding the ``canon_b
 keyword argument to the ``.solve()`` call, e.g. ``problem.solve(canon_backend=cp.SCIPY_CANON_BACKEND)``
 (Introduced in CVXPY 1.3).
 This can speed up the canonicalization time significantly for some problems.
+Selecting CPP explicitly is deprecated; use SCIPY if you need a tensor backend.
 Currently, the following canonicalization backends are supported:
 
 *  | DIFFENGINE (default for eligible parameter-free, ``ignore_dpp=True`` and non-DPP
    | solves): a C autodiff engine that
    | evaluates the expression trees directly and keeps parameters symbolic, rather than
    | building parameter tensors.
-*  CPP (default otherwise): The original C++ implementation, also referred to as CVXCORE.
+*  CPP: The original C++ implementation, also referred to as CVXCORE.
 *  | SCIPY: A pure Python implementation based on the SciPy sparse module.
    | Generally fast for problems that are already vectorized.
 *  | COO: A pure Python implementation using 3D COO sparse tensors with O(nnz) operations.

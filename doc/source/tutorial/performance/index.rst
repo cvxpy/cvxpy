@@ -190,12 +190,12 @@ keyword argument to ``.solve()``:
 
     prob.solve(canon_backend=cp.SCIPY_CANON_BACKEND)
 
-The available backends are:
+Explicit CPP selection is deprecated. The available backends are:
 
 - **DIFFENGINE** (default for eligible parameter-free, ``ignore_dpp=True`` and non-DPP
   solves): a C autodiff engine
   that evaluates the expression trees directly instead of building parameter tensors.
-- **CPP** (default otherwise): The original C++ implementation. Works well for most problems.
+- **CPP**: The original C++ implementation.
 - **SCIPY**: A pure Python implementation using SciPy sparse matrices. Often faster for
   already-vectorized problems.
 - **COO**: A pure Python implementation using 3D COO sparse tensors. Best for
