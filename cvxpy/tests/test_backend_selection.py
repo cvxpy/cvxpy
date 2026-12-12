@@ -1,10 +1,6 @@
 """Tests for canonicalization backend selection logic.
 
-The backend selection priority is:
-1. User-specified backend (via canon_backend parameter)
-2. For parameterized DPP, SCIPY below DPP_PARAM_THRESHOLD (1000), COO at or above it
-3. CPP if supported
-4. SCIPY as fallback when CPP doesn't work
+Cover automatic routing, backend compatibility, and explicit overrides.
 """
 
 from __future__ import annotations
@@ -16,6 +12,7 @@ import pytest
 
 import cvxpy as cp
 import cvxpy.settings as s
+from cvxpy.cvxcore.python import canonInterface
 from cvxpy.reductions.dcp2cone.cone_matrix_stuffing import ConeMatrixStuffing
 from cvxpy.reductions.solvers.solving_chain_utils import get_canon_backend
 
@@ -36,25 +33,25 @@ class TestBackendSelectionDPP:
         stuffing = [r for r in chain.reductions if isinstance(r, ConeMatrixStuffing)][0]
         assert stuffing.canon_backend == s.COO_CANON_BACKEND
 
-    def test_small_dpp_selects_scipy(self, monkeypatch):
-        """A small DPP parameter matrix selects SCIPY unless the environment overrides it."""
-        monkeypatch.delenv("CVXPY_DEFAULT_CANON_BACKEND", raising=False)
-        A = cp.Parameter((10, 10))  # 100 params
-        x = cp.Variable(10)
-        prob = cp.Problem(cp.Minimize(cp.sum_squares(A @ x)))
+    @pytest.mark.parametrize("override", [None, s.COO_CANON_BACKEND])
+    def test_small_dpp_backend(self, monkeypatch, override):
+        """Compile a scalar DPP problem and check which tensor backend builds its data."""
+        if override is None:
+            monkeypatch.delenv("CVXPY_DEFAULT_CANON_BACKEND", raising=False)
+        else:
+            monkeypatch.setenv("CVXPY_DEFAULT_CANON_BACKEND", override)
+        calls = []
+        get_backend = canonInterface.get_backend
 
-        assert prob.is_dpp()
-        assert sum(p.size for p in prob.parameters()) < s.DPP_PARAM_THRESHOLD
+        def record_backend(name, *args):
+            calls.append(name)
+            return get_backend(name, *args)
 
-        chain = prob._construct_chain(solver=cp.CLARABEL)
-        stuffing = [r for r in chain.reductions if isinstance(r, ConeMatrixStuffing)][0]
-        assert stuffing.canon_backend == s.SCIPY_CANON_BACKEND
-
-        monkeypatch.setenv("CVXPY_DEFAULT_CANON_BACKEND", "COO")
-        chain = prob._construct_chain(solver=cp.CLARABEL)
-        stuffing = next(r for r in chain.reductions if isinstance(r, ConeMatrixStuffing))
-        # Leave selection to the existing environment-based default.
-        assert stuffing.canon_backend is None
+        monkeypatch.setattr(canonInterface, "get_backend", record_backend)
+        x = cp.Variable()
+        problem = cp.Problem(cp.Minimize(x), [x >= cp.Parameter(value=2)])
+        problem.get_problem_data(cp.CLARABEL)
+        assert set(calls) == {override or s.SCIPY_CANON_BACKEND}
 
     def test_exactly_threshold_selects_coo(self):
         """DPP problem with exactly DPP_PARAM_THRESHOLD params should select COO."""
@@ -204,8 +201,8 @@ class TestBackendSelectionSolve:
         prob.solve(solver=cp.CLARABEL)
         assert prob.status == cp.OPTIMAL
 
-    def test_small_dpp_solves(self):
-        """Solve a small parameterized least-squares problem using the default backend."""
+    def test_small_dpp_solves_with_default(self):
+        """Small DPP problem should solve successfully with automatic selection."""
         np.random.seed(42)
         A = cp.Parameter((10, 10))
         A.value = np.random.randn(10, 10)
