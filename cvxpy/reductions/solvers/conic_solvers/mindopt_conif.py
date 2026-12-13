@@ -143,7 +143,7 @@ class MINDOPT(ConicSolver):
         n_nonneg = cone_dims[NONNEG]
         n_vars = n_free + n_nonneg
         psd_dims = cone_dims[PSD]
-        A = sp.csr_array(data[s.A])
+        A = sp.csr_matrix(data[s.A])
         b = np.asarray(data[s.B]).reshape(-1)
         c = np.asarray(data[s.C]).reshape(-1)
 
