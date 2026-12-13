@@ -38,6 +38,11 @@ from cvxpy.problems.problem_form import ProblemForm
 from cvxpy.reductions.solvers.conic_solvers.conic_solver import ConicSolver
 from cvxpy.reductions.solvers.conic_solvers.cuopt_conif import CUOPT
 from cvxpy.reductions.solvers.conic_solvers.cvxopt_conif import compress_matrix
+from cvxpy.reductions.solvers.conic_solvers.mindopt_conif import (
+    _bar_data,
+    _matrix_to_svec,
+    _svec_to_coefficient_matrix,
+)
 from cvxpy.reductions.solvers.conic_solvers.scs_conif import SCS
 from cvxpy.reductions.solvers.defines import (
     INSTALLED_MI_SOLVERS,
@@ -56,6 +61,41 @@ from cvxpy.tests.solver_test_helpers import (
 )
 from cvxpy.transforms.partial_optimize import partial_optimize
 from cvxpy.utilities.versioning import Version
+
+
+def test_mindopt_psd_trace_coefficients():
+    """MindOpt's full-matrix trace coefficients round-trip CVXPY's scaled svec."""
+    matrix = np.array([[1.0, 2.0], [2.0, 3.0]])
+    svec = np.array([1.0, 2.0 * np.sqrt(2), 3.0])
+    np.testing.assert_allclose(_matrix_to_svec(matrix), svec)
+    np.testing.assert_allclose(
+        _svec_to_coefficient_matrix(svec, 2),
+        matrix,
+    )
+
+
+def test_mindopt_psd_bar_data():
+    """MindOpt's PSD rows preserve the Frobenius inner product coefficients."""
+    sqrt2 = np.sqrt(2)
+    A_psd = sp.csc_matrix([
+        [1.0, 2 * sqrt2, 3.0],
+        [0.0, -sqrt2, 0.0],
+    ])
+    c_psd = np.array([4.0, 5 * sqrt2, 6.0])
+
+    A_bar_data, c_bar_data = _bar_data(A_psd, c_psd, [2])
+
+    assert [row for row, _, _ in A_bar_data] == [0, 1]
+    np.testing.assert_allclose(
+        A_bar_data[0][2], np.array([[1.0, 2.0], [2.0, 3.0]])
+    )
+    np.testing.assert_allclose(
+        A_bar_data[1][2], np.array([[0.0, -1.0], [-1.0, 0.0]])
+    )
+    assert len(c_bar_data) == 1
+    np.testing.assert_allclose(
+        c_bar_data[0][1], np.array([[4.0, 5.0], [5.0, 6.0]])
+    )
 
 
 @unittest.skipUnless('ECOS' in INSTALLED_SOLVERS, 'ECOS is not installed.')
@@ -1655,6 +1695,16 @@ class TestSDPA(BaseTest):
 
     def test_sdpa_sdp_2(self) -> None:
         StandardTestSDPs.test_sdp_2(solver='SDPA')
+
+
+@unittest.skipUnless('MINDOPT' in INSTALLED_SOLVERS, 'MindOpt is not installed.')
+class TestMINDOPT(BaseTest):
+
+    def test_mindopt_lp_0(self) -> None:
+        StandardTestLPs.test_lp_0(solver='MINDOPT')
+
+    def test_mindopt_sdp_1(self) -> None:
+        StandardTestSDPs.test_sdp_1min(solver='MINDOPT')
 
 
 def fflush() -> None:

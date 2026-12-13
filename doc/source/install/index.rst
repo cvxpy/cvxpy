@@ -143,6 +143,14 @@ Install with Additional Solver Support
     Simply install MOSEK such that you can ``import mosek`` in Python.
     See the `MOSEK <https://www.mosek.com/>`_ website for installation instructions.
 
+.. info:: MindOpt
+    :collapsible:
+
+    CVXPY supports MindOpt through the ``mindoptpy`` Python package.
+    Install it with ``pip install mindoptpy``. MindOpt's current PyPI release
+    provides wheels through Python 3.13.
+    See the `MindOpt <https://opt.aliyun.com/>`_ website for details.
+
 .. info:: MPAX
     :collapsible:
 
