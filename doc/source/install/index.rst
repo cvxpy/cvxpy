@@ -149,6 +149,9 @@ Install with Additional Solver Support
     CVXPY supports MindOpt through the ``mindoptpy`` Python package.
     Install it with ``pip install mindoptpy``. MindOpt's current PyPI release
     provides wheels through Python 3.13.
+    MindOpt requires a valid license; a free Community license is available
+    from the `MindOpt download page <https://mindopt.tech/solver>`_. Set
+    ``MINDOPT_LICENSE_PATH`` to the directory containing the license file.
     See the `MindOpt <https://opt.aliyun.com/>`_ website for details.
 
 .. info:: MPAX
