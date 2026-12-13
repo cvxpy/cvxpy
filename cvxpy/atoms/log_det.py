@@ -38,8 +38,12 @@ class log_det(Atom):
         For PSD matrix A, this is the sum of logs of eigenvalues of A
         and is equivalent to the nuclear norm of the matrix logarithm of A.
         """
+        A = values[0]
+        # The value of a diag=True leaf is a sparse array; numpy.linalg needs it dense.
+        if sp.issparse(A):
+            A = A.toarray()
         # take Hermitian part of the input.
-        symm = (values[0] + np.conj(values[0].T))/2
+        symm = (A + np.conj(A.T))/2
         # A positive determinant alone does not certify the PSD domain.
         try:
             factor = LA.cholesky(symm)
@@ -111,10 +115,13 @@ class log_det(Atom):
 
     @property
     def value(self) -> float:
-        if self.args[0].value is None:
+        val = self.args[0].value
+        if val is None:
             return None
-        if not np.allclose(self.args[0].value,
-                           self.args[0].value.T.conj(),
+        if sp.issparse(val):
+            val = val.toarray()
+        if not np.allclose(val,
+                           val.T.conj(),
                            rtol=s.ATOM_EVAL_TOL,
                            atol=s.ATOM_EVAL_TOL):
             raise ValueError("Input matrix was not Hermitian/symmetric.")

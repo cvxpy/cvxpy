@@ -258,6 +258,42 @@ class TestAttributes:
         assert prob.status == cp.OPTIMAL
         np.testing.assert_allclose(x.value, [1, 1], atol=1e-5)
 
+    def test_diag_value_log_det(self):
+        """Evaluate log_det of a diag variable whose solved value is a DIA sparse array.
+
+        Minimize -log_det(D) + trace(S @ D) with S = diag(2, 3, 4). Each diagonal
+        entry solves min -log(d) + s * d, so d = 1/s and the optimal value is
+        3 + log(24). Solve computes the objective value from D.value, so the
+        solve itself exercises log_det on the sparse value.
+        """
+        D = cp.Variable((3, 3), diag=True)
+        S = np.diag([2.0, 3.0, 4.0])
+        prob = cp.Problem(cp.Minimize(-cp.log_det(D) + cp.trace(S @ D)))
+        prob.solve(solver=cp.CLARABEL)
+        assert D.value.format == "dia"
+        assert np.isclose(prob.value, 3 + np.log(24), atol=1e-5)
+
+    @pytest.mark.parametrize("atom", [
+        cp.log_det,
+        cp.lambda_max,
+        cp.lambda_min,
+        lambda X: cp.lambda_sum_largest(X, 2),
+        lambda X: cp.lambda_sum_smallest(X, 2),
+        cp.normNuc,
+    ], ids=["log_det", "lambda_max", "lambda_min", "lambda_sum_largest",
+            "lambda_sum_smallest", "normNuc"])
+    def test_diag_value_matrix_atoms(self, atom):
+        """Evaluate matrix atoms at the DIA sparse value of a diag variable.
+
+        Solve for D = diag(1, 2, 3) through a diag variable, so D.value is a DIA
+        array, and compare each atom's value with its value at the same dense matrix.
+        """
+        D = cp.Variable((3, 3), diag=True)
+        cp.Problem(cp.Minimize(0), [cp.diag(D) == [1.0, 2.0, 3.0]]).solve(solver=cp.CLARABEL)
+        assert D.value.format == "dia"
+        expected = atom(cp.Constant(D.value.toarray())).value
+        assert np.isclose(atom(D).value, expected)
+
 
 class TestMultipleAttributes:
 

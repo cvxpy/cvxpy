@@ -32,7 +32,11 @@ class normNuc(Atom):
     def numeric(self, values):
         """Returns the nuclear norm (i.e. the sum of the singular values) of A.
         """
-        return np.linalg.norm(values[0], 'nuc')
+        A = values[0]
+        # The value of a diag=True leaf is a sparse array; numpy.linalg needs it dense.
+        if sp.issparse(A):
+            A = A.toarray()
+        return np.linalg.norm(A, 'nuc')
 
     def _grad(self, values):
         """Gives the (sub/super)gradient of the atom w.r.t. each argument.

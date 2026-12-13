@@ -36,7 +36,11 @@ class lambda_max(Atom):
 
         Requires that A be symmetric.
         """
-        return np.linalg.eigvalsh(values[0])[..., -1]
+        A = values[0]
+        # The value of a diag=True leaf is a sparse array; numpy.linalg needs it dense.
+        if sp.issparse(A):
+            A = A.toarray()
+        return np.linalg.eigvalsh(A)[..., -1]
 
     def _domain(self) -> list[Constraint]:
         """Returns constraints describing the domain of the node.
@@ -127,6 +131,8 @@ class lambda_max(Atom):
         val = self.args[0].value
         if val is None:
             return None
+        if sp.issparse(val):
+            val = val.toarray()
         if not np.allclose(val, np.swapaxes(val, -2, -1).conj()):
             raise ValueError("Input matrix was not Hermitian/symmetric.")
         return self._value_impl()
