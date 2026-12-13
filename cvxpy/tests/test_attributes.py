@@ -294,6 +294,33 @@ class TestAttributes:
         expected = atom(cp.Constant(D.value.toarray())).value
         assert np.isclose(atom(D).value, expected)
 
+    @pytest.mark.parametrize("atom", [
+        cp.log_det,
+        cp.lambda_max,
+        cp.lambda_min,
+        lambda X: cp.lambda_sum_largest(X, 2),
+        lambda X: cp.lambda_sum_smallest(X, 2),
+        cp.normNuc,
+    ], ids=["log_det", "lambda_max", "lambda_min", "lambda_sum_largest",
+            "lambda_sum_smallest", "normNuc"])
+    def test_sparse_non_diagonal_matrix_atoms(self, atom):
+        """Evaluate matrix atoms at a sparse symmetric matrix with off-diagonal entries.
+
+        A = [[2, 1, 0], [1, 3, 0], [0, 0, 4]] is positive definite. The atoms take
+        the general path for it, and must agree with their value at the dense A.
+        """
+        A = np.array([[2.0, 1.0, 0.0], [1.0, 3.0, 0.0], [0.0, 0.0, 4.0]])
+        expected = atom(cp.Constant(A)).value
+        assert np.isclose(atom(cp.Constant(sp.csc_array(A))).value, expected)
+
+    def test_sparse_non_symmetric_matrix_rejected(self):
+        """lambda_max and log_det reject a sparse value that is not symmetric."""
+        A = cp.Constant(sp.csc_array(np.array([[1.0, 1.0], [0.0, 1.0]])))
+        with pytest.raises(ValueError, match="Hermitian/symmetric"):
+            cp.lambda_max(A).value
+        with pytest.raises(ValueError, match="Hermitian/symmetric"):
+            cp.log_det(A).value
+
 
 class TestMultipleAttributes:
 

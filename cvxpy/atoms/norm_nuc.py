@@ -19,6 +19,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from cvxpy.atoms.atom import Atom
+from cvxpy.utilities.linalg import sparse_diagonal
 
 
 class normNuc(Atom):
@@ -33,8 +34,10 @@ class normNuc(Atom):
         """Returns the nuclear norm (i.e. the sum of the singular values) of A.
         """
         A = values[0]
-        # The value of a diag=True leaf is a sparse array; numpy.linalg needs it dense.
         if sp.issparse(A):
+            d = sparse_diagonal(A)
+            if d is not None:
+                return np.abs(d).sum()
             A = A.toarray()
         return np.linalg.norm(A, 'nuc')
 

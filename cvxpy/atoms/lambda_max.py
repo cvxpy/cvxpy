@@ -22,6 +22,7 @@ from cvxpy.atoms.affine.transpose import swapaxes as expr_swapaxes
 from cvxpy.atoms.atom import Atom
 from cvxpy.constraints.constraint import Constraint
 from cvxpy.expressions.expression import ExpressionValue
+from cvxpy.utilities.linalg import hermitian_eigvalsh, is_hermitian
 
 
 class lambda_max(Atom):
@@ -36,11 +37,7 @@ class lambda_max(Atom):
 
         Requires that A be symmetric.
         """
-        A = values[0]
-        # The value of a diag=True leaf is a sparse array; numpy.linalg needs it dense.
-        if sp.issparse(A):
-            A = A.toarray()
-        return np.linalg.eigvalsh(A)[..., -1]
+        return hermitian_eigvalsh(values[0])[..., -1]
 
     def _domain(self) -> list[Constraint]:
         """Returns constraints describing the domain of the node.
@@ -131,8 +128,6 @@ class lambda_max(Atom):
         val = self.args[0].value
         if val is None:
             return None
-        if sp.issparse(val):
-            val = val.toarray()
-        if not np.allclose(val, np.swapaxes(val, -2, -1).conj()):
+        if not is_hermitian(val):
             raise ValueError("Input matrix was not Hermitian/symmetric.")
         return self._value_impl()

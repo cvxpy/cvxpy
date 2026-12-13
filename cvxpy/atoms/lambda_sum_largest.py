@@ -15,10 +15,10 @@ limitations under the License.
 """
 
 import numpy as np
-import scipy.sparse as sp
 
 from cvxpy.atoms.lambda_max import lambda_max
 from cvxpy.expressions.expression import ExpressionValue
+from cvxpy.utilities.linalg import hermitian_eigvalsh, is_hermitian
 
 
 class lambda_sum_largest(lambda_max):
@@ -45,11 +45,7 @@ class lambda_sum_largest(lambda_max):
         Requires that A be symmetric.
         """
         # eigvalsh returns eigenvalues sorted ascending along the last axis.
-        A = values[0]
-        # The value of a diag=True leaf is a sparse array; numpy.linalg needs it dense.
-        if sp.issparse(A):
-            A = A.toarray()
-        eigs = np.linalg.eigvalsh(A)
+        eigs = hermitian_eigvalsh(values[0])
         k_floor = int(np.floor(self.k))
         k_frac = self.k - k_floor
         result = np.zeros(eigs.shape[:-1]) if eigs.ndim > 1 else 0.0
@@ -91,8 +87,6 @@ class lambda_sum_largest(lambda_max):
         val = self.args[0].value
         if val is None:
             return None
-        if sp.issparse(val):
-            val = val.toarray()
-        if not np.allclose(val, np.swapaxes(val, -2, -1).conj()):
+        if not is_hermitian(val):
             raise ValueError("Input matrix was not Hermitian/symmetric.")
         return self._value_impl()

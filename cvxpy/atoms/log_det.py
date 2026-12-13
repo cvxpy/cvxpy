@@ -22,6 +22,7 @@ from numpy import linalg as LA
 import cvxpy.settings as s
 from cvxpy.atoms.atom import Atom
 from cvxpy.constraints.constraint import Constraint
+from cvxpy.utilities.linalg import is_hermitian, sparse_diagonal
 
 
 class log_det(Atom):
@@ -39,8 +40,12 @@ class log_det(Atom):
         and is equivalent to the nuclear norm of the matrix logarithm of A.
         """
         A = values[0]
-        # The value of a diag=True leaf is a sparse array; numpy.linalg needs it dense.
         if sp.issparse(A):
+            d = sparse_diagonal(A)
+            if d is not None:
+                # The Hermitian part of a diagonal matrix is diag(Re d).
+                d = d.real
+                return np.log(d).sum() if np.all(d > 0) else -np.inf
             A = A.toarray()
         # take Hermitian part of the input.
         symm = (A + np.conj(A.T))/2
@@ -118,11 +123,6 @@ class log_det(Atom):
         val = self.args[0].value
         if val is None:
             return None
-        if sp.issparse(val):
-            val = val.toarray()
-        if not np.allclose(val,
-                           val.T.conj(),
-                           rtol=s.ATOM_EVAL_TOL,
-                           atol=s.ATOM_EVAL_TOL):
+        if not is_hermitian(val, rtol=s.ATOM_EVAL_TOL, atol=s.ATOM_EVAL_TOL):
             raise ValueError("Input matrix was not Hermitian/symmetric.")
         return self._value_impl()
