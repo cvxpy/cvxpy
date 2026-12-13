@@ -265,20 +265,21 @@ def _cone_matrix_stuffing_reductions(
 ) -> list[Reduction]:
     """Build the cone reductions through matrix stuffing."""
     cones = problem_form.cones(quad_obj=quad_obj).copy()
-    cones, exact_targets, approx_targets = expand_cones(
+    cones, conversion_steps = expand_cones(
         cones, solver_context.solver_supported_constraints)
 
     reductions: list[Reduction] = [
         Dcp2Cone(quad_obj=quad_obj, solver_context=solver_context),
         CvxAttr2Constr(reduce_bounds=reduce_bounds),
     ]
-    # Approximations first, so the cones they produce (e.g. PSD) are then
-    # put in the form the solver supports (e.g. SvecPSD) by ExactCone2Cone.
-    if approx_targets:
-        reductions.append(ApproxCone2Cone(target_cones=approx_targets))
-    if exact_targets:
-        reductions.append(ExactCone2Cone(
-            target_cones=exact_targets, solver_context=solver_context))
+    for kind, targets in conversion_steps:
+        if kind == "exact":
+            reductions.append(ExactCone2Cone(
+                target_cones=targets, solver_context=solver_context))
+        elif kind == "approx":
+            reductions.append(ApproxCone2Cone(target_cones=targets))
+        else:
+            raise ValueError(f"Unknown cone conversion kind: {kind!r}")
     reductions.append(EliminateZeroSized())
     if soc_dim3_only and SOC in cones:
         reductions.append(SOCDim3())

@@ -14,6 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 """
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -957,6 +958,28 @@ class TestExactApproxCone2Cone(BaseTest):
         self.assertIn(pow_con.id, inverted.dual_vars)
         self.assertEqual(inverted.dual_vars[pow_con.id], mock_dual_value)
 
+    def test_cone_conversions_combined_is_dag(self) -> None:
+        """Combined exact and approximate conversion graphs must be acyclic."""
+        combined: dict[type, set[type]] = {}
+        for mapping in (EXACT_CONE_CONVERSIONS, APPROX_CONE_CONVERSIONS):
+            for src, tgts in mapping.items():
+                combined.setdefault(src, set()).update(tgts)
+        reachable = {src: set(tgts) for src, tgts in combined.items()}
+        changed = True
+        while changed:
+            changed = False
+            for src in reachable:
+                new = set()
+                for t in reachable[src]:
+                    if t in reachable:
+                        new |= reachable[t]
+                if not new.issubset(reachable[src]):
+                    reachable[src] |= new
+                    changed = True
+        for src, targets in reachable.items():
+            self.assertNotIn(src, targets,
+                             f"Cycle detected: {src.__name__} can reach itself")
+
     def test_expand_cones_converts_approx_outputs_exactly(self) -> None:
         """Cones produced by an approximation get their exact conversions.
 
@@ -965,10 +988,70 @@ class TestExactApproxCone2Cone(BaseTest):
         """
         cones = {OpRelEntrConeQuad, Zero}
         supported = frozenset({Zero, NonNeg, SvecPSD})
-        cones, exact_targets, approx_targets = expand_cones(cones, supported)
-        self.assertEqual(approx_targets, {OpRelEntrConeQuad})
-        self.assertEqual(exact_targets, {PSD})
+        cones, steps = expand_cones(cones, supported)
+        self.assertEqual(steps, [("approx", {OpRelEntrConeQuad}), ("exact", {PSD})])
         self.assertEqual(cones, {Zero, SvecPSD})
+
+        # Existing PSD constraints share the same ExactCone2Cone pass.
+        cones_with_psd = {OpRelEntrConeQuad, PSD, Zero}
+        cones_with_psd, steps_with_psd = expand_cones(cones_with_psd, supported)
+        self.assertEqual(steps_with_psd, [("approx", {OpRelEntrConeQuad}), ("exact", {PSD})])
+        self.assertEqual(cones_with_psd, {Zero, SvecPSD})
+
+        # Unreachable approximate cones are left unexpanded.
+        unreachable = {OpRelEntrConeQuad, Zero}
+        unreachable, no_steps = expand_cones(unreachable, frozenset({Zero, NonNeg, SOC}))
+        self.assertEqual(no_steps, [])
+        self.assertEqual(unreachable, {OpRelEntrConeQuad, Zero})
+
+    def test_expand_cones_fixed_point_interleaved_and_exact_preference(self) -> None:
+        """Fixed-point expansion handles exact -> approx -> exact and prefers exact."""
+        class ConeA:
+            pass
+
+        class ConeB:
+            pass
+
+        class ConeC:
+            pass
+
+        class ConeD:
+            pass
+
+        exact = {ConeA: {ConeB}, ConeC: {ConeD}}
+        approx = {ConeB: {ConeC}}
+        with (
+            patch("cvxpy.reductions.solvers.solver.EXACT_CONE_CONVERSIONS", exact),
+            patch("cvxpy.reductions.solvers.solver.APPROX_CONE_CONVERSIONS", approx),
+        ):
+            cones = {ConeA, Zero}
+            cones, steps = expand_cones(cones, frozenset({Zero, ConeD}))
+            self.assertEqual(cones, {Zero, ConeD})
+            self.assertEqual(
+                steps,
+                [("exact", {ConeA}), ("approx", {ConeB}), ("exact", {ConeC})],
+            )
+
+        # When both exact and approx paths exist, prefer exact if reachable.
+        exact_dual = {ConeA: {ConeB}}
+        approx_dual = {ConeA: {ConeC}}
+        with (
+            patch("cvxpy.reductions.solvers.solver.EXACT_CONE_CONVERSIONS", exact_dual),
+            patch("cvxpy.reductions.solvers.solver.APPROX_CONE_CONVERSIONS", approx_dual),
+        ):
+            cones_exact = {ConeA}
+            cones_exact, steps_exact = expand_cones(
+                cones_exact, frozenset({ConeB, ConeC})
+            )
+            self.assertEqual(cones_exact, {ConeB})
+            self.assertEqual(steps_exact, [("exact", {ConeA})])
+
+            cones_approx = {ConeA}
+            cones_approx, steps_approx = expand_cones(
+                cones_approx, frozenset({ConeC})
+            )
+            self.assertEqual(cones_approx, {ConeC})
+            self.assertEqual(steps_approx, [("approx", {ConeA})])
 
     def test_op_rel_entr_cone_quad_constraint(self) -> None:
         """An explicit OpRelEntrConeQuad constraint is solvable (GH #3672)."""
