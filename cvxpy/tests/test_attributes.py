@@ -154,6 +154,32 @@ class TestAttributes:
         assert sp.issparse(X.value) and X.value.format == "dia"
         assert np.allclose(X.value.toarray(), z)
 
+    def test_diag_value_indexing(self):
+        """Index a diag variable whose solved value is a DIA sparse array.
+
+        Minimize sum_squares(X - diag(1, 2, 3)) + X[0, 0] subject to X[1, 1] <= 1.5.
+        By hand, the optimal diagonal is (0.5, 1.5, 3) and the optimal value is
+        0.25 + 0.5 + 0.25 = 1. Solve computes the objective value by indexing
+        X.value, so the solve itself exercises the indexing. Then compare basic
+        and advanced indexing of X.value with the same indexing of the dense value.
+        """
+        X = cp.Variable((3, 3), diag=True)
+        con = X[1, 1] <= 1.5
+        prob = cp.Problem(
+            cp.Minimize(cp.sum_squares(X - np.diag([1.0, 2.0, 3.0])) + X[0, 0]), [con]
+        )
+        prob.solve(solver=cp.CLARABEL)
+        assert X.value.format == "dia"
+        assert np.isclose(prob.value, 1.0, atol=1e-6)
+        assert np.isclose(con.violation(), 0.0, atol=1e-6)
+
+        dense = X.value.toarray()
+        assert np.allclose(dense, np.diag([0.5, 1.5, 3.0]), atol=1e-6)
+        for key in [(0, 0), (slice(None), 1), ([1, 2],), (np.eye(3, dtype=bool),)]:
+            value = X[key].value
+            value = value.toarray() if sp.issparse(value) else value
+            assert np.allclose(value, dense[key])
+
     def test_variable_bounds(self):
         # Valid bounds: Scalars stored as 0-d arrays for memory efficiency
         x = cp.Variable((2, 2), name="x", bounds=[0, 10])
