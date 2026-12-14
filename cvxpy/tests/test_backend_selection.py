@@ -15,6 +15,7 @@ import cvxpy.settings as s
 from cvxpy.cvxcore.python import canonInterface
 from cvxpy.reductions.dcp2cone.cone_matrix_stuffing import ConeMatrixStuffing
 from cvxpy.reductions.solvers.solving_chain_utils import get_canon_backend
+from cvxpy.utilities.warn import CvxpyDeprecationWarning
 
 
 class TestBackendSelectionDPP:
@@ -99,6 +100,21 @@ class TestBackendSelectionDPP:
 
 class TestBackendSelectionUserOverride:
     """Tests for user-specified backend override."""
+
+    @pytest.mark.parametrize("via_env", [False, True], ids=["keyword", "environment"])
+    def test_deprecated_cpp(self, monkeypatch, via_env):
+        """Select CPP through each public override and check the warning and LP optimum."""
+        pytest.importorskip("cvxpy.cvxcore.python._cvxcore")
+        x = cp.Variable()
+        problem = cp.Problem(cp.Minimize(x), [x >= 2])
+        options = {}
+        if via_env:
+            monkeypatch.setenv("CVXPY_DEFAULT_CANON_BACKEND", "CPP")
+        else:
+            monkeypatch.delenv("CVXPY_DEFAULT_CANON_BACKEND", raising=False)
+            options["canon_backend"] = cp.CPP_CANON_BACKEND
+        with pytest.warns(CvxpyDeprecationWarning, match="CPP canonicalization backend"):
+            assert problem.solve(solver=cp.CLARABEL, **options) == pytest.approx(2)
 
     def test_user_scipy_overrides_dpp_coo(self):
         """User-specified SCIPY should override DPP-based COO selection."""

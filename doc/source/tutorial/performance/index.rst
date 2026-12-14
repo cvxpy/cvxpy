@@ -190,7 +190,7 @@ keyword argument to ``.solve()``:
 
     prob.solve(canon_backend=cp.SCIPY_CANON_BACKEND)
 
-The available backends are:
+Explicit CPP selection is deprecated. The available backends are:
 
 - **DIFFENGINE** (default for eligible parameter-free, ``ignore_dpp=True`` and non-DPP
   solves): a C autodiff engine

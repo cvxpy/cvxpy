@@ -111,8 +111,8 @@ problems default to SciPy unless an environment override is set.
 During stuffing, problems with expressions
 that exceed two dimensions or lack CPP support can fall back to SciPy.
 If stuffing still has no backend choice, it reads
-`CVXPY_DEFAULT_CANON_BACKEND`. The built-in default is CPP, or SciPy on
-Emscripten.
+`CVXPY_DEFAULT_CANON_BACKEND`. The built-in tensor fallback is SciPy.
+CPP is deprecated but still available when explicitly selected.
 
 [Chain selection](../cvxpy/reductions/solvers/solving_chain.py) ·
 [Stuffing compatibility checks](../cvxpy/reductions/solvers/solving_chain_utils.py) ·

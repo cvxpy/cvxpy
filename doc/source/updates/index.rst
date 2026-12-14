@@ -6,6 +6,23 @@ Changes to CVXPY
 This page details changes made to CVXPY over time, in reverse chronological order.
 CVXPY's project maintainers currently provide support for CVXPY 1.9.
 
+CVXPY 1.10 (unreleased)
+-----------------------
+
+Migrating off the CPP canonicalization backend
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+CVXPY no longer needs the ``_cvxcore`` extension for default canonicalization.
+Eligible parameter-free and non-DPP solves use DIFFENGINE, large DPP problems
+use COO, and the tensor fallback is SCIPY. This changes how CVXPY compiles
+a problem, not which numerical solver you can use.
+
+Remove ``canon_backend="CPP"`` and unset ``CVXPY_DEFAULT_CANON_BACKEND`` to
+use automatic selection. If your application needs a particular tensor backend,
+pass ``canon_backend="SCIPY"`` or ``"COO"``. CPP remains available in standard
+builds during the transition; using it emits a deprecation warning. To build
+from source without the extension, set ``CVXPY_NO_CVXCORE=1`` at build time.
+
 CVXPY 1.9
 ---------
 

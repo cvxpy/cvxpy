@@ -23,6 +23,7 @@ import scipy.sparse as sp
 import cvxpy.settings as s
 from cvxpy.lin_ops import lin_op as lo
 from cvxpy.lin_ops.backends import get_backend
+from cvxpy.utilities.warn import CvxpyDeprecationWarning, warn
 
 
 def get_parameter_vector(param_size,
@@ -277,7 +278,7 @@ def get_problem_matrix(linOps,
         param_to_col: A map from parameter id to column in tensor.
         constr_length: Summed sizes of constraints input.
         canon_backend :
-            'CPP' (default) | 'SCIPY'
+            Tensor backend; defaults to SCIPY unless overridden.
             Specifies which backend to use for canonicalization, which can affect
             compilation time. Defaults to None, i.e., selecting the default backend.
 
@@ -293,8 +294,12 @@ def get_problem_matrix(linOps,
     canon_backend = default_canon_backend if not canon_backend else canon_backend
 
     if canon_backend == s.CPP_CANON_BACKEND:
+        warn("The CPP canonicalization backend is deprecated. Omit canon_backend "
+             "and unset CVXPY_DEFAULT_CANON_BACKEND for automatic selection, or "
+             "select SCIPY to keep using a tensor backend.", CvxpyDeprecationWarning)
         from cvxpy.cvxcore.python.cppbackend import build_matrix
-        return build_matrix(id_to_col, param_to_size, param_to_col, var_length, constr_length, linOps)
+        return build_matrix(id_to_col, param_to_size, param_to_col,
+                            var_length, constr_length, linOps)
 
     elif canon_backend in {s.SCIPY_CANON_BACKEND, s.RUST_CANON_BACKEND, s.COO_CANON_BACKEND}:
         param_size_plus_one = sum(param_to_size.values())
