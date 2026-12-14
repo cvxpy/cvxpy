@@ -748,9 +748,12 @@ Tensor get_index_mat(const LinOp &lin, int arg_idx) {
   std::vector<Triplet> tripletList;
   tripletList.reserve(coeffs.rows());
   std::vector<int> dims = lin.get_args()[0]->get_shape();
-  assert(lin.get_slice().size() == dims.size());
-  add_triplets(tripletList, lin.get_slice(), dims, lin.get_slice().size() - 1,
-               0, 0);
+  assert(lin.get_slice().size() <= dims.size());
+  for (size_t i = lin.get_slice().size(); i < dims.size(); ++i) {
+    assert(dims[i] == 1);
+  }
+  add_triplets(tripletList, lin.get_slice(), dims,
+               static_cast<int>(lin.get_slice().size()) - 1, 0, 0);
   coeffs.setFromTriplets(tripletList.begin(), tripletList.end());
   coeffs.makeCompressed();
   return build_tensor(coeffs);
