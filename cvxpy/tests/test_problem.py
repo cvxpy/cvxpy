@@ -1005,6 +1005,22 @@ class TestProblem(BaseTest):
                 self.assertItemsAlmostEqual(p.constraints[1].dual_value, 4*[0], places=acc)
                 self.assertItemsAlmostEqual(p.constraints[2].dual_value, 6*[0], places=acc)
 
+    def test_maximization_duals_satisfy_stationarity(self) -> None:
+        coefficients = np.array([1.0, 2.0])
+        total = cp.sum(self.x) == 3
+        cap = self.x[1] <= 2
+        problem = Problem(cp.Maximize(coefficients @ self.x), [total, cap])
+
+        self.assertAlmostEqual(problem.solve(solver=cp.CLARABEL), 5)
+        self.assertEqual(problem.status, cp.OPTIMAL)
+        self.assertGreaterEqual(cap.dual_value, 0)
+        stationarity = (
+            -coefficients
+            + total.dual_value * np.ones(2)
+            + cap.dual_value * np.array([0.0, 1.0])
+        )
+        np.testing.assert_allclose(stationarity, np.zeros(2), atol=1e-7)
+
     # Test problems with indexing.
     def test_indexing(self) -> None:
         # Vector variables
