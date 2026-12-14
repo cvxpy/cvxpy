@@ -675,7 +675,7 @@ class TestIgnoreDppCacheHygiene(BaseTest):
         for val in (2.0, 0.5):
             p.value = val
             for prob in (prob_vn, prob_qre, prob_qce):
-                v_de = prob.solve(solver=SOLVER, ignore_dpp=True)
+                v_de = prob.solve(solver=SOLVER, ignore_dpp=True, canon_backend=DIFFENGINE)
                 self.assertEqual(_stuffing_backend(prob._cache.solving_chain), DIFFENGINE)
                 ref = cp.Problem(prob.objective, prob.constraints)
                 v_sp = ref.solve(
@@ -727,15 +727,15 @@ class TestIgnoreDppCacheHygiene(BaseTest):
 
         for prob in (mixed, var_free):
             p.value = 2.0
-            prob.solve(solver=SOLVER, ignore_dpp=True)
+            prob.solve(solver=SOLVER, ignore_dpp=True, canon_backend=DIFFENGINE)
             self.assertEqual(prob.status, cp.OPTIMAL)
             self.assertAlmostEqual(prob.value, 1.0, places=4)
 
             p.value = 5.0
-            prob.solve(solver=SOLVER, ignore_dpp=True)
+            prob.solve(solver=SOLVER, ignore_dpp=True, canon_backend=DIFFENGINE)
             self.assertEqual(prob.status, cp.INFEASIBLE)
 
             p.value = 3.0
-            prob.solve(solver=SOLVER, ignore_dpp=True)
+            prob.solve(solver=SOLVER, ignore_dpp=True, canon_backend=DIFFENGINE)
             self.assertEqual(prob.status, cp.OPTIMAL)
             self.assertAlmostEqual(prob.value, 1.0, places=4)
