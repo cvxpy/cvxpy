@@ -2201,6 +2201,17 @@ class TestND_Expressions():
         prob.solve(canon_backend=cp.SCIPY_CANON_BACKEND)
         assert np.allclose(y.value, 1)
 
+    @pytest.mark.parametrize("shapes", [((), (3,)),
+                                        ((1,), (3,)),
+                                        ((3,), (3,))])
+    def test_broadcast_to_1d_diffengine(self, shapes) -> None:
+        x = cp.Variable(shapes[0])
+        y = cp.broadcast_to(x, shape=shapes[1])
+        prob = cp.Problem(cp.Minimize(cp.sum(y)), [x >= 1])
+        prob.solve(solver=cp.CLARABEL, canon_backend="DIFFENGINE")
+        assert np.isclose(prob.value, 3)
+        assert np.allclose(x.value, 1)
+
     @pytest.mark.parametrize("shapes", [((3), (2, 2, 2)),
                                         ((3), (4)),
                                         ((2, 1),(8, 4, 3))])
