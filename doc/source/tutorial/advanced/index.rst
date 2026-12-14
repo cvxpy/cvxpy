@@ -82,6 +82,13 @@ You can use CVXPY to find the optimal dual variables for a problem. When you cal
 
 The dual variable for ``x - y >= 1`` is 2. By complementarity this implies that ``x - y`` is 1, which we can see is true. The fact that the dual variable is non-zero also tells us that if we tighten ``x - y >= 1``, (i.e., increase the right-hand side), the optimal value of the problem will increase.
 
+For a maximization objective :math:`f(x)`, the returned dual variables
+use the Lagrangian of the equivalent minimization of :math:`-f(x)`.
+For constraints written as :math:`g(x) \leq 0` and :math:`h(x) = 0`,
+this is :math:`-f(x) + \lambda^T g(x) + \nu^T h(x)`, with
+:math:`\lambda \geq 0`. The reported optimal value is for the
+original maximization objective.
+
 .. _transforms:
 
 Transforms
