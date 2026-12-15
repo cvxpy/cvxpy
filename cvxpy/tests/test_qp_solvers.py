@@ -814,7 +814,7 @@ def test_highs_dense_quad_form():
         rows += [i, i]
         cols += [j, k]
         vals += [1.0, -1.0]
-    M = sp.csr_matrix((vals, (rows, cols)), shape=(n_vars, n_nodes))
+    M = sp.csr_array((vals, (rows, cols)), shape=(n_vars, n_nodes))
 
     A = rng.standard_normal((n_nodes, n_nodes))
     raw = A @ A.T + rng.standard_normal((n_nodes, n_nodes)) * 0.01

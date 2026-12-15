@@ -246,7 +246,7 @@ class TestBackends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 4)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
         assert np.all(view_A == np.eye(4))
 
         neg_lin_op = linOpHelper()
@@ -254,7 +254,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 4)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(4, 4)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(4, 4)).toarray()
         assert np.all(A == -np.eye(4))
 
         # Note: view is edited in-place:
@@ -294,7 +294,7 @@ class TestBackends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 4)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
         assert np.all(view_A == np.eye(4))
 
         transpose_lin_op = linOpHelper((2, 2), data=[None], args=[variable_lin_op])
@@ -302,7 +302,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 4)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(4, 4)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(4, 4)).toarray()
         expected = np.array([[1, 0, 0, 0], [0, 0, 1, 0], [0, 1, 0, 0], [0, 0, 0, 1]])
         assert np.all(A == expected)
 
@@ -338,7 +338,7 @@ class TestBackends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 4)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
         assert np.all(view_A == np.eye(4))
 
         upper_tri_lin_op = linOpHelper(args=[linOpHelper((2, 2))])
@@ -346,7 +346,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 1)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(1, 4)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(1, 4)).toarray()
         expected = np.array([[0, 0, 1, 0]])
         assert np.all(A == expected)
 
@@ -386,7 +386,7 @@ class TestBackends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 4)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
         assert np.all(view_A == np.eye(4))
 
         index_2d_lin_op = linOpHelper(data=[slice(0, 2, 1), slice(0, 1, 1)], args=[variable_lin_op])
@@ -394,7 +394,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 2)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(2, 4)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(2, 4)).toarray()
         expected = np.array([[1, 0, 0, 0], [0, 1, 0, 0]])
         assert np.all(A == expected)
 
@@ -403,7 +403,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 1)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(1, 4)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(1, 4)).toarray()
         expected = np.array([[1, 0, 0, 0]])
         assert np.all(A == expected)
 
@@ -440,7 +440,7 @@ class TestBackends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 4)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
         assert np.all(view_A == np.eye(4))
 
         diag_mat_lin_op = linOpHelper(shape=(2, 2), data=0)
@@ -448,7 +448,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 2)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(2, 4)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(2, 4)).toarray()
         expected = np.array([[1, 0, 0, 0], [0, 0, 0, 1]])
         assert np.all(A == expected)
 
@@ -484,7 +484,7 @@ class TestBackends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 4)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
         assert np.all(view_A == np.eye(4))
 
         k = 1
@@ -493,7 +493,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 1)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(1, 4)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(1, 4)).toarray()
         expected = np.array([[0, 0, 1, 0]])
         assert np.all(A == expected)
 
@@ -528,7 +528,7 @@ class TestBackends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 2)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(2, 2)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(2, 2)).toarray()
         assert np.all(view_A == np.eye(2))
 
         diag_vec_lin_op = linOpHelper(shape=(2, 2), data=0)
@@ -536,7 +536,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 4)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(4, 2)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(4, 2)).toarray()
         expected = np.array([[1, 0], [0, 0], [0, 0], [0, 1]])
         assert np.all(A == expected)
 
@@ -580,7 +580,7 @@ class TestBackends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 2)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(2, 2)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(2, 2)).toarray()
         assert np.all(view_A == np.eye(2))
 
         k = 1
@@ -589,7 +589,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 9)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(9, 2)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(9, 2)).toarray()
         expected = np.array(
             [[0, 0], [0, 0], [0, 0], [1, 0], [0, 0], [0, 0], [0, 0], [0, 1], [0, 0]]
         )
@@ -622,7 +622,7 @@ class TestBackends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 2)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(2, 2)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(2, 2)).toarray()
         assert np.all(view_A == np.eye(2))
 
         sum_entries_lin_op = linOpHelper(shape = (2,), data = [None, True], args=[variable_lin_op])
@@ -630,7 +630,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 1)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(1, 2)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(1, 2)).toarray()
         expected = np.array([[1, 1]])
         assert np.all(A == expected)
 
@@ -662,7 +662,7 @@ class TestBackends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 1)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(1, 1)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(1, 1)).toarray()
         assert np.all(view_A == np.eye(1))
 
         promote_lin_op = linOpHelper((3,))
@@ -670,7 +670,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 1)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(3, 1)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(3, 1)).toarray()
         expected = np.array([[1], [1], [1]])
         assert np.all(A == expected)
 
@@ -705,7 +705,7 @@ class TestBackends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 3)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(3, 3)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(3, 3)).toarray()
         assert np.all(view_A == np.eye(3))
 
         broadcast_lin_op = linOpHelper((2,3), data=(2,3), args=[variable_lin_op])
@@ -713,7 +713,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 3)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(6, 3)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(6, 3)).toarray()
         expected = np.array([[1, 0, 0],
                              [1, 0, 0],
                              [0, 1, 0],
@@ -753,7 +753,7 @@ class TestBackends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 2)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(2, 2)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(2, 2)).toarray()
         assert np.all(view_A == np.eye(2))
 
         broadcast_lin_op = linOpHelper((2,3), data=(2,3), args=[variable_lin_op])
@@ -761,7 +761,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 3)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(6, 2)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(6, 2)).toarray()
         expected = np.array([[1, 0],
                              [0, 1],
                              [1, 0],
@@ -794,7 +794,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 2)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(2, 2)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(2, 2)).toarray()
         expected = np.eye(2)
         assert np.all(A == expected)
 
@@ -828,7 +828,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 4)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(4, 4)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(4, 4)).toarray()
         expected = np.array([[1, 0, 0, 0], [0, 0, 1, 0], [0, 1, 0, 0], [0, 0, 0, 1]])
         assert np.all(A == expected)
 
@@ -882,7 +882,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 4)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(4, 4)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(4, 4)).toarray()
         expected = np.eye(4)
         assert np.all(A == expected)
 
@@ -892,7 +892,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 4)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(4, 4)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(4, 4)).toarray()
         expected = np.array([[1, 0, 0, 0], [0, 0, 1, 0], [0, 1, 0, 0], [0, 0, 0, 1]])
         assert np.all(A == expected)
 
@@ -988,7 +988,7 @@ class TestBackends:
         out_view = backend.concatenate(concatenate_lin_op, backend.get_empty_view())
         A = out_view.get_tensor_representation(0, 16)
         # Convert to numpy array
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(16, 16)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(16, 16)).toarray()
         expected_A = get_expected_matrix(variable_indices)
         assert np.all(A == expected_A)
 
@@ -1019,7 +1019,7 @@ class TestBackends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 4)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
         assert np.all(view_A == np.eye(4))
 
         lhs = linOpHelper((2, 2), type="dense_const", data=np.array([[1, 2], [3, 4]]))
@@ -1029,7 +1029,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 4)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(4, 4)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(4, 4)).toarray()
         expected = np.array([[1, 2, 0, 0], [3, 4, 0, 0], [0, 0, 1, 2], [0, 0, 3, 4]])
         assert np.all(A == expected)
 
@@ -1061,7 +1061,7 @@ class TestBackends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 4)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
         assert np.all(view_A == np.eye(4))
 
         rhs = linOpHelper((2,), type="dense_const", data=np.array([1, 2]))
@@ -1071,7 +1071,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 2)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(2, 4)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(2, 4)).toarray()
         expected = np.array([[1, 0, 2, 0], [0, 1, 0, 2]])
         assert np.all(A == expected)
 
@@ -1102,7 +1102,7 @@ class TestBackends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 2)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(2, 2)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(2, 2)).toarray()
         assert np.all(view_A == np.eye(2))
 
         lhs = linOpHelper((2,), type="dense_const", data=np.array([2, 3]))
@@ -1112,7 +1112,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 2)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(2, 2)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(2, 2)).toarray()
         expected = np.array([[2, 0], [0, 3]])
         assert np.all(A == expected)
 
@@ -1142,7 +1142,7 @@ class TestBackends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 4)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
         assert np.all(view_A == np.eye(4))
 
         lhs = linOpHelper((2, 2), type="dense_const", data=np.array([[1, 2], [3, 4]]))
@@ -1152,7 +1152,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 4)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(4, 4)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(4, 4)).toarray()
         expected = np.array([[1, 0, 0, 0], [0, 1 / 3, 0, 0], [0, 0, 1 / 2, 0], [0, 0, 0, 1 / 4]])
         assert np.all(A == expected)
 
@@ -1184,7 +1184,7 @@ class TestBackends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 4)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
         assert np.all(view_A == np.eye(4))
 
         trace_lin_op = linOpHelper(args=[variable_lin_op])
@@ -1192,7 +1192,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 1)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(1, 4)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(1, 4)).toarray()
         expected = np.array([[1, 0, 0, 1]])
         assert np.all(A == expected)
 
@@ -1219,7 +1219,7 @@ class TestBackends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 3)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(3, 3)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(3, 3)).toarray()
         assert np.all(view_A == np.eye(3))
 
         f = linOpHelper((3,), type="dense_const", data=np.array([1, 2, 3]))
@@ -1229,7 +1229,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 5)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(5, 3)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(5, 3)).toarray()
         expected = np.array(
             [[1.0, 0.0, 0.0], [2.0, 1.0, 0.0], [3.0, 2.0, 1.0], [0.0, 3.0, 2.0], [0.0, 0.0, 3.0]]
         )
@@ -1284,7 +1284,7 @@ class TestBackends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 4)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
         assert np.all(view_A == np.eye(4))
 
         a = linOpHelper((2, 1), type="dense_const", data=np.array([[1], [2]]))
@@ -1294,7 +1294,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 8)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(8, 4)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(8, 4)).toarray()
         expected = np.array(
             [
                 [1.0, 0.0, 0.0, 0.0],
@@ -1355,7 +1355,7 @@ class TestBackends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 4)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
         assert np.all(view_A == np.eye(4))
 
         a = linOpHelper((1, 2), type="dense_const", data=np.array([[1, 2]]))
@@ -1365,7 +1365,7 @@ class TestBackends:
         A = out_view.get_tensor_representation(0, 8)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(8, 4)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(8, 4)).toarray()
         expected = np.array(
             [
                 [1.0, 0.0, 0.0, 0.0],
@@ -1705,7 +1705,7 @@ class TestParametrizedBackends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 4)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
         assert np.all(view_A == np.eye(4))
 
         lhs_parameter = linOpHelper((2, 2), type="param", data=2)
@@ -1854,7 +1854,7 @@ class TestParametrizedBackends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 4)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
         assert np.all(view_A == np.eye(4))
 
         rhs_parameter = linOpHelper((2,), type="param", data=2)
@@ -1984,7 +1984,7 @@ class TestParametrizedBackends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 2)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(2, 2)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(2, 2)).toarray()
         assert np.all(view_A == np.eye(2))
 
         lhs_parameter = linOpHelper((2,), type="param", data=2)
@@ -2263,7 +2263,7 @@ class TestND_Backends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 8)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(8, 8)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(8, 8)).toarray()
         assert np.all(view_A == np.eye(8))
 
         sum_lin_op = linOpHelper(shape=(2, 2, 2), data=[2, True], args=[variable_lin_op])
@@ -2271,7 +2271,7 @@ class TestND_Backends:
         A = out_view.get_tensor_representation(0, 4)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(4, 8)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(4, 8)).toarray()
         expected = np.array([[1, 0, 0, 0, 1, 0, 0, 0],
                              [0, 1, 0, 0, 0, 1, 0, 0],
                              [0, 0, 1, 0, 0, 0, 1, 0],
@@ -2302,7 +2302,7 @@ class TestND_Backends:
         out_view = backend.sum_entries(sum_lin_op, view)
         A = out_view.get_tensor_representation(0, 4)
 
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(4, 8)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(4, 8)).toarray()
         assert np.all(A == np.array(expected))
 
     @pytest.mark.parametrize("axes, expected", [((0,1),
@@ -2363,7 +2363,7 @@ class TestND_Backends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 8)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(8, 8)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(8, 8)).toarray()
         assert np.all(view_A == np.eye(8))
 
         sum_lin_op = linOpHelper(shape=(2, 2, 2), data=[axes, True], args=[variable_lin_op])
@@ -2371,7 +2371,7 @@ class TestND_Backends:
         A = out_view.get_tensor_representation(0, 4)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(2, 8)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(2, 8)).toarray()
         assert np.all(A == np.array(expected))
 
         # Note: view is edited in-place:
@@ -2415,7 +2415,7 @@ class TestND_Backends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 8)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(8, 8)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(8, 8)).toarray()
         assert np.all(view_A == np.eye(8))
 
         index_2d_lin_op = linOpHelper(data=[slice(0, 2, 1), slice(0, 1, 1), slice(0, 2, 1)],
@@ -2424,7 +2424,7 @@ class TestND_Backends:
         A = out_view.get_tensor_representation(0, 4)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(4, 8)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(4, 8)).toarray()
         expected = np.array([[1, 0, 0, 0, 0, 0, 0, 0],
                              [0, 1, 0, 0, 0, 0, 0, 0],
                              [0, 0, 0, 0, 1, 0, 0, 0],
@@ -2436,7 +2436,7 @@ class TestND_Backends:
         A = out_view.get_tensor_representation(0, 1)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(1, 8)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(1, 8)).toarray()
         expected = np.array([[0, 1, 0, 0, 0, 0, 0, 0]])
         assert np.all(A == expected)
 
@@ -2480,7 +2480,7 @@ class TestND_Backends:
 
         # cast to numpy
         view_A = view.get_tensor_representation(0, 4)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(4, 4)).toarray()
         assert np.all(view_A == np.eye(4))
 
         broadcast_lin_op = linOpHelper((2,3,2), data=(2,3,2), args=[variable_lin_op])
@@ -2488,7 +2488,7 @@ class TestND_Backends:
         A = out_view.get_tensor_representation(0, 12)
 
         # cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(12, 4)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(12, 4)).toarray()
         expected = np.array([[1, 0, 0, 0],
                              [0, 1, 0, 0],
                              [1, 0, 0, 0],
@@ -2551,7 +2551,7 @@ class TestND_Backends:
 
         # Verify initial view is identity
         view_A = view.get_tensor_representation(0, 8)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(8, 8)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(8, 8)).toarray()
         assert np.all(view_A == np.eye(8))
 
         # Create constant C = [[1, 2], [3, 4]]
@@ -2563,7 +2563,7 @@ class TestND_Backends:
         A = out_view.get_tensor_representation(0, 8)
 
         # Cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(8, 8)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(8, 8)).toarray()
 
         # Expected: I_2 ⊗ C ⊗ I_2
         # C ⊗ I_2 = [[1,0,2,0], [0,1,0,2], [3,0,4,0], [0,3,0,4]]
@@ -2633,7 +2633,7 @@ class TestND_Backends:
 
         # Verify initial view is identity
         view_A = view.get_tensor_representation(0, 8)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(8, 8)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(8, 8)).toarray()
         assert np.all(view_A == np.eye(8))
 
         # Create batch-varying constant C with shape (2, 2, 2)
@@ -2646,7 +2646,7 @@ class TestND_Backends:
         A = out_view.get_tensor_representation(0, 8)
 
         # Cast to numpy
-        A = sp.coo_matrix((A.data, (A.row, A.col)), shape=(8, 8)).toarray()
+        A = sp.coo_array((A.data, (A.row, A.col)), shape=(8, 8)).toarray()
 
         # Expected: interleaved matrix structure
         # Rows 0,2,4,6 use C[0], rows 1,3,5,7 use C[1]
@@ -2824,7 +2824,7 @@ class TestParametrizedND_Backends:
 
         # Verify initial view is identity
         view_A = view.get_tensor_representation(0, 8)
-        view_A = sp.coo_matrix((view_A.data, (view_A.row, view_A.col)), shape=(8, 8)).toarray()
+        view_A = sp.coo_array((view_A.data, (view_A.row, view_A.col)), shape=(8, 8)).toarray()
         assert np.all(view_A == np.eye(8))
 
         # Create parametrized lhs C with shape (2, 2)

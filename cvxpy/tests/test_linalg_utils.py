@@ -119,8 +119,8 @@ class TestSparseCholesky(BaseTest):
         # to verify the permutation handling is correct
         np.random.seed(123)
         n = 6
-        B = sp.random(n, n, density=0.4, format='csr', random_state=123)
-        A = (B @ B.T + n * sp.eye(n)).tocsc()
+        B = sp.random_array((n, n), density=0.4, format='csr', rng=123)
+        A = (B @ B.T + n * sp.eye_array(n)).tocsc()
         _, L, p = lau.sparse_cholesky(A)
         self.check_factor(L)
         self.check_gram(L[p, :], A)

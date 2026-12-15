@@ -122,7 +122,7 @@ class TestDecompQuad(BaseTest):
         n = 6
         off = np.ones(n - 1)
         # Negative discrete Laplacian: NSD, tridiagonal, AMD gives non-identity permutation.
-        P_nsd = sp.diags([-4 * np.ones(n), off, off], [0, -1, 1], format="csc")
+        P_nsd = sp.diags_array([-4 * np.ones(n), off, off], offsets=[0, -1, 1], format="csc")
         self._check(P_nsd)
 
     def test_sparse_psd_rank_deficient(self) -> None:

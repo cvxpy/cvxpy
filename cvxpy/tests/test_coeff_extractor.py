@@ -237,7 +237,7 @@ class TestBlockQuadExtraction:
 
         # Setup: 2 blocks of size 3, P = I_6
         N = 6
-        P_coo = sp.eye(N, format='coo')
+        P_coo = sp.eye_array(N, format='coo')
 
         # block_indices for 2 output elements, each using 3 contiguous inputs
         block_indices = [np.arange(0, 3), np.arange(3, 6)]
@@ -270,7 +270,7 @@ class TestBlockQuadExtraction:
         # For axis=1 reduction, each row of x becomes an output
         # Row 0: indices [0, 3], Row 1: indices [1, 4], Row 2: indices [2, 5]
         N = 6
-        P_coo = sp.eye(N, format='coo')
+        P_coo = sp.eye_array(N, format='coo')
 
         # Non-contiguous blocks
         block_indices = [
@@ -307,7 +307,7 @@ class TestBlockQuadExtraction:
         row = np.array([0, 0, 1, 1, 2, 3, 4, 5])
         col = np.array([0, 1, 0, 1, 2, 3, 4, 5])
         data = np.array([1.0, 0.5, 0.5, 1.0, 1.0, 1.0, 1.0, 1.0])
-        P_coo = sp.coo_matrix((data, (row, col)), shape=(6, 6))
+        P_coo = sp.coo_array((data, (row, col)), shape=(6, 6))
 
         block_indices = [np.arange(0, 3), np.arange(3, 6)]
         c_part = np.array([[2.0], [3.0]])
@@ -331,7 +331,7 @@ class TestBlockQuadExtraction:
 
         # P = I_4, 2 blocks of size 2
         N = 4
-        P_coo = sp.eye(N, format='coo')
+        P_coo = sp.eye_array(N, format='coo')
 
         block_indices = [np.arange(0, 2), np.arange(2, 4)]
 
@@ -356,7 +356,7 @@ class TestBlockQuadExtraction:
         row = np.array([0, 1, 2])
         col = np.array([0, 1, 2])
         data = np.array([1.0, 1.0, 1.0])
-        P_coo = sp.coo_matrix((data, (row, col)), shape=(6, 6))
+        P_coo = sp.coo_array((data, (row, col)), shape=(6, 6))
 
         # Block 1 has no P entries
         block_indices = [np.arange(0, 3), np.arange(3, 6)]
@@ -373,7 +373,7 @@ class TestBlockQuadExtraction:
         import scipy.sparse as sp
 
         N = 4
-        P_coo = sp.eye(N, format='coo')
+        P_coo = sp.eye_array(N, format='coo')
 
         block_indices = [np.arange(0, 2), np.arange(2, 4)]
         # Second block has zero coefficient
@@ -390,7 +390,7 @@ class TestBlockQuadExtraction:
         import scipy.sparse as sp
 
         N = 4
-        P_coo = sp.eye(N, format='coo')
+        P_coo = sp.eye_array(N, format='coo')
 
         block_indices = [np.arange(0, 2), np.arange(2, 4)]
         # All blocks have zero coefficients
