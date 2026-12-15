@@ -258,7 +258,7 @@ def format_matrix(matrix, shape=None, format="dense"):
             shape = shape + (1,)
         return np.reshape(matrix, shape, order="F")
     elif format == "sparse":
-        return sp.coo_matrix(matrix)
+        return sp.coo_array(matrix)
     elif format == "scalar":
         return np.asfortranarray([[matrix]])
     else:
