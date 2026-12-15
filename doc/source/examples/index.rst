@@ -37,6 +37,8 @@ Basic examples
 
 - :doc:`Linear program <basic/linear_program>` `[.ipynb] <https://colab.research.google.com/github/cvxpy/examples/blob/master/notebooks/WWW/linear_program.ipynb>`_ `[marimo] <https://molab.marimo.io/github/marimo-team/learn/blob/main/optimization/02_linear_program.py>`_
 
+- :doc:`Using pandas with CVXPY <basic/pandas_interoperability>`
+
 - :doc:`Quadratic program <basic/quadratic_program>` `[.ipynb] <https://colab.research.google.com/github/cvxpy/examples/blob/master/notebooks/WWW/quadratic_program.ipynb>`_ `[marimo] <https://molab.marimo.io/github/marimo-team/learn/blob/main/optimization/04_quadratic_program.py>`_
 
 - :doc:`Semidefinite program <basic/sdp>` `[.ipynb] <https://colab.research.google.com/github/cvxpy/examples/blob/master/notebooks/WWW/sdp.ipynb>`_ `[marimo] <https://molab.marimo.io/github/marimo-team/learn/blob/main/optimization/07_sdp.py>`_
@@ -44,6 +46,12 @@ Basic examples
 - `Disciplined convex programming <https://molab.marimo.io/github/marimo-team/learn/blob/main/optimization/06_convex_optimization.py>`_
 
 - :doc:`Mixed-integer quadratic program <basic/mixed_integer_quadratic_program>` `[.ipynb] <https://colab.research.google.com/github/cvxpy/examples/blob/master/notebooks/WWW/mixed_integer_quadratic_program.ipynb>`_
+
+
+.. toctree::
+   :hidden:
+
+   basic/pandas_interoperability
 
 
 .. _basic-applications:
