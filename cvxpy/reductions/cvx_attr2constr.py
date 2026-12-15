@@ -187,13 +187,24 @@ class CvxAttr2Constr(Reduction):
         return True
 
     def apply(self, problem):
-        has_var_attrs = attributes_present(problem.variables(), CONVEX_ATTRIBUTES)
+        variables = problem.variables()
+        has_var_attrs = attributes_present(variables, CONVEX_ATTRIBUTES)
         has_param_attrs = any(p._has_dim_reducing_attr for p in problem.parameters())
         if not has_var_attrs and not has_param_attrs:
             return problem, ()
 
         # The attributes to be reduced.
         reduction_attributes = self.reduction_attributes()
+
+        # No leaf is replaced when the only attributes present are bounds that
+        # are not being reduced, so the problem is returned without copying its
+        # expression trees. The inverse data maps every variable to itself so
+        # that invert still projects each value onto its variable's domain.
+        if not has_param_attrs and not attributes_present(variables, reduction_attributes):
+            id2var = {var.id: var for var in variables}
+            cons_id_map = {cons.id: cons.id for cons in problem.constraints}
+            self._cons_id_map = cons_id_map
+            return problem, (id2var, id2var, cons_id_map)
 
         # For each unique variable, add constraints.
         id2new_var = {}

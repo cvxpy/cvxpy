@@ -9,6 +9,7 @@ from cvxpy.constraints.nonpos import Inequality
 from cvxpy.constraints.psd import PSD
 from cvxpy.constraints.zero import Equality
 from cvxpy.reductions.cvx_attr2constr import CvxAttr2Constr
+from cvxpy.reductions.solution import Solution
 
 
 class TestAttributes:
@@ -257,6 +258,59 @@ class TestAttributes:
         prob.solve(solver=cp.HIGHS)
         assert prob.status == cp.OPTIMAL
         np.testing.assert_allclose(x.value, [1, 1], atol=1e-5)
+
+    def test_cvx_attr2constr_unreduced_bounds_reuse_problem(self):
+        """Apply CvxAttr2Constr to a problem whose variables carry only bound attributes.
+
+        With reduce_bounds=False no variable is replaced, so apply should return
+        the problem itself in place of a copy of its expression trees. Invert a
+        solution whose values lie outside the variables' domains and assert that
+        each value is projected onto its domain, which requires inverse data
+        that still names every variable. The dual value must come back under
+        the id of the original constraint.
+        """
+        x = cp.Variable(2, nonneg=True)
+        y = cp.Variable(2, bounds=[-1, 1])
+        constraint = x + y <= 3
+        prob = cp.Problem(cp.Minimize(cp.sum(x) + cp.sum(y)), [constraint])
+
+        reduction = CvxAttr2Constr(reduce_bounds=False)
+        new_prob, inverse_data = reduction.apply(prob)
+        assert new_prob is prob
+        assert reduction.cons_id_map == {constraint.id: constraint.id}
+        assert reduction.var_id_map == {}
+
+        primal_vars = {x.id: np.array([-1e-9, 2.0]), y.id: np.array([-1.5, 1.5])}
+        dual_vars = {constraint.id: np.array([0.5, 0.0])}
+        solution = Solution(cp.OPTIMAL, 0.0, primal_vars, dual_vars, {})
+        inverted = reduction.invert(solution, inverse_data)
+        np.testing.assert_array_equal(inverted.primal_vars[x.id], [0.0, 2.0])
+        np.testing.assert_array_equal(inverted.primal_vars[y.id], [-1.0, 1.0])
+        np.testing.assert_array_equal(inverted.dual_vars[constraint.id], [0.5, 0.0])
+
+    @pytest.mark.parametrize(
+        "reduce_bounds, attributes",
+        [(True, {"nonneg": True}), (False, {"symmetric": True})],
+        ids=["reduced_bounds", "symmetric"],
+    )
+    def test_cvx_attr2constr_reduced_attributes_replace_variable(self, reduce_bounds, attributes):
+        """Apply CvxAttr2Constr to a problem with one attribute that it reduces.
+
+        The problem also has a nonnegative variable. The first case reduces
+        bounds, and the second leaves them and reduces a symmetric variable.
+        In both cases the reduction must build a new problem in which the
+        variable carrying the reduced attribute has been replaced.
+        """
+        x = cp.Variable(2, nonneg=True)
+        X = cp.Variable((2, 2), **attributes)
+        prob = cp.Problem(cp.Minimize(cp.sum(x) + cp.sum(X)), [X >= -1, x >= 1])
+
+        reduction = CvxAttr2Constr(reduce_bounds=reduce_bounds)
+        new_prob, inverse_data = reduction.apply(prob)
+        assert new_prob is not prob
+        id2new_var, _, _ = inverse_data
+        assert id2new_var[X.id] is not X
+        assert not any(id2new_var[X.id].attributes[key] for key in attributes)
 
 
 class TestMultipleAttributes:
