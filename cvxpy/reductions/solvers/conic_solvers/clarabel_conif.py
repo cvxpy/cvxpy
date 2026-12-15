@@ -19,6 +19,8 @@ import scipy.sparse as sp
 
 import cvxpy.settings as s
 from cvxpy.constraints import SOC, ExpCone, PowCone3D, PowConeND, SvecPSD
+from cvxpy.reductions.dcp2cone.cone_matrix_stuffing import ParamConeProg
+from cvxpy.reductions.parameter_maps import ParameterMaps
 from cvxpy.reductions.solution import Solution, failure_solution
 from cvxpy.reductions.solvers import utilities
 from cvxpy.reductions.solvers.conic_solvers.conic_solver import ConicSolver
@@ -73,6 +75,7 @@ class CLARABEL(ConicSolver):
     PSD_TRIANGLE_KIND = TriangleKind.UPPER
     PSD_SQRT2_SCALING = True
     REQUIRED_MODULES = ("clarabel",)
+    PARAMETER_MAPS_DATA_KEYS = {s.P: s.P, s.Q: s.C, s.A: s.A, s.B: s.B}
 
     # Status messages from clarabel.
     SOLVED = "Solved"
@@ -119,6 +122,18 @@ class CLARABEL(ConicSolver):
         of conic constraints.
         """
         return True
+
+    def get_parameter_maps(self, problem: ParamConeProg) -> ParameterMaps:
+        """Inputs ``P`` (upper triangle, always present), ``q``, ``A``, ``b``, ``d``."""
+        return self._conic_parameter_maps(problem, objective_key=s.Q, quad_obj=True)
+
+    def _apply_parameter_maps(self, problem: ParamConeProg, maps: ParameterMaps
+                              ) -> tuple[dict, dict]:
+        """Without a quadratic objective the data has no ``P``, as before."""
+        data, inv_data = super()._apply_parameter_maps(problem, maps)
+        if not problem.has_quad_obj:
+            del data[s.P]
+        return data, inv_data
 
     def invert(self, solution, inverse_data):
         """Returns the solution to the original problem given the inverse_data.
