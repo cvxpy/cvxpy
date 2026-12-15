@@ -340,7 +340,7 @@ class TestLogicBoolConstant:
     def test_sparse_bool_constant(self):
         import scipy.sparse as sp
         x = cp.Variable((2, 2), boolean=True)
-        mask = sp.csc_matrix(np.array([[True, False], [False, True]]))
+        mask = sp.csc_array(np.array([[True, False], [False, True]]))
         np.testing.assert_array_almost_equal(
             _eval(And(x, mask), [x == np.ones((2, 2))]),
             np.array([[1, 0], [0, 1]])
