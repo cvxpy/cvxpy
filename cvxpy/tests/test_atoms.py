@@ -31,7 +31,7 @@ import cvxpy as cp
 import cvxpy.settings as s
 from cvxpy import Minimize, Problem
 from cvxpy.atoms.affine.sum import Sum
-from cvxpy.atoms.affine.upper_tri import upper_tri_to_full
+from cvxpy.atoms.affine.upper_tri import batched_upper_tri_to_full, upper_tri_to_full
 from cvxpy.atoms.errormsg import SECOND_ARG_SHOULD_NOT_BE_EXPRESSION_ERROR_MESSAGE
 from cvxpy.expressions.constants import Constant, Parameter
 from cvxpy.expressions.variable import Variable
@@ -1378,6 +1378,17 @@ class TestAtoms(BaseTest):
             v = np.arange(n * (n+1) // 2)
             M = (A @ v).reshape((n, n), order='F')
             assert np.allclose(M, M.T)
+
+    def test_batched_upper_tri_to_full_sparray(self) -> None:
+        """batched_upper_tri_to_full returns csc_array and reconstructs symmetric slices."""
+        n, batch_size = 3, 2
+        A = batched_upper_tri_to_full(batch_size, n)
+        self.assertIsInstance(A, sp.csc_array)
+        self.assertNotIsInstance(A, sp.spmatrix)
+        v = np.arange(batch_size * n * (n + 1) // 2, dtype=float)
+        M = (A @ v).reshape((batch_size, n, n), order='F')
+        for b in range(batch_size):
+            np.testing.assert_allclose(M[b], M[b].T)
 
     def test_huber(self) -> None:
         # Valid.

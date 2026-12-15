@@ -22,17 +22,17 @@ from cvxpy.reductions.solvers.nlp_solvers.diff_engine.c_problem import C_problem
 
 
 def _build_jacobian_csc(c_problem, jac_structure, m, n_vars):
-    """Evaluate the constraint Jacobian and assemble it as a CSC matrix."""
+    """Evaluate the constraint Jacobian and assemble it as a CSC array."""
     if m == 0:
-        return sp.csc_matrix((0, n_vars))
+        return sp.csc_array((0, n_vars))
     rows, cols = jac_structure
     vals = c_problem.eval_jacobian_vals()
     # The engine reports *structural* sparsity, which for an affine map is a
     # superset of the coefficient pattern; keep only the true nonzeros so the
     # downstream O(nnz) passes are not paying for explicit zeros.
     keep = vals != 0
-    return sp.coo_matrix((vals[keep], (rows[keep], cols[keep])),
-                         shape=(m, n_vars)).tocsc()
+    return sp.coo_array((vals[keep], (rows[keep], cols[keep])),
+                        shape=(m, n_vars)).tocsc()
 
 
 def _full_symmetric_hess_structure(rows, cols, n_vars):
@@ -59,7 +59,7 @@ def _build_hessian_csc(c_problem, hess_structure, duals):
     full_rows, full_cols, offdiag, shape = hess_structure
     vals = c_problem.eval_hessian_vals_coo_lower_tri(1.0, duals)
     full_vals = np.concatenate([vals, vals[offdiag]])
-    return sp.csc_matrix((full_vals, (full_rows, full_cols)), shape=shape)
+    return sp.csc_array((full_vals, (full_rows, full_cols)), shape=shape)
 
 
 class DiffEngineExtractor:
@@ -115,7 +115,7 @@ class DiffEngineExtractor:
                 self.c_problem, self.jac_structure, b_vec.shape[0], self.n_vars)
         else:
             b_vec = np.array([], dtype=np.float64)
-            A = sp.csc_matrix((0, self.n_vars))
+            A = sp.csc_array((0, self.n_vars))
         b = np.atleast_1d(b_vec)
         P = None
         if quad_obj:

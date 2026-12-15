@@ -442,3 +442,19 @@ class TestDiffengineAtomCoverage(BaseTest):
             and cls._supports_diffengine is Canonical._supports_diffengine
         )
         self.assertEqual(undeclared, [])
+
+    def test_extractor_returns_sparse_arrays(self) -> None:
+        """DIFFENGINE problem data returns scipy sparse arrays, not legacy spmatrix."""
+        x = cp.Variable(3)
+        P0 = np.diag([2.0, 3.0, 4.0])
+        constrained = cp.Problem(cp.Minimize(cp.quad_form(x, P0)), [x >= 0])
+        data_con, _, _ = constrained.get_problem_data(cp.OSQP, canon_backend=DIFFENGINE)
+        for key in (s.P, s.A, s.F):
+            if key in data_con and data_con[key] is not None:
+                self.assertIsInstance(data_con[key], sp.csc_array)
+                self.assertNotIsInstance(data_con[key], sp.spmatrix)
+
+        unconstrained = cp.Problem(cp.Minimize(cp.sum_squares(x - 1.0)))
+        data_unc, _, _ = unconstrained.get_problem_data(SOLVER, canon_backend=DIFFENGINE)
+        self.assertIsInstance(data_unc[s.A], sp.csc_array)
+        self.assertNotIsInstance(data_unc[s.A], sp.spmatrix)

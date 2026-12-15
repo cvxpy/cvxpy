@@ -989,6 +989,8 @@ class TestPSDUtils(BaseTest):
         for tri_kind in TriangleKind:
             for sqrt2 in [True, False]:
                 M = psd_format_mat(con, tri_kind, sqrt2)
+                self.assertIsInstance(M, sp.sparse.csc_array)
+                self.assertNotIsInstance(M, sp.sparse.spmatrix)
                 svec = M @ Ms.ravel(order='F')
                 recovered = tri_to_full(svec, n, tri_kind, sqrt2)
                 np.testing.assert_allclose(recovered, Ms, atol=1e-12)
