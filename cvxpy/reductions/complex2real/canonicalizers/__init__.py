@@ -53,7 +53,7 @@ from cvxpy.reductions.complex2real.canonicalizers.inequality_canon import (
     inequality_canon,)
 from cvxpy.reductions.complex2real.canonicalizers.matrix_canon import (
     hermitian_canon, lambda_sum_largest_canon, matrix_frac_canon,
-    norm_nuc_canon, op_rel_entr_cone_canon, quad_canon, quad_over_lin_canon,
+    spectral_sum_canon, op_rel_entr_cone_canon, quad_canon, quad_over_lin_canon,
     trace_canon, von_neumann_entr_canon, quantum_rel_entr_canon)
 from cvxpy.reductions.complex2real.canonicalizers.param_canon import (
     param_canon,)
@@ -110,9 +110,9 @@ CANON_METHODS = {
     PnormApprox: pnorm_canon,
 
     lambda_max: hermitian_canon,
-    log_det: norm_nuc_canon,
-    tr_inv: norm_nuc_canon,
-    normNuc: norm_nuc_canon,
+    log_det: spectral_sum_canon,
+    tr_inv: spectral_sum_canon,
+    normNuc: spectral_sum_canon,
     sigma_max: hermitian_canon,
     QuadForm: quad_canon,
     quad_over_lin: quad_over_lin_canon,

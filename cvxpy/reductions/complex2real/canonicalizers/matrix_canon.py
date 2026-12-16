@@ -20,10 +20,12 @@ import numpy as np
 from cvxpy.atoms import (
     bmat,
     lambda_sum_largest,
+    log_det,
     normNuc,
     quantum_rel_entr,
     reshape,
     symmetric_wrap,
+    tr_inv,
     von_neumann_entr,
     vstack,
 )
@@ -100,10 +102,14 @@ def trace_canon(expr: Expression,
     return real_part, imag_part
 
 
-def norm_nuc_canon(expr: normNuc,
-                   real_args: list[Expression | None],
-                   imag_args: list[Expression | None], real2imag):
-    """Canonicalize nuclear norm with Hermitian matrix input.
+def spectral_sum_canon(expr: normNuc | log_det | tr_inv,
+                       real_args: list[Expression | None],
+                       imag_args: list[Expression | None], real2imag):
+    """Canonicalize a sum over eigenvalues, sum_i f(lambda_i), of a Hermitian matrix.
+
+    Used for normNuc, log_det and tr_inv. The real 2n x 2n embedding of an n x n
+    Hermitian matrix has each of its eigenvalues twice, so the atom applied to the
+    embedding is twice the atom of the Hermitian matrix.
     """
     # Divide by two because each eigenvalue is repeated twice.
     real, imag = hermitian_canon(expr, real_args, imag_args, real2imag)
