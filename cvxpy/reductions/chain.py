@@ -1,5 +1,12 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
 from cvxpy import settings as s
 from cvxpy.reductions.reduction import Reduction
+
+if TYPE_CHECKING:
+    from cvxpy.problems.problem import Problem
 
 
 def _compose_id_map(step_maps):
@@ -72,7 +79,9 @@ class Chain(Reduction):
             problem, _ = r.apply(problem)
         return True
 
-    def apply(self, problem, verbose: bool = False):
+    def apply(
+        self, problem, verbose: bool = False
+    ) -> tuple[Problem | dict[str, Any], list[Any]]:
         """Applies the chain to a problem and returns an equivalent problem.
 
         Parameters
