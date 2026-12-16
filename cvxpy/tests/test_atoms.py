@@ -745,6 +745,19 @@ class TestAtoms(BaseTest):
         A = sp.eye_array(3)
         self.assertItemsAlmostEqual(cp.sum(A, axis=0).value, [1, 1, 1])
 
+    def test_sparse_sum_keepdims(self) -> None:
+        """Sparse row, column, and full sums keep the same dimensions as dense sums."""
+        values = np.array([[1., 0., 2.], [0., 4., 0.]])
+        sparse = sp.csc_array(values)
+        for axis in (0, 1, None):
+            with self.subTest(axis=axis):
+                expr = cp.sum(sparse, axis=axis, keepdims=True)
+                expected = values.sum(axis=axis, keepdims=True)
+                self.assertEqual(expr.shape, expected.shape)
+                actual = expr.value
+                self.assertEqual(np.shape(actual), expected.shape)
+                np.testing.assert_array_equal(actual, expected)
+
     def test_multiply(self) -> None:
         """Test the multiply atom.
         """
