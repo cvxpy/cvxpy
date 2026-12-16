@@ -172,6 +172,7 @@ class reshape(AffAtom):
             (LinOp for objective, list of constraints)
         """
         arg = arg_objs[0]
+        assert data is not None
         if data[1] == 'F':
             return (lu.reshape(arg, shape), [])
         else:  # 'C':
