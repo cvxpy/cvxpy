@@ -32,7 +32,9 @@ class norm1(AxisAtom):
             values = np.array(values[0]).flatten()
         else:
             values = np.array(values[0])
-        return np.linalg.norm(values, 1, axis=self.axis, keepdims=self.keepdims)
+        # Apply keepdims by reshaping to the atom's shape. Without an axis the
+        # values were flattened, so np.linalg.norm cannot keep their dimensions.
+        return np.reshape(np.linalg.norm(values, 1, axis=self.axis), self.shape)
 
     def sign_from_args(self) -> tuple[bool, bool]:
         """Returns sign (is positive, is negative) of the expression.
