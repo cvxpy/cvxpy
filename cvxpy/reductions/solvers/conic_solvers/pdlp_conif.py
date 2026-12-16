@@ -18,6 +18,7 @@ import logging
 from typing import Any
 
 import numpy as np
+import scipy.sparse as sp
 from scipy.sparse import csr_array
 
 import cvxpy.settings as s
@@ -28,6 +29,7 @@ from cvxpy.reductions.solution import Solution, failure_solution
 from cvxpy.reductions.solvers import utilities
 from cvxpy.reductions.solvers.conic_solvers.conic_solver import ConicSolver
 from cvxpy.utilities.citations import CITATION_DICT
+from cvxpy.utilities.linalg import is_diagonal, sparse_cholesky
 from cvxpy.utilities.versioning import Version
 from cvxpy.utilities.warn import warn
 
@@ -63,6 +65,39 @@ class PDLP(ConicSolver):
                 'Please open a feature request on cvxpy if you encounter issues.'
             )
 
+    def supports_quad_obj(self) -> bool:
+        """PDLP supports quadratic objectives via diagonal reformulation."""
+        return True
+
+    @staticmethod
+    def _decompose_quad_obj(P) -> tuple[np.ndarray | None, sp.csr_array | None]:
+        """Decompose ``1/2 x^T P x`` for PDLP's diagonal objective interface.
+
+        Returns ``(diag, aux_factor)``:
+        - If ``P`` is zero, returns ``(None, None)``.
+        - If ``P`` is diagonal, returns ``(diag, None)`` with no auxiliary variables.
+        - Otherwise factors ``P = R^T R`` via ``sparse_cholesky`` and returns
+          ``(None, R)`` so ``1/2 x^T P x = 1/2 ||y||_2^2`` with ``R x - y = 0``.
+        """
+        if P is None or P.nnz == 0:
+            return None, None
+        if is_diagonal(P):
+            diag = np.asarray(P.diagonal(), dtype=float)
+            if np.any(diag < -s.CHOL_ZERO_PIVOT_TOL):
+                raise ValueError("Objective matrix is not positive semidefinite.")
+            diag = np.maximum(diag, 0.0)
+            if not np.any(diag > 0):
+                return None, None
+            return diag, None
+        P_sym = 0.5 * (P + P.T)
+        sign, L, perm = sparse_cholesky(P_sym)
+        if sign < 0:
+            raise ValueError("Objective matrix is not positive semidefinite.")
+        if L.shape[1] == 0:
+            return None, None
+        R = L[perm, :].T.tocsr()
+        return None, R
+
     def apply(self, problem: ConeProg) -> tuple[dict, dict]:
         """Returns a new problem and data for inverting the new solution."""
         from ortools.pdlp.python import pdlp
@@ -76,24 +111,27 @@ class PDLP(ConicSolver):
         constr_map = problem.constr_map
         inv_data["constraints"] = constr_map[Zero] + constr_map[NonNeg]
 
-        # Min c'x + d such that Ax + b = s, s \in cones.
-        c, d, A, b = problem.apply_parameters()
+        # Min 1/2 x'Px + c'x + d such that Ax + b = s, s \in cones.
+        P = None
+        if problem.has_quad_obj:
+            P, c, d, A, b = problem.apply_parameters(quad_obj=True)
+        else:
+            c, d, A, b = problem.apply_parameters()
         A = csr_array(A)
-        data["num_constraints"], data["num_vars"] = A.shape
+        n_vars = c.size
+        n_orig_constraints = A.shape[0]
+        inv_data["n_vars"] = n_vars
+        inv_data["n_orig_constraints"] = n_orig_constraints
 
-        model = pdlp.QuadraticProgram()
-        model.objective_offset = d.item() if isinstance(d, np.ndarray) else d
-        model.objective_vector = c
-        if problem.lower_bounds:
-            model.variable_lower_bounds = problem.lower_bounds
-        else:
-            model.variable_lower_bounds = np.full_like(c, -np.inf)
-        if problem.upper_bounds:
-            model.variable_upper_bounds = problem.upper_bounds
-        else:
-            model.variable_upper_bounds = np.full_like(c, np.inf)
+        lower_bounds = (
+            problem.lower_bounds if problem.lower_bounds is not None
+            else np.full_like(c, -np.inf)
+        )
+        upper_bounds = (
+            problem.upper_bounds if problem.upper_bounds is not None
+            else np.full_like(c, np.inf)
+        )
 
-        model.constraint_matrix = A
         constraint_lower_bounds = np.full_like(b, -np.inf)
         constraint_upper_bounds = np.full_like(b, np.inf)
         # Ax + b = 0
@@ -103,6 +141,36 @@ class PDLP(ConicSolver):
         # Ax + b >= 0
         constraint_lower_bounds[num_eq:] = -b[num_eq:]
 
+        diag_obj, aux_factor = self._decompose_quad_obj(P)
+        has_quad_obj = False
+        if aux_factor is not None:
+            k = aux_factor.shape[0]
+            c = np.concatenate([c, np.zeros(k, dtype=c.dtype)])
+            lower_bounds = np.concatenate([lower_bounds, np.full(k, -np.inf)])
+            upper_bounds = np.concatenate([upper_bounds, np.full(k, np.inf)])
+            # Append equality constraints R x - y = 0 for auxiliary variables y.
+            A_top = sp.hstack([A, sp.csr_array((n_orig_constraints, k))], format='csr')
+            A_bot = sp.hstack([aux_factor, -sp.eye_array(k, format='csr')], format='csr')
+            A = sp.vstack([A_top, A_bot], format='csr')
+            constraint_lower_bounds = np.concatenate([constraint_lower_bounds, np.zeros(k)])
+            constraint_upper_bounds = np.concatenate([constraint_upper_bounds, np.zeros(k)])
+            diag_obj = np.concatenate([np.zeros(n_vars), np.ones(k)])
+            has_quad_obj = True
+        elif diag_obj is not None:
+            has_quad_obj = True
+
+        data["num_constraints"], data["num_vars"] = A.shape
+        data["has_quad_obj"] = has_quad_obj
+
+        model = pdlp.QuadraticProgram()
+        model.objective_offset = d.item() if isinstance(d, np.ndarray) else d
+        model.objective_vector = c
+        if diag_obj is not None:
+            model.set_objective_matrix_diagonal(diag_obj)
+        model.variable_lower_bounds = lower_bounds
+        model.variable_upper_bounds = upper_bounds
+
+        model.constraint_matrix = A
         model.constraint_lower_bounds = constraint_lower_bounds
         model.constraint_upper_bounds = constraint_upper_bounds
 
@@ -121,11 +189,13 @@ class PDLP(ConicSolver):
         status = solution["status"]
 
         if status in s.SOLUTION_PRESENT:
+            n_vars = inverse_data["n_vars"]
+            n_orig_constraints = inverse_data["n_orig_constraints"]
             primal_vars = {
-                inverse_data[self.VAR_ID]: solution["primal"]
+                inverse_data[self.VAR_ID]: solution["primal"][:n_vars]
             }
             dual_vars = utilities.get_dual_values(
-                result_vec=solution["dual"],
+                result_vec=solution["dual"][:n_orig_constraints],
                 parse_func=utilities.extract_dual_value,
                 constraints=inverse_data["constraints"],
             )
@@ -149,8 +219,9 @@ class PDLP(ConicSolver):
         parameters = solvers_pb2.PrimalDualHybridGradientParams()
         parameters.verbosity_level = 3 if verbose else 0
         # CVXPY reductions can leave a messy problem (e.g., no variable
-        # bounds), so we turn on presolving by default.
-        parameters.presolve_options.use_glop = True
+        # bounds), so we turn on presolving by default for LPs (GLOP presolve
+        # is unsupported for QPs).
+        parameters.presolve_options.use_glop = not data.get("has_quad_obj", False)
         if "parameters_proto" in solver_opts:
             proto = solver_opts["parameters_proto"]
             if not isinstance(proto, solvers_pb2.PrimalDualHybridGradientParams):
