@@ -16,7 +16,7 @@ limitations under the License.
 
 import abc
 import copy
-from typing import TypeVar
+from typing import Any, TypeVar
 
 import cvxpy.lin_ops.lin_utils as lu
 from cvxpy.utilities import performance_utils as pu
@@ -170,7 +170,7 @@ class Canonical(metaclass=abc.ABCMeta):
             memo[cvxpy_id] = new
             return new
 
-    def get_data(self) -> None:
+    def get_data(self) -> list[Any] | None:
         """Returns info needed to reconstruct the object besides the args.
 
         Returns
