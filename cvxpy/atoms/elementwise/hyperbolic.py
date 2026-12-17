@@ -15,8 +15,9 @@ limitations under the License.
 """
 
 import numpy as np
+import sparsediffpy as sd
 
-from cvxpy.atoms.elementwise.elementwise import Elementwise
+from cvxpy.atoms.elementwise.elementwise import Elementwise, sparse_unary_grad
 from cvxpy.constraints.constraint import Constraint
 
 
@@ -68,8 +69,8 @@ class sinh(Elementwise):
         """
         return []
 
-    def _grad(self, values) -> list[Constraint]:
-        raise NotImplementedError("Gradient not implemented for sinh.")
+    def _grad(self, values):
+        return sparse_unary_grad(sd.sinh, values[0])
 
 
 class tanh(Elementwise):
@@ -120,8 +121,8 @@ class tanh(Elementwise):
         """
         return []
 
-    def _grad(self, values) -> list[Constraint]:
-        raise NotImplementedError("Gradient not implemented for tanh.")
+    def _grad(self, values):
+        return sparse_unary_grad(sd.tanh, values[0])
 
 
 class asinh(Elementwise):
@@ -159,8 +160,8 @@ class asinh(Elementwise):
     def _domain(self) -> list[Constraint]:
         return []
 
-    def _grad(self, values) -> list[Constraint]:
-        raise NotImplementedError("Gradient not implemented for asinh.")
+    def _grad(self, values):
+        return sparse_unary_grad(sd.asinh, values[0])
 
 
 class atanh(Elementwise):
@@ -198,5 +199,7 @@ class atanh(Elementwise):
     def _domain(self) -> list[Constraint]:
         return [self.args[0] <= 1, self.args[0] >= -1]
 
-    def _grad(self, values) -> list[Constraint]:
-        raise NotImplementedError("Gradient not implemented for atanh.")
+    def _grad(self, values):
+        if np.any(np.abs(values[0]) >= 1):
+            return [None]
+        return sparse_unary_grad(sd.atanh, values[0])

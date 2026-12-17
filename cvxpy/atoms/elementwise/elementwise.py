@@ -17,10 +17,22 @@ limitations under the License.
 
 import numpy as np
 import scipy.sparse as sp
+import sparsediffpy as sd
 
 import cvxpy.lin_ops.lin_utils as lu
 import cvxpy.utilities as u
 from cvxpy.atoms.atom import Atom
+
+
+def sparse_unary_grad(op, value):
+    """Differentiate one elementwise operation in CVXPY's column-major order."""
+    if sp.issparse(value):
+        value = value.toarray()
+    flat = np.asarray(value).reshape(-1, 1, order="F")
+    arg = sd.Scope().Variable(flat.size, 1)
+    compiled = sd.compile(op(arg))
+    arg.value = flat
+    return [sp.csc_array(compiled.jacobian().T)]
 
 
 class Elementwise(Atom):
