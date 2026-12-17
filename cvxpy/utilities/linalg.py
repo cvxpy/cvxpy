@@ -50,6 +50,42 @@ def is_diagonal(A):
     return np.allclose(off_diagonal_elements, 0)
 
 
+def sparse_diagonal(A):
+    """Return the diagonal of a sparse array with no nonzero off-diagonal entries.
+
+    Returns None if A has a nonzero entry off the diagonal. This runs in
+    O(nnz), so callers can handle diagonal matrices (such as the value of a
+    ``diag=True`` variable) without densifying them.
+    """
+    coo = A.tocoo()
+    if np.any(coo.data[coo.row != coo.col]):
+        return None
+    return A.diagonal()
+
+
+def hermitian_eigvalsh(A):
+    """Eigenvalues of the Hermitian array A in ascending order.
+
+    Like ``np.linalg.eigvalsh``, but also accepts a sparse A. A sparse diagonal
+    A is handled in O(n); any other sparse A is densified.
+    """
+    if sp.issparse(A):
+        d = sparse_diagonal(A)
+        if d is not None:
+            return np.sort(d.real)
+        A = A.toarray()
+    return np.linalg.eigvalsh(A)
+
+
+def is_hermitian(A, rtol: float = 1e-05, atol: float = 1e-08) -> bool:
+    """``np.allclose(A, A^H, rtol, atol)`` that does not densify a sparse A."""
+    if sp.issparse(A):
+        AH = A.conj().T
+        excess = (abs(A - AH) - rtol * abs(AH)).tocoo()
+        return bool(np.all(excess.data <= atol))
+    return np.allclose(A, np.swapaxes(A, -2, -1).conj(), rtol=rtol, atol=atol)
+
+
 # Above this order the warning about the cost of the dense PSD check is emitted.
 _PSTRF_WARN_ORDER = 5000
 

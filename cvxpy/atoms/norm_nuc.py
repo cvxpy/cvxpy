@@ -19,6 +19,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from cvxpy.atoms.atom import Atom
+from cvxpy.utilities.linalg import sparse_diagonal
 
 
 class normNuc(Atom):
@@ -32,7 +33,13 @@ class normNuc(Atom):
     def numeric(self, values):
         """Returns the nuclear norm (i.e. the sum of the singular values) of A.
         """
-        return np.linalg.norm(values[0], 'nuc')
+        A = values[0]
+        if sp.issparse(A):
+            d = sparse_diagonal(A)
+            if d is not None:
+                return np.abs(d).sum()
+            A = A.toarray()
+        return np.linalg.norm(A, 'nuc')
 
     def _grad(self, values):
         """Gives the (sub/super)gradient of the atom w.r.t. each argument.
