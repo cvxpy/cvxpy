@@ -315,8 +315,8 @@ Install with Additional Solver Support
 .. info:: UNO
     :collapsible:
 
-    CVXPY supports the UNO solver (for nonlinear programming) with ``unopy`` versions below 0.5.
-    Install a compatible version with:
+    CVXPY supports the UNO solver (for nonlinear programming) with ``unopy`` version 0.5.0 or newer.
+    Install it with:
 
     .. code-block:: bash
 

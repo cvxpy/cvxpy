@@ -137,8 +137,7 @@ SCS = []
 XPRESS = ["xpress>=9.5"]
 DAQP = ["daqp"]
 KNITRO = ["knitro"]
-# unopy 0.5 changed the model and callback APIs used by the UNO interface.
-UNO = ["unopy<0.5"]
+UNO = ["unopy>=0.5.0"]
 # IPOPT = ["cyipopt"]  # requires system IPOPT; excluded from --all-extras
 testing = ["pytest", "hypothesis"]
 doc = ["sphinx",
