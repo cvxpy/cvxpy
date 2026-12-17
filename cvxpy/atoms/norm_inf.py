@@ -133,5 +133,8 @@ class norm_inf(AxisAtom):
         Returns:
             A NumPy ndarray matrix or None.
         """
-        # TODO(akshayka): Implement this.
-        raise NotImplementedError
+        # At a tie, choose the first maximizer as in max. At zero, sign gives 0.
+        idx = np.argmax(np.abs(value))
+        grad = np.zeros_like(value)
+        grad[idx] = np.sign(value[idx])
+        return grad
