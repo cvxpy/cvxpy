@@ -315,8 +315,14 @@ Install with Additional Solver Support
 .. info:: UNO
     :collapsible:
 
-    CVXPY supports the UNO solver (for nonlinear programming).
-    Follow the installation instructions for `UNO <https://unosolver.readthedocs.io/en/latest/installation>`_.
+    CVXPY supports the UNO solver (for nonlinear programming) with ``unopy`` versions below 0.5.
+    Install a compatible version with:
+
+    .. code-block:: bash
+
+        pip install "cvxpy[UNO]"
+
+    See the `UNO documentation <https://unosolver.readthedocs.io/en/latest/installation>`_ for additional instructions.
 
 .. info:: KNITRO
     :collapsible:
