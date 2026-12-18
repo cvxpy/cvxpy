@@ -3141,6 +3141,82 @@ class TestSCIP(unittest.TestCase):
     def test_scip_lp_bound_attr(self) -> None:
         StandardTestLPs.test_lp_bound_attr(solver='SCIP', duals=False)
 
+    def test_scip_csr_multi_soc_and_empty_rows(self) -> None:
+        """Test CSR row slicing across EQ, LEQ, multiple SOC cones, and empty rows."""
+        from pyscipopt.scip import Model
+        from scipy.sparse import csr_array
+
+        from cvxpy.reductions.solvers.conic_solvers.scip_conif import (
+            SCIP,
+            ConstraintTypes,
+        )
+
+        # 1. Multi-SOC problem combining equality, inequality, and 10 SOC cones.
+        rng = np.random.default_rng(0)
+        k_cones, dim = 10, 4
+        X = cp.Variable((k_cones, dim))
+        t = cp.Variable(k_cones)
+        c_mat = rng.normal(size=(k_cones, dim))
+        rhs = rng.normal(size=k_cones)
+        constrs = [cp.sum(X, axis=1) == rhs, X >= -2.0, X <= 2.0]
+        constrs += [cp.norm(X[k], 2) <= t[k] for k in range(k_cones)]
+        prob = cp.Problem(
+            cp.Minimize(cp.sum(t) + cp.sum(cp.multiply(c_mat, X))),
+            constrs,
+        )
+
+        val_scip = prob.solve(solver=cp.SCIP)
+        assert prob.status == cp.OPTIMAL
+        X_scip = X.value.copy()
+        val_clarabel = prob.solve(solver=cp.CLARABEL)
+        np.testing.assert_allclose(val_scip, val_clarabel, rtol=1e-4, atol=1e-4)
+        np.testing.assert_allclose(X_scip, X.value, rtol=1e-3, atol=1e-3)
+
+        # 2. Direct edge cases: empty row, explicit-zero row, and constant-only SOC row.
+        solver = SCIP()
+        A_raw = csr_array(
+            (
+                np.array([1.0, 0.0, 1.0]),
+                np.array([0, 0, 0]),
+                np.array([0, 1, 1, 2, 2, 3, 3]),
+            ),
+            shape=(6, 1),
+        )
+        # Rows 0..2: linear constraints (row 1 empty, row 2 explicit zero).
+        # Rows 3..5: SOC cone [5.0, x0, 3.0] => x0^2 + 3^2 <= 5^2 => |x0| <= 4.
+        b_vec = np.array([10.0, 0.0, 0.0, 5.0, 0.0, 3.0])
+        A_raw.eliminate_zeros()
+
+        model = Model()
+        model.hideOutput(True)
+        x0 = model.addVar(obj=-1.0, name="x_0", vtype="CONTINUOUS", lb=None, ub=None)
+        lin_constrs = solver.add_model_lin_constr(
+            model=model,
+            variables=[x0],
+            rows=range(3),
+            ctype=ConstraintTypes.LESS_THAN_OR_EQUAL,
+            A=A_raw,
+            b=b_vec,
+        )
+        assert lin_constrs[0] is not None
+        assert lin_constrs[1] is None
+        assert lin_constrs[2] is None
+
+        soc_constr, soc_lin, soc_vars = solver.add_model_soc_constr(
+            model=model,
+            variables=[x0],
+            rows=range(3, 6),
+            A=A_raw,
+            b=b_vec,
+        )
+        assert soc_constr is not None
+        assert len(soc_lin) == 3
+        assert len(soc_vars) == 3
+
+        model.optimize()
+        assert model.getStatus() == "optimal"
+        np.testing.assert_allclose(model.getVal(x0), 4.0, atol=1e-4)
+
 
 # We can't inherit from unittest.TestCase since we access some advanced pytest features.
 # As a result, we use the pytest skipif decorator instead of unittest.skipUnless.

@@ -19,7 +19,7 @@ from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
-from scipy.sparse import dok_array
+from scipy.sparse import csr_array
 
 import cvxpy.settings as s
 from cvxpy import Zero
@@ -200,8 +200,9 @@ class SCIP(ConicSolver):
         """Define data parts from the data reference."""
         c = data[s.C]
         b = data[s.B]
-        A = dok_array(data[s.A])
-        # Save the dok_array.
+        A = csr_array(data[s.A])
+        A.eliminate_zeros()
+        # Save the csr_array.
         data[s.A] = A
         dims = dims_to_solver_dict(data[s.DIMS])
         return A, b, c, dims
@@ -256,7 +257,7 @@ class SCIP(ConicSolver):
             self,
             model: ScipModel,
             variables: list,
-            A: dok_array,
+            A: csr_array,
             b: np.ndarray,
             dims: dict[str, int | list],
     ) -> list:
@@ -427,7 +428,7 @@ class SCIP(ConicSolver):
         variables: list,
         rows: Iterator,
         ctype: str,
-        A: dok_array,
+        A: csr_array,
         b: np.ndarray,
     ) -> list:
         """Adds EQ/LEQ constraints to the model using the data from mat and vec.
@@ -437,18 +438,17 @@ class SCIP(ConicSolver):
         from pyscipopt.scip import quicksum
 
         constraints = []
-        expr_list = {i: [] for i in rows}
-        for (i, j), c in A.items():
-            v = variables[j]
-            try:
-                expr_list[i].append((c, v))
-            except Exception:
-                pass
+        indptr = A.indptr
+        indices = A.indices
+        vals = A.data
 
         for i in rows:
+            start, end = indptr[i], indptr[i + 1]
             # Ignore empty constraints.
-            if expr_list[i]:
-                expression = quicksum(coeff * var for coeff, var in expr_list[i])
+            if start < end:
+                expression = quicksum(
+                    vals[k] * variables[indices[k]] for k in range(start, end)
+                )
                 constraint = model.addCons(
                     (expression == b[i])
                     if ctype == ConstraintTypes.EQUAL
@@ -465,7 +465,7 @@ class SCIP(ConicSolver):
         model: ScipModel,
         variables: list,
         rows: Iterator,
-        A: dok_array,
+        A: csr_array,
         b: np.ndarray,
     ) -> tuple:
         """Adds SOC constraint to the model using the data from mat and vec.
@@ -474,19 +474,15 @@ class SCIP(ConicSolver):
         """
         from pyscipopt.scip import quicksum
 
-        # Assume first expression (i.e. t) is nonzero.
-        expr_list = {i: [] for i in rows}
-        for (i, j), c in A.items():
-            v = variables[j]
-            try:
-                expr_list[i].append((c, v))
-            except Exception:
-                pass
+        rows_list = list(rows)
+        indptr = A.indptr
+        indices = A.indices
+        vals = A.data
 
         # Make a variable and equality constraint for each term.
         soc_vars = []
-        for i in rows:
-            lb = 0 if len(soc_vars) == 0 else None
+        for idx, i in enumerate(rows_list):
+            lb = 0 if idx == 0 else None
             var = model.addVar(
                 obj=0,
                 name="soc_t_%d" % i,
@@ -496,15 +492,16 @@ class SCIP(ConicSolver):
             )
             soc_vars.append(var)
 
-        lin_expr_list = [
-            b[i] - quicksum(coeff * var for coeff, var in expr_list[i])
-            for i in rows
-        ]
-
-        new_lin_constrs = [
-            model.addCons(soc_vars[i] == lin_expr_list[i])
-            for i, _ in enumerate(lin_expr_list)
-        ]
+        new_lin_constrs = []
+        for local_idx, i in enumerate(rows_list):
+            start, end = indptr[i], indptr[i + 1]
+            if start < end:
+                lin_expr = b[i] - quicksum(
+                    vals[k] * variables[indices[k]] for k in range(start, end)
+                )
+            else:
+                lin_expr = b[i]
+            new_lin_constrs.append(model.addCons(soc_vars[local_idx] == lin_expr))
 
         # Interesting because only <=?
         t_term = soc_vars[0] * soc_vars[0]
