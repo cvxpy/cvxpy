@@ -3434,7 +3434,7 @@ class TestSCIP:
         assert prob.status == cp.OPTIMAL
         assert prob.value == pytest.approx(-4.0, abs=1e-5)
         assert prob.solution.opt_val == pytest.approx(-4.0, abs=1e-5)
-        assert z.value == pytest.approx(20000.0, rel=1e-3)
+        assert z.value == pytest.approx(20000.0, abs=1.0)
 
     @pytest.mark.parametrize("use_quad_obj", [True, False], ids=["retained", "soc"])
     def test_scip_quad_obj_two_coupled_blocks_different_scales(
@@ -3453,7 +3453,7 @@ class TestSCIP:
         assert prob.status == cp.OPTIMAL
         assert prob.value == pytest.approx(-12.0, abs=1e-5)
         assert prob.solution.opt_val == pytest.approx(-12.0, abs=1e-5)
-        np.testing.assert_allclose(w.value, [20000.0, 20000.0], rtol=1e-3)
+        np.testing.assert_allclose(w.value, [20000.0, 20000.0], atol=1.0)
 
     @pytest.mark.parametrize("use_quad_obj", [True, False], ids=["retained", "soc"])
     def test_scip_quad_obj_param_matrix_resolve(self, use_quad_obj: bool) -> None:
@@ -3638,8 +3638,8 @@ class TestSCIP:
         ]
         for prob in controls:
             data, _, _ = prob.get_problem_data(cp.SCIP, solver_opts={"use_quad_obj": True})
-            _, direct_block, factored_blocks = SCIP._select_quad_obj(data)
-            assert direct_block is not None
+            _, direct_blocks, factored_blocks = SCIP._select_quad_obj(data)
+            assert direct_blocks
             assert not factored_blocks
 
     @pytest.mark.parametrize("use_quad_obj", [True, False], ids=["retained", "soc"])
@@ -3688,13 +3688,13 @@ class TestSCIP:
             )
         )
         data, _, _ = prob.get_problem_data(cp.SCIP, solver_opts={"use_quad_obj": True})
-        _, direct_block, factored_blocks = SCIP._select_quad_obj(data)
-        assert direct_block is not None
+        _, direct_blocks, factored_blocks = SCIP._select_quad_obj(data)
+        assert len(direct_blocks) == 1
         assert len(factored_blocks) == 1
-        comp_vars, f_mat = factored_blocks[0]
+        comp_vars, f_mat, block_scale = factored_blocks[0]
         p_sym = 0.5 * (data[cp.settings.P] + data[cp.settings.P].T)
         p_sub = 0.5 * p_sym.toarray()[np.ix_(comp_vars, comp_vars)]
-        reconstructed = (f_mat.T @ f_mat).toarray()
+        reconstructed = block_scale * (f_mat.T @ f_mat).toarray()
         np.testing.assert_allclose(reconstructed, p_sub, rtol=1e-10, atol=1e-10)
 
         expected = float(-0.5 * c_vec @ u_star - 4.0)
@@ -3703,7 +3703,7 @@ class TestSCIP:
         assert val == pytest.approx(expected, abs=1e-4)
         assert prob.solution.opt_val == pytest.approx(expected, abs=1e-4)
         np.testing.assert_allclose(u.value, u_star, atol=1e-2)
-        assert z.value == pytest.approx(20000.0, rel=1e-3)
+        assert z.value == pytest.approx(20000.0, abs=1.0)
 
         # Rank-deficient small coupled PSD block must solve cleanly to the exact optimum.
         diff = np.diff(np.eye(4), axis=0)
@@ -3740,15 +3740,15 @@ class TestSCIP:
         prob = cp.Problem(cp.Minimize(0.5 * cp.quad_form(y, q_mat) - c_vec @ y))
 
         data, _, _ = prob.get_problem_data(cp.SCIP, solver_opts={"use_quad_obj": True})
-        _, direct_block, factored_blocks = SCIP._select_quad_obj(data)
-        assert direct_block is None
+        _, direct_blocks, factored_blocks = SCIP._select_quad_obj(data)
+        assert not direct_blocks
         assert len(factored_blocks) == 1
-        comp_vars, f_mat = factored_blocks[0]
+        comp_vars, f_mat, block_scale = factored_blocks[0]
         assert comp_vars.size == n
         p_sym = 0.5 * (data[cp.settings.P] + data[cp.settings.P].T)
         p_sub = 0.5 * p_sym.toarray()[np.ix_(comp_vars, comp_vars)]
         np.testing.assert_allclose(
-            (f_mat.T @ f_mat).toarray(), p_sub, rtol=1e-10, atol=1e-10
+            block_scale * (f_mat.T @ f_mat).toarray(), p_sub, rtol=1e-10, atol=1e-10
         )
 
         expected = float(-0.5 * c_vec @ x_star)
@@ -3767,12 +3767,57 @@ class TestSCIP:
         prob = cp.Problem(cp.Minimize(cp.quad_form(x, q_noisy, assume_PSD=True) - x[0]))
 
         data, _, _ = prob.get_problem_data(cp.SCIP, solver_opts={"use_quad_obj": True})
-        _, direct_block, factored_blocks = SCIP._select_quad_obj(data)
-        assert direct_block is not None
+        _, direct_blocks, factored_blocks = SCIP._select_quad_obj(data)
+        assert len(direct_blocks) == 1
         assert not factored_blocks
 
         prob.solve(solver=cp.SCIP, use_quad_obj=True)
         assert prob.status == cp.OPTIMAL
+
+    def test_scip_quad_obj_binary_coupling_routing_and_component_atomicity(self) -> None:
+        """Strongly coupled binary blocks factor into SOC; diag-dominant blocks stay direct.
+
+        Verifies:
+        1. A strongly coupled factor-type binary QP (off-diagonal mass > 4 * diagonal mass)
+           routes to a factored SOC and matches the SOC fallback optimum.
+        2. A diagonally dominant binary block with both O(1) and < 1e-2 cross terms stays
+           atomic in a single direct epigraph rather than splitting across epigraphs.
+        """
+        from cvxpy.reductions.solvers.conic_solvers.scip_conif import SCIP
+
+        rng = np.random.default_rng(4)
+        m_mat = rng.standard_normal((4, 16))
+        q_factor = m_mat.T @ m_mat + 0.25 * np.eye(16)
+        c_factor = rng.uniform(1.0, 6.0, 16)
+        b_fac = cp.Variable(16, boolean=True)
+        prob_fac = cp.Problem(
+            cp.Minimize(0.5 * cp.quad_form(b_fac, q_factor) - c_factor @ b_fac),
+            [cp.sum(b_fac) <= 5],
+        )
+        data_fac, _, _ = prob_fac.get_problem_data(cp.SCIP, solver_opts={"use_quad_obj": True})
+        _, direct_blocks, factored_blocks = SCIP._select_quad_obj(data_fac)
+        assert not direct_blocks
+        assert len(factored_blocks) == 1
+
+        val_q = prob_fac.solve(solver=cp.SCIP, use_quad_obj=True)
+        assert prob_fac.status == cp.OPTIMAL
+        val_s = prob_fac.solve(solver=cp.SCIP, use_quad_obj=False)
+        assert prob_fac.status == cp.OPTIMAL
+        assert val_q == pytest.approx(val_s, abs=1e-4)
+
+        b_mix = cp.Variable(3, boolean=True)
+        q_mix = np.array([[2.0, -0.5, 1e-3], [-0.5, 2.0, -0.5], [1e-3, -0.5, 2.0]])
+        prob_mix = cp.Problem(
+            cp.Minimize(0.5 * cp.quad_form(b_mix, q_mix) - np.array([1.2, 0.8, 1.5]) @ b_mix),
+            [cp.sum(b_mix) >= 1],
+        )
+        data_mix, _, _ = prob_mix.get_problem_data(cp.SCIP, solver_opts={"use_quad_obj": True})
+        _, direct_blocks_m, factored_blocks_m = SCIP._select_quad_obj(data_mix)
+        assert len(direct_blocks_m) == 1
+        assert not factored_blocks_m
+        val_mq = prob_mix.solve(solver=cp.SCIP, use_quad_obj=True)
+        val_ms = prob_mix.solve(solver=cp.SCIP, use_quad_obj=False)
+        assert val_mq == pytest.approx(val_ms, abs=1e-5)
 
     def test_scip_quad_obj_extreme_scales_and_column_clamping(self) -> None:
         """High-curvature residuals, extreme binary/tiny curvatures, and small A entries stay exact.

@@ -743,12 +743,13 @@ Here is the complete list of solver options.
         constraint in a second-order cone.
         Isolated diagonal terms on binary variables are folded
         directly into linear objective costs (using ``b² = b``).
-        Remaining diagonal terms and connected components whose cross terms
-        involve only pairs of binary variables use a direct quadratic epigraph;
-        components with non-binary cross terms are factored independently
-        into second-order cone epigraphs. This choice is a performance
-        heuristic applied to the canonical variables, which may include
-        auxiliary variables. SCIP does not provide LP duals for either
+        Remaining diagonal terms and sparse or diagonally dominant
+        binary–binary components use direct quadratic epigraphs; components
+        with non-binary cross terms or strongly coupled binary cross terms
+        (off-diagonal mass exceeding four times the diagonal mass) are factored
+        independently into second-order cone epigraphs. This choice is a
+        performance heuristic applied to the canonical variables, which may
+        include auxiliary variables. SCIP does not provide LP duals for either
         nonlinear formulation.
 
         Pass ``use_quad_obj=False`` directly to ``solve`` to construct
