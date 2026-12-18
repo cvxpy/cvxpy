@@ -3141,6 +3141,17 @@ class TestSCIP(unittest.TestCase):
     def test_scip_lp_bound_attr(self) -> None:
         StandardTestLPs.test_lp_bound_attr(solver='SCIP', duals=False)
 
+    def test_scip_gaplimit_status_optimal(self) -> None:
+        """Test that SCIP gaplimit termination maps to OPTIMAL."""
+        for scip_params in ({"limits/gap": 0.25}, {"limits/absgap": 5.0}):
+            sth = sths.mi_lp_7()
+            sth.solve(solver="SCIP", scip_params=scip_params)
+            assert sth.prob.solver_stats.extra_stats["scip_status"] == "gaplimit"
+            assert sth.prob.status == cp.OPTIMAL
+            assert sth.prob.value is not None
+            assert all(v.value is not None for v in sth.prob.variables())
+            sth.check_primal_feasibility(places=4)
+
 
 # We can't inherit from unittest.TestCase since we access some advanced pytest features.
 # As a result, we use the pytest skipif decorator instead of unittest.skipUnless.

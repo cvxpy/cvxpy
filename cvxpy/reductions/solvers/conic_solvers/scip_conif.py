@@ -48,7 +48,7 @@ STATUS_MAP = {
     # SOLUTION_PRESENT
     "optimal": s.OPTIMAL,
     "timelimit": s.OPTIMAL_INACCURATE,
-    "gaplimit": s.OPTIMAL_INACCURATE,
+    "gaplimit": s.OPTIMAL,
     "nodelimit": s.OPTIMAL_INACCURATE,
     "totalnodelimit": s.OPTIMAL_INACCURATE,
     "bestsollimit": s.USER_LIMIT,
