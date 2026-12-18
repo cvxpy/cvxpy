@@ -99,12 +99,22 @@ class TestProblemForm(BaseTest):
         self.assertNotIn(SOC, constr_types)
 
     def test_quad_over_lin_nonpositive_denom_requires_soc(self) -> None:
-        """A second quadratic term must not hide the denominator's domain cone."""
+        """A second quadratic term or nonpositive parameter must not hide the domain cone."""
         x = cp.Variable()
         prob = cp.Problem(cp.Minimize(cp.square(x) + cp.quad_over_lin(x, 0)))
         form = ProblemForm(prob)
         self.assertIn(SOC, form.cones(quad_obj=True))
         self.assertFalse(OsqpSolver().can_solve(form))
+
+        d_neg = cp.Parameter(value=-1.0)
+        form_param = ProblemForm(cp.Problem(cp.Minimize(cp.quad_over_lin(x, d_neg))))
+        self.assertIn(SOC, form_param.cones(quad_obj=True))
+        self.assertFalse(OsqpSolver().can_solve(form_param))
+
+        x_bnd = cp.Variable(bounds=(1, 2))
+        prob_neg = cp.Problem(cp.Minimize(cp.quad_over_lin(x_bnd, d_neg)))
+        prob_neg.solve(solver=cp.CLARABEL, ignore_dpp=True)
+        self.assertEqual(prob_neg.status, cp.INFEASIBLE)
 
     def test_socp(self) -> None:
         """SOCP: SOC in cones."""

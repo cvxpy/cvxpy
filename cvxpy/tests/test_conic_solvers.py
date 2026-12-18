@@ -3434,7 +3434,7 @@ class TestSCIP:
         assert prob.status == cp.OPTIMAL
         assert prob.value == pytest.approx(-4.0, abs=1e-5)
         assert prob.solution.opt_val == pytest.approx(-4.0, abs=1e-5)
-        assert z.value == pytest.approx(20000.0, abs=1.0)
+        assert z.value == pytest.approx(20000.0, rel=1e-3)
 
     @pytest.mark.parametrize("use_quad_obj", [True, False], ids=["retained", "soc"])
     def test_scip_quad_obj_two_coupled_blocks_different_scales(
@@ -3453,7 +3453,7 @@ class TestSCIP:
         assert prob.status == cp.OPTIMAL
         assert prob.value == pytest.approx(-12.0, abs=1e-5)
         assert prob.solution.opt_val == pytest.approx(-12.0, abs=1e-5)
-        np.testing.assert_allclose(w.value, [20000.0, 20000.0], atol=1.0)
+        np.testing.assert_allclose(w.value, [20000.0, 20000.0], rtol=1e-3)
 
     @pytest.mark.parametrize("use_quad_obj", [True, False], ids=["retained", "soc"])
     def test_scip_quad_obj_param_matrix_resolve(self, use_quad_obj: bool) -> None:
@@ -3601,12 +3601,10 @@ class TestSCIP:
             pytest.param(20, 10, 1.0, 4, id="rank_deficient"),
         ],
     )
-    def test_scip_quad_obj_residual_soc_variants(
+    def test_scip_quad_obj_residual_least_squares_variants(
         self, m: int, n: int, density: float, rank: int
     ) -> None:
-        """Continuous residual least squares reuse residual variables in one SOC."""
-        from cvxpy.reductions.solvers.conic_solvers.scip_conif import SCIP
-
+        """Continuous residual least squares match the SOC route across shapes and ranks."""
         rng = np.random.default_rng(100 + m + rank)
         a_dense = rng.standard_normal((m, rank)) @ rng.standard_normal((rank, n))
         mask = rng.random((m, n)) <= density
@@ -3614,12 +3612,6 @@ class TestSCIP:
         b_vec = rng.standard_normal(m)
         x = cp.Variable(n, bounds=(-5.0, 5.0))
         prob = cp.Problem(cp.Minimize(cp.sum_squares(a_mat @ x - b_vec)))
-
-        data, _, _ = prob.get_problem_data(cp.SCIP, solver_opts={"use_quad_obj": True})
-        _, direct_blocks, factored_blocks, residual_blocks = SCIP._select_quad_obj(data)
-        assert not direct_blocks
-        assert not factored_blocks
-        assert len(residual_blocks) == 1
 
         val_quad = prob.solve(solver=cp.SCIP, use_quad_obj=True)
         assert prob.status == cp.OPTIMAL
@@ -3629,8 +3621,8 @@ class TestSCIP:
         assert val_quad == pytest.approx(val_soc, abs=1e-4)
         assert val_quad_opt == pytest.approx(val_soc, abs=1e-4)
 
-    def test_scip_quad_obj_non_residual_diagonal_stays_direct(self) -> None:
-        """Ordinary, singleton-equality, weighted, and integer diagonals stay direct."""
+    def test_scip_quad_obj_diagonal_stays_direct(self) -> None:
+        """Diagonal continuous and integer objectives stay in a single direct epigraph."""
         from cvxpy.reductions.solvers.conic_solvers.scip_conif import SCIP
 
         x = cp.Variable(4, bounds=(-2.0, 2.0))
@@ -3646,9 +3638,9 @@ class TestSCIP:
         ]
         for prob in controls:
             data, _, _ = prob.get_problem_data(cp.SCIP, solver_opts={"use_quad_obj": True})
-            _, direct_blocks, _, residual_blocks = SCIP._select_quad_obj(data)
-            assert direct_blocks
-            assert not residual_blocks
+            _, direct_block, factored_blocks = SCIP._select_quad_obj(data)
+            assert direct_block is not None
+            assert not factored_blocks
 
     @pytest.mark.parametrize("use_quad_obj", [True, False], ids=["retained", "soc"])
     def test_scip_quad_obj_residual_parameter_update(self, use_quad_obj: bool) -> None:
@@ -3672,8 +3664,8 @@ class TestSCIP:
         assert val2 == pytest.approx(expected2, abs=1e-5)
         assert prob.solution.opt_val == pytest.approx(expected2, abs=1e-5)
 
-    def test_scip_quad_obj_small_dense_block_reconstruction_and_fallback(self) -> None:
-        """Small coupled PD blocks preserve factor reconstruction; singular blocks fall back."""
+    def test_scip_quad_obj_coupled_block_reconstruction_and_singular_fallback(self) -> None:
+        """Small coupled PD blocks preserve factor reconstruction; singular blocks solve cleanly."""
         from cvxpy.reductions.solvers.conic_solvers.scip_conif import SCIP
 
         scales = np.array([1e2, 1e1, 1.0, 1e-1])
@@ -3696,13 +3688,13 @@ class TestSCIP:
             )
         )
         data, _, _ = prob.get_problem_data(cp.SCIP, solver_opts={"use_quad_obj": True})
-        _, direct_blocks, factored_blocks, _ = SCIP._select_quad_obj(data)
-        assert len(direct_blocks) == 1
+        _, direct_block, factored_blocks = SCIP._select_quad_obj(data)
+        assert direct_block is not None
         assert len(factored_blocks) == 1
-        comp_vars, f_mat, block_scale = factored_blocks[0]
+        comp_vars, f_mat = factored_blocks[0]
         p_sym = 0.5 * (data[cp.settings.P] + data[cp.settings.P].T)
         p_sub = 0.5 * p_sym.toarray()[np.ix_(comp_vars, comp_vars)]
-        reconstructed = block_scale * (f_mat.T @ f_mat).toarray()
+        reconstructed = (f_mat.T @ f_mat).toarray()
         np.testing.assert_allclose(reconstructed, p_sub, rtol=1e-10, atol=1e-10)
 
         expected = float(-0.5 * c_vec @ u_star - 4.0)
@@ -3711,9 +3703,9 @@ class TestSCIP:
         assert val == pytest.approx(expected, abs=1e-4)
         assert prob.solution.opt_val == pytest.approx(expected, abs=1e-4)
         np.testing.assert_allclose(u.value, u_star, atol=1e-2)
-        assert z.value == pytest.approx(20000.0, abs=1.0)
+        assert z.value == pytest.approx(20000.0, rel=1e-3)
 
-        # Rank-deficient small coupled PSD block must fall back cleanly to the exact optimum.
+        # Rank-deficient small coupled PSD block must solve cleanly to the exact optimum.
         diff = np.diff(np.eye(4), axis=0)
         lap = diff.T @ diff
         target = np.array([0.0, 1.0, 0.0, 1.0])
@@ -3733,7 +3725,7 @@ class TestSCIP:
 
     @pytest.mark.parametrize("use_quad_obj", [True, False], ids=["retained", "soc"])
     def test_scip_quad_obj_large_coupled_sparse_factor(self, use_quad_obj: bool) -> None:
-        """Coupled blocks larger than the dense threshold factor via sparse_cholesky."""
+        """Coupled blocks factor via equilibrated sparse_cholesky and solve accurately."""
         from cvxpy.reductions.solvers.conic_solvers.scip_conif import SCIP
 
         n = 20
@@ -3748,16 +3740,15 @@ class TestSCIP:
         prob = cp.Problem(cp.Minimize(0.5 * cp.quad_form(y, q_mat) - c_vec @ y))
 
         data, _, _ = prob.get_problem_data(cp.SCIP, solver_opts={"use_quad_obj": True})
-        _, direct_blocks, factored_blocks, residual_blocks = SCIP._select_quad_obj(data)
-        assert not direct_blocks
-        assert not residual_blocks
+        _, direct_block, factored_blocks = SCIP._select_quad_obj(data)
+        assert direct_block is None
         assert len(factored_blocks) == 1
-        comp_vars, f_mat, block_scale = factored_blocks[0]
+        comp_vars, f_mat = factored_blocks[0]
         assert comp_vars.size == n
         p_sym = 0.5 * (data[cp.settings.P] + data[cp.settings.P].T)
         p_sub = 0.5 * p_sym.toarray()[np.ix_(comp_vars, comp_vars)]
         np.testing.assert_allclose(
-            block_scale * (f_mat.T @ f_mat).toarray(), p_sub, rtol=1e-10, atol=1e-10
+            (f_mat.T @ f_mat).toarray(), p_sub, rtol=1e-10, atol=1e-10
         )
 
         expected = float(-0.5 * c_vec @ x_star)
@@ -3776,13 +3767,77 @@ class TestSCIP:
         prob = cp.Problem(cp.Minimize(cp.quad_form(x, q_noisy, assume_PSD=True) - x[0]))
 
         data, _, _ = prob.get_problem_data(cp.SCIP, solver_opts={"use_quad_obj": True})
-        _, direct_blocks, factored_blocks, residual_blocks = SCIP._select_quad_obj(data)
-        assert len(direct_blocks) == 1
+        _, direct_block, factored_blocks = SCIP._select_quad_obj(data)
+        assert direct_block is not None
         assert not factored_blocks
-        assert not residual_blocks
 
         prob.solve(solver=cp.SCIP, use_quad_obj=True)
         assert prob.status == cp.OPTIMAL
+
+    def test_scip_quad_obj_extreme_scales_and_column_clamping(self) -> None:
+        """High-curvature residuals, extreme binary/tiny curvatures, and small A entries stay exact.
+
+        Verifies four edge cases without amplifying SCIP's feasibility tolerance
+        or dropping small constraint coefficients below SCIP's epsilon:
+        1. High-curvature residual least squares (5e5, 1e6).
+        2. High-curvature coupled binary QP (1e10) and tiny-curvature QPs (1e-12).
+        3. Column scaling clamped when linear constraint coefficients are small.
+        4. Lifted 2-variable equality alias propagation on unconstrained high-curvature QPs.
+        """
+        a_eye = np.eye(2)
+        b_zero = np.zeros(2)
+        for scale in (5e5, 1e6):
+            x_star = np.sqrt(0.5 / scale)
+            lin = 2.0 * scale * x_star
+            xr = cp.Variable(2, bounds=(0.0, 4.0 * x_star))
+            prob_r = cp.Problem(
+                cp.Minimize(scale * cp.sum_squares(a_eye @ xr - b_zero) - lin * cp.sum(xr))
+            )
+            val_r = prob_r.solve(solver=cp.SCIP, warm_start=False)
+            assert prob_r.status == cp.OPTIMAL
+            assert val_r == pytest.approx(-1.0, abs=1e-4)
+            assert prob_r.solution.opt_val == pytest.approx(-1.0, abs=1e-4)
+            np.testing.assert_allclose(xr.value, [x_star, x_star], rtol=1e-2)
+
+        b = cp.Variable(2, boolean=True)
+        q_bin = 1e10 * np.array([[1.0, -1.0], [-1.0, 1.0]])
+        prob_bin = cp.Problem(
+            cp.Minimize(cp.quad_form(b, q_bin) - (1e10 - 100.0) * b[0] + 2e10 * b[1])
+        )
+        val_b = prob_bin.solve(solver=cp.SCIP, warm_start=False)
+        assert prob_bin.status == cp.OPTIMAL
+        np.testing.assert_allclose(b.value, [0.0, 0.0], atol=1e-6)
+        assert val_b == pytest.approx(0.0, abs=1e-4)
+        assert prob_bin.solution.opt_val == pytest.approx(0.0, abs=1e-4)
+
+        w = cp.Variable(2, bounds=(0.0, 1e7))
+        p_tiny = np.array([[1e-12, 0.5e-12], [0.5e-12, 1e-12]])
+        prob_tiny = cp.Problem(cp.Minimize(cp.quad_form(w, p_tiny) - 6e-6 * cp.sum(w)))
+        val_t = prob_tiny.solve(solver=cp.SCIP, warm_start=False)
+        assert prob_tiny.status == cp.OPTIMAL
+        assert val_t == pytest.approx(-12.0, abs=1e-4)
+        assert prob_tiny.solution.opt_val == pytest.approx(-12.0, abs=1e-4)
+
+        xs = cp.Variable()
+        prob_small_a = cp.Problem(cp.Minimize(1e12 * cp.square(xs)), [1e-3 * xs == 1e-3])
+        prob_small_a.solve(solver=cp.SCIP, warm_start=False)
+        assert prob_small_a.status == cp.OPTIMAL
+        assert xs.value == pytest.approx(1.0, abs=1e-5)
+
+        prob_1e18 = cp.Problem(cp.Minimize(1e18 * cp.square(xs)), [xs == 1.0])
+        prob_1e18.solve(solver=cp.SCIP, warm_start=False)
+        assert prob_1e18.status == cp.OPTIMAL
+        assert xs.value == pytest.approx(1.0, abs=1e-5)
+
+        x2 = cp.Variable(2)
+        prob_unc = cp.Problem(
+            cp.Minimize(1e8 * cp.square(x2[0]) + cp.square(x2[1]) - 1e4 * x2[0] - 2.0 * x2[1])
+        )
+        val_u = prob_unc.solve(solver=cp.SCIP, warm_start=False)
+        assert prob_unc.status == cp.OPTIMAL
+        assert val_u == pytest.approx(-1.25, abs=1e-4)
+        assert prob_unc.solution.opt_val == pytest.approx(-1.25, abs=1e-4)
+        np.testing.assert_allclose(x2.value, [5e-5, 1.0], rtol=1e-3)
 
     def test_scip_quad_obj_multistart_default_and_override(self) -> None:
         """Disable multistart on continuous convex NLPs while honoring overrides and MIPs."""

@@ -30,8 +30,13 @@ def can_use_quad_over_lin(y: Expression, solver_context: SolverInfo | None = Non
     if not y.is_constant():
         return False
     if y.parameters():
-        # Keep SCIP's domain cone across parameter updates. Native QP solvers
-        # use the symbolic reciprocal and may not support cones at all.
+        if y.is_pos():
+            return True
+        if y.value is not None and not (y.value > 0):
+            return False
+        # Keep SCIP's domain cone across unsigned parameter updates so a sign
+        # flip to <= 0 stays infeasible (matching pre-quad_obj behavior), while
+        # preserving symbolic I/y for native QP and other quad_obj solvers.
         return solver_context is None or solver_context.solver_name != s.SCIP
     return bool(y.value > 0)
 
