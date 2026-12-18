@@ -851,10 +851,9 @@ class Expression(u.Canonical):
             raise ValueError("Scalar operands are not allowed, use '*' instead")
 
         if isinstance(self, cvxtypes.matmul_expr()):
-            # LHS is matrix multiplication expr, so candidate for QuadForm:
-            # Specifically, iff the matrix multiplication is of the form x.T @ A @ y
-            # such that x == y, A is constant matrix and x is a variable, then it is a QuadForm.
-            if self.args[0] is other and not other.is_constant() and self.args[1].is_constant():
+            # Rewrite x.T @ A @ x only for real x, since QuadForm uses x.H.
+            if (self.args[0] is other and not other.is_constant()
+                    and self.args[1].is_constant() and other.is_real()):
                 from cvxpy.expressions.cvxtypes import quad_form
                 return quad_form()(other, self.args[1])
 
