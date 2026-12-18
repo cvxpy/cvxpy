@@ -204,6 +204,23 @@ class TestSCS(BaseTest):
             with self.assertRaisesRegex(ValueError, "Specify only one"):
                 SCS.parse_solver_options({"use_indirect": True, "linear_solver": "qdldl"})
 
+    def test_scs_unconstrained_qp(self) -> None:
+        """An unconstrained QP gives SCS no constraint rows; it must still solve.
+
+        With a quadratic objective in the variable itself, no cone rows are
+        left after canonicalization, and SCS rejects a program with m = 0.
+        """
+        P = np.array([[2.0, 0.5], [0.5, 1.0]])
+        q = np.array([1.0, -1.0])
+        expected_x = -np.linalg.solve(P, q)
+        x = cp.Variable(2)
+        prob = cp.Problem(cp.Minimize(0.5 * cp.quad_form(x, P) + q @ x))
+        for warm_start in (False, True):
+            prob.solve(solver=cp.SCS, eps=1e-8, warm_start=warm_start)
+            self.assertEqual(prob.status, cp.OPTIMAL)
+            self.assertItemsAlmostEqual(x.value, expected_x, places=4)
+            self.assertAlmostEqual(prob.value, 0.5 * q @ expected_x, places=4)
+
     def test_log_problem(self) -> None:
         # Log in objective.
         obj = cp.Maximize(cp.sum(cp.log(self.x)))
