@@ -398,7 +398,10 @@ class SCIP(ConicSolver):
 
                 # Get linear duals.
                 for lc in constraints:
-                    if lc is not None and lc.isLinear():
+                    if lc is None:
+                        # A redundant constant row still occupies a dual slot.
+                        vals.append(0.0)
+                    elif lc.isLinear():
                         dual = model.getDualsolLinear(lc)
                         vals.append(dual)
 
@@ -441,22 +444,22 @@ class SCIP(ConicSolver):
         indptr = A.indptr
         indices = A.indices
         vals = A.data
+        is_eq = ctype == ConstraintTypes.EQUAL
 
         for i in rows:
             start, end = indptr[i], indptr[i + 1]
-            # Ignore empty constraints.
-            if start < end:
-                expression = quicksum(
-                    vals[k] * variables[indices[k]] for k in range(start, end)
-                )
-                constraint = model.addCons(
-                    (expression == b[i])
-                    if ctype == ConstraintTypes.EQUAL
-                    else (expression <= b[i])
-                )
-                constraints.append(constraint)
-            else:
-                constraints.append(None)
+            if start == end:
+                # Only skip tautologies. For other constant rows, quicksum
+                # yields a SCIP expression so SCIP applies its own tolerance.
+                redundant = b[i] == 0 if is_eq else b[i] >= 0
+                if redundant:
+                    constraints.append(None)
+                    continue
+            expression = quicksum(
+                vals[k] * variables[indices[k]] for k in range(start, end)
+            )
+            constraint = expression == b[i] if is_eq else expression <= b[i]
+            constraints.append(model.addCons(constraint))
 
         return constraints
 
