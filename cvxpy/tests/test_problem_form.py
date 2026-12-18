@@ -84,8 +84,8 @@ class TestProblemForm(BaseTest):
         fall through to cone canon (SOC) even though the denominator is
         constant and the quad canon is valid.
 
-        The fix checks only args[1].is_constant() (the canonicalized
-        denominator).  We verify that Dcp2Cone produces ExpCone (for exp)
+        The fix checks the canonicalized denominator, not the numerator.
+        We verify that Dcp2Cone produces ExpCone (for exp)
         but no SOC (quad_over_lin handled by QP path).
         """
         from cvxpy.reductions.dcp2cone.dcp2cone import Dcp2Cone
@@ -97,6 +97,14 @@ class TestProblemForm(BaseTest):
         constr_types = {type(c) for c in new_prob.constraints}
         self.assertIn(ExpCone, constr_types)
         self.assertNotIn(SOC, constr_types)
+
+    def test_quad_over_lin_nonpositive_denom_requires_soc(self) -> None:
+        """A second quadratic term must not hide the denominator's domain cone."""
+        x = cp.Variable()
+        prob = cp.Problem(cp.Minimize(cp.square(x) + cp.quad_over_lin(x, 0)))
+        form = ProblemForm(prob)
+        self.assertIn(SOC, form.cones(quad_obj=True))
+        self.assertFalse(OsqpSolver().can_solve(form))
 
     def test_socp(self) -> None:
         """SOCP: SOC in cones."""

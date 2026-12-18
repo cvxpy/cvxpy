@@ -44,6 +44,8 @@ from cvxpy.utilities.linalg import sparse_cholesky
 
 log = logging.getLogger(__name__)
 
+_LARGE_QUAD_COEFF = 1e6
+
 if TYPE_CHECKING:
     # pyscipopt is an optional dependency; imported only for type checking.
     from pyscipopt.scip import Model as ScipModel
@@ -171,6 +173,7 @@ class SCIP(ConicSolver):
 
         model = Model()
         model.redirectOutput()
+        data, column_scale = self._scale_quad_columns(data)
         # Select quadratic formulation before _define_data converts data[s.A] to DOK.
         quad_selection = self._select_quad_obj(data)
         A, b, c, dims = self._define_data(data)
@@ -187,8 +190,41 @@ class SCIP(ConicSolver):
         is_lp = not (is_mip or dims[s.SOC_DIM] or has_quad_obj)
         self._set_params(model, verbose, solver_opts, is_lp, is_mip)
         solution = self._solve(model, variables, constraints, dims, is_lp)
+        if column_scale is not None and "primal" in solution:
+            # User SOC constraints append auxiliary variables after the original columns.
+            solution["primal"][:column_scale.size] *= column_scale
 
         return solution
+
+    @staticmethod
+    def _scale_quad_columns(data: dict[str, Any]) -> tuple[dict[str, Any], np.ndarray | None]:
+        """Substitute x = D z for high-curvature continuous coordinates.
+
+        Charging the full curvature on an epigraph variable instead would
+        amplify SCIP's absolute feasibility tolerance by the same factor.
+        """
+        P = data.get(s.P)
+        if P is None or not P.nnz:
+            return data, None
+        curvature = 0.5 * P.diagonal()
+        large = curvature > _LARGE_QUAD_COEFF
+        if not large.any():
+            return data, None
+        large[list(data[s.BOOL_IDX] | data[s.INT_IDX])] = False
+        if not large.any():
+            return data, None
+
+        scale = np.ones(curvature.size)
+        scale[large] = 1.0 / np.sqrt(curvature[large])
+        D = diags_array(scale, format="csc")
+        scaled = data.copy()
+        scaled[s.P] = D @ P @ D
+        scaled[s.A] = data[s.A] @ D
+        scaled[s.C] = data[s.C] * scale
+        for key in (s.LOWER_BOUNDS, s.UPPER_BOUNDS, "init_value"):
+            if data.get(key) is not None:
+                scaled[key] = data[key] / scale
+        return scaled, scale
 
     def _define_data(self, data: dict[str, Any]) -> tuple:
         """Define data parts from the data reference."""
@@ -228,7 +264,7 @@ class SCIP(ConicSolver):
     @staticmethod
     def _epigraph_scale(raw_scale: float) -> float:
         """Keep O(1) constraints unscaled; rescale only extreme coefficients."""
-        if raw_scale < 1e-2 or raw_scale > 1e6:
+        if raw_scale < 1e-2 or raw_scale > _LARGE_QUAD_COEFF:
             return raw_scale
         return 1.0
 
@@ -412,13 +448,16 @@ class SCIP(ConicSolver):
         max_coeff = float(np.max(abs_coeffs))
         min_coeff = float(np.min(abs_coeffs))
 
-        has_coupled_nonbinary = any(
-            i != j and (int(i) not in bool_idx or int(j) not in bool_idx)
-            for i, j in zip(rows, cols)
-        )
+        off_diag = rows != cols
+        nonbinary = off_diag.copy()
+        if bool_idx:
+            nonbinary[off_diag] = [
+                int(i) not in bool_idx or int(j) not in bool_idx
+                for i, j in zip(rows[off_diag], cols[off_diag])
+            ]
         # Fast path: no coupled non-binary terms and all coefficients within
         # four orders of magnitude -> a single residual SOC or direct epigraph.
-        if not has_coupled_nonbinary and max_coeff <= 1e4 * min_coeff:
+        if not nonbinary.any() and max_coeff <= 1e4 * min_coeff:
             res_scale = cls._detect_residual_soc(data, rows, cols, vals)
             if res_scale is not None:
                 return (binary_linear, [], [], [(rows, res_scale)])
@@ -429,32 +468,32 @@ class SCIP(ConicSolver):
                 [],
             )
 
-        active = np.unique(np.concatenate([rows, cols]))
-        local_rows = np.searchsorted(active, rows)
-        local_cols = np.searchsorted(active, cols)
-        adj = coo_array(
-            (np.ones(rows.size, dtype=np.int8), (local_rows, local_cols)),
-            shape=(active.size, active.size),
-        )
-        n_comp, labels = connected_components(adj, directed=False)
-        edge_comp = labels[local_rows]
-
-        direct_buckets: dict[
-            int, tuple[list[np.ndarray], list[np.ndarray], list[np.ndarray], float]
-        ] = {}
         factored_blocks: list[tuple[np.ndarray, Any, float]] = []
-
-        for comp_id in range(n_comp):
-            mask = edge_comp == comp_id
-            c_rows = rows[mask]
-            c_cols = cols[mask]
-            c_vals = vals[mask]
-            comp_has_nonbinary = any(
-                i != j and (int(i) not in bool_idx or int(j) not in bool_idx)
-                for i, j in zip(c_rows, c_cols)
+        direct = np.ones(rows.size, dtype=bool)
+        # For a diagonal objective each entry is already its own component.
+        scales = abs_coeffs
+        if off_diag.any():
+            active = np.unique(np.concatenate([rows, cols]))
+            local_rows = np.searchsorted(active, rows)
+            local_cols = np.searchsorted(active, cols)
+            adj = coo_array(
+                (np.ones(rows.size, dtype=np.int8), (local_rows, local_cols)),
+                shape=(active.size, active.size),
             )
-            if comp_has_nonbinary:
-                comp_vars = active[labels == comp_id]
+            n_comp, labels = connected_components(adj, directed=False)
+            edge_comp = labels[local_rows]
+            comp_scale = np.zeros(n_comp)
+            np.maximum.at(comp_scale, edge_comp, abs_coeffs)
+            scales = comp_scale[edge_comp]
+
+            # Index each component once instead of rescanning all edges and
+            # variables for each block that needs a factorization.
+            order = np.argsort(edge_comp, kind="stable")
+            offsets = np.concatenate(([0], np.cumsum(np.bincount(edge_comp))))
+            for comp_id in np.unique(edge_comp[nonbinary]):
+                idx = order[offsets[comp_id]:offsets[comp_id + 1]]
+                c_rows, c_cols, c_vals = rows[idx], cols[idx], vals[idx]
+                comp_vars = np.unique(np.concatenate([c_rows, c_cols]))
                 lr = np.searchsorted(comp_vars, c_rows)
                 lc = np.searchsorted(comp_vars, c_cols)
                 factored = None
@@ -475,26 +514,18 @@ class SCIP(ConicSolver):
                 if factored is not None:
                     block_scale, F_comp = factored
                     factored_blocks.append((comp_vars, F_comp, block_scale))
-                    continue
-
-            comp_scale = float(np.max(abs_coeffs[mask]))
-            bucket = int(np.floor(np.log10(comp_scale) / 4.0))
-            if bucket not in direct_buckets:
-                direct_buckets[bucket] = ([c_rows], [c_cols], [c_vals], comp_scale)
-            else:
-                b_rows, b_cols, b_vals, b_scale = direct_buckets[bucket]
-                b_rows.append(c_rows)
-                b_cols.append(c_cols)
-                b_vals.append(c_vals)
-                if comp_scale > b_scale:
-                    direct_buckets[bucket] = (b_rows, b_cols, b_vals, comp_scale)
+                    direct[idx] = False
 
         direct_blocks: list[tuple[np.ndarray, np.ndarray, np.ndarray, float]] = []
         residual_soc_blocks: list[tuple[np.ndarray, float]] = []
-        for b_rows, b_cols, b_vals, b_scale in direct_buckets.values():
-            m_rows = b_rows[0] if len(b_rows) == 1 else np.concatenate(b_rows)
-            m_cols = b_cols[0] if len(b_cols) == 1 else np.concatenate(b_cols)
-            m_vals = b_vals[0] if len(b_vals) == 1 else np.concatenate(b_vals)
+        if not direct.any():
+            return (binary_linear, direct_blocks, factored_blocks, residual_soc_blocks)
+        buckets = np.floor(np.log10(scales[direct]) / 4.0)
+        order = np.argsort(buckets, kind="stable")
+        cuts = np.flatnonzero(np.diff(buckets[order])) + 1
+        for idx in np.split(np.flatnonzero(direct)[order], cuts):
+            m_rows, m_cols, m_vals = rows[idx], cols[idx], vals[idx]
+            b_scale = float(np.max(scales[idx]))
             res_scale = cls._detect_residual_soc(data, m_rows, m_cols, m_vals)
             if res_scale is not None:
                 residual_soc_blocks.append((m_rows, res_scale))

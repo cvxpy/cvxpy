@@ -3166,6 +3166,38 @@ class TestSCIP:
         assert val_soc == pytest.approx(2.0, abs=1e-5)
         assert np.sum(x_quad) == pytest.approx(2.0, abs=1e-5)
 
+    def test_scip_quad_obj_large_curvature(self) -> None:
+        """A small feasible interval must not hide the cost of a high-curvature square.
+
+        Completing the square gives (5000*x - 1)**2 - 1. Check the solver's
+        epigraph cost as well as the objective evaluated at the returned point.
+        """
+        x = cp.Variable(bounds=(0, 0.0008))
+        prob = cp.Problem(cp.Minimize(25e6 * cp.square(x) - 1e4 * x))
+        value = prob.solve(solver=cp.SCIP, warm_start=False)
+        assert prob.status == cp.OPTIMAL
+        assert x.value == pytest.approx(0.0002, abs=1e-7)
+        assert value == pytest.approx(-1, abs=1e-5)
+        assert prob.solution.opt_val == pytest.approx(-1, abs=1e-5)
+
+    @pytest.mark.parametrize("denominator", [-1., 0.])
+    def test_scip_quad_over_lin_domain(self, denominator: float) -> None:
+        """A strictly positive numerator cannot have a nonpositive denominator."""
+        x = cp.Variable(bounds=(1, 2))
+        prob = cp.Problem(cp.Minimize(cp.quad_over_lin(x, denominator)))
+        prob.solve(solver=cp.SCIP)
+        assert prob.status == cp.INFEASIBLE
+
+    def test_scip_quad_over_lin_changing_domain(self) -> None:
+        """A change of denominator sign must make the cached problem infeasible."""
+        x = cp.Variable(bounds=(1, 2))
+        d = cp.Parameter(value=2.)
+        prob = cp.Problem(cp.Minimize(cp.quad_over_lin(x, d)))
+        assert prob.solve(solver=cp.SCIP, ignore_dpp=True) == pytest.approx(0.5, abs=1e-5)
+        d.value = -1.
+        prob.solve(solver=cp.SCIP, ignore_dpp=True)
+        assert prob.status == cp.INFEASIBLE
+
     def test_scip_quad_obj_binary_cross_term(self) -> None:
         """A binary product should cost just one epigraph column, not a cone lift.
 

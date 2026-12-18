@@ -735,7 +735,11 @@ Here is the complete list of solver options.
 
     ``'use_quad_obj'``
         By default, CVXPY passes the quadratic objective matrix to the SCIP
-        interface. Isolated diagonal terms on binary variables are folded
+        interface. SCIP's interface rescales continuous variables with large
+        quadratic coefficients and returns their values in the original units.
+        For ``quad_over_lin``, a nonpositive constant or a symbolic parameter
+        in the denominator keeps the domain constraint in a second-order cone.
+        Isolated diagonal terms on binary variables are folded
         directly into linear objective costs (using ``b² = b``). Uniform
         positive diagonal terms on continuous residual variables defined by
         equalities reuse those variables in a second-order cone epigraph.

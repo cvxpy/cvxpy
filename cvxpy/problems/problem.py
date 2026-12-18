@@ -76,13 +76,27 @@ def _objective_is_qp_dpp(expr) -> bool:
     from cvxpy.atoms.quad_form import QuadForm
     from cvxpy.reductions.dcp2cone.canonicalizers import CANON_METHODS
 
-    if type(expr) == cvxtypes.partial_problem():
-        return expr.is_dcp(dpp=True)
-    if type(expr) not in CANON_METHODS:
-        return all(_objective_is_qp_dpp(arg) for arg in expr.args)
-    if isinstance(expr, QuadForm):
-        return all(arg.is_dcp(dpp=True) for arg in expr.args)
-    return expr.is_dcp(dpp=True)
+    # Only affine-head nodes enter this walk. A shared subtree below a
+    # conic atom must still pass that atom's ordinary DPP check.
+    partial_problem = cvxtypes.partial_problem()
+    pending = [expr]
+    seen: set[int] = set()
+    while pending:
+        node = pending.pop()
+        if id(node) in seen:
+            continue
+        seen.add(id(node))
+        if isinstance(node, QuadForm):
+            if not all(arg.is_dcp(dpp=True) for arg in node.args):
+                return False
+        elif type(node) in CANON_METHODS or type(node) == partial_problem:
+            if not node.is_dcp(dpp=True):
+                return False
+        else:
+            pending.extend(node.args)
+    return True
+
+
 _HEADER = (
     '='*_COL_WIDTH +
     '\n' +

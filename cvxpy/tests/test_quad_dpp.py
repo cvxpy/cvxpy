@@ -371,6 +371,34 @@ def test_hermitian_param_resolve() -> None:
     _assert_allclose(resolved_solution, x.value)
 
 
+@pytest.mark.parametrize("solver", [
+    SOLVER,
+    pytest.param(cp.SCIP, marks=pytest.mark.skipif(
+        cp.SCIP not in cp.installed_solvers(), reason="SCIP is not installed.")),
+])
+def test_constant_matrix_parametric_residual(solver: str) -> None:
+    """A fixed Hessian permits a changing target in the lifted residual equality.
+
+    The unique minimizer tracks the target without rebuilding the cone program.
+    """
+    x = cp.Variable(2)
+    target = cp.Parameter(2, value=np.array([1., 2.]))
+    matrix = np.array([[2., 1.], [1., 2.]])
+    prob = cp.Problem(cp.Minimize(cp.quad_form(x - target, matrix)))
+    prob.solve(solver=solver, enforce_dpp=True)
+    assert prob.status == cp.OPTIMAL
+    _assert_allclose(x.value, target.value)
+    data, _, _ = prob.get_problem_data(solver, enforce_dpp=True)
+    assert cp.settings.P in data
+
+    target.value = np.array([4., -1.])
+    prob.solve(solver=solver, enforce_dpp=True)
+    assert prob.status == cp.OPTIMAL
+    _assert_allclose(x.value, target.value)
+    updated, _, _ = prob.get_problem_data(solver, enforce_dpp=True)
+    assert updated[cp.settings.PARAM_PROB] is data[cp.settings.PARAM_PROB]
+
+
 def test_use_quad_obj_false_param_matrix_resolve() -> None:
     """Re-solving with use_quad_obj=False must refresh parametric P factors."""
     x = cp.Variable(2)
