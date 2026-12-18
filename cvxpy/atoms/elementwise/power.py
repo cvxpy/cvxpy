@@ -441,23 +441,6 @@ class Power(Elementwise):
     def get_data(self):
         return [self._p_orig, self.max_denom]
 
-    def copy(self, args=None, id_objects=None) -> "Power":
-        """Returns a shallow copy of the Power atom.
-
-        Parameters
-        ----------
-        args : list, optional
-            The arguments to reconstruct the atom. If args=None, use the
-            current args of the atom.
-
-        Returns
-        -------
-        Power atom
-        """
-        if args is None:
-            args = self.args
-        return self._copy_label(type(self)(args[0], self._p_orig, self.max_denom))
-
     def name(self) -> str:
         return f"{type(self).__name__}({self.args[0].name()}, {self.p.value})"
 

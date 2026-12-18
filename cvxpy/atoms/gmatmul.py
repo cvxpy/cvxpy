@@ -95,6 +95,8 @@ class gmatmul(Atom):
 
     def copy(self, args=None, id_objects=None):
         """Returns a shallow copy; ``A`` is the first constructor argument."""
+        if id_objects is not None and id(self) in id_objects:
+            return id_objects[id(self)]
         args = self.args if args is None else args
         return self._copy_label(type(self)(self.A, *args))
 
