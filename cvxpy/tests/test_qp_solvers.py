@@ -76,6 +76,8 @@ def is_xpress_available():
 def _solver_marks(solver):
     """License-skip and ``knitro`` marks for a single solver."""
     marks = []
+    if solver == cp.PDLP:
+        marks.append(pytest.mark.ortools)
     if solver == cp.MOSEK and not is_mosek_available():
         marks.append(pytest.mark.skip(reason='MOSEK license not available'))
     if solver == cp.XPRESS and not is_xpress_available():
@@ -108,6 +110,11 @@ QP_PARAMS = (
        and SOLVER_MAP_CONIC[s].supports_quad_obj()
        and s != cp.KNITRO]
 )
+
+
+# PDLP supports the separable quadratic objectives in QP_PARAMS, but
+# it cannot solve fixtures with a general (non-diagonal) Hessian.
+GENERAL_QP_PARAMS = [param for param in QP_PARAMS if param.values[0] != cp.PDLP]
 
 
 # --- Solve + KKT helpers --- #
@@ -218,7 +225,7 @@ def test_square_affine(solver, use_quad_obj):
     np.testing.assert_allclose(x.value, lstsq(A, b)[0], atol=1e-1)
 
 
-@pytest.mark.parametrize("solver,use_quad_obj", QP_PARAMS)
+@pytest.mark.parametrize("solver,use_quad_obj", GENERAL_QP_PARAMS)
 def test_quad_form(solver, use_quad_obj):
     _skip_if_requires_constr(solver, use_quad_obj)
     np.random.seed(0)
@@ -232,7 +239,7 @@ def test_quad_form(solver, use_quad_obj):
     np.testing.assert_allclose(w.value, z, atol=1e-4)
 
 
-@pytest.mark.parametrize("solver,use_quad_obj", QP_PARAMS)
+@pytest.mark.parametrize("solver,use_quad_obj", GENERAL_QP_PARAMS)
 def test_rep_quad_form(solver, use_quad_obj):
     """A problem where the quad_form term is used multiple times."""
     _skip_if_requires_constr(solver, use_quad_obj)
@@ -272,7 +279,7 @@ def test_maximize_problem(solver, use_quad_obj):
     check_kkt(p, places=3)
 
 
-@pytest.mark.parametrize("solver,use_quad_obj", QP_PARAMS)
+@pytest.mark.parametrize("solver,use_quad_obj", GENERAL_QP_PARAMS)
 def test_quad_form_bound(solver, use_quad_obj):
     P = np.array([[13, 12, -2], [12, 17, 6], [-2, 6, 12]])
     q = np.array([[-22], [-14.5], [13]])
@@ -433,7 +440,7 @@ def test_equivalent_forms_1(solver, use_quad_obj):
     check_kkt(p, places=4)
 
 
-@pytest.mark.parametrize("solver,use_quad_obj", QP_PARAMS)
+@pytest.mark.parametrize("solver,use_quad_obj", GENERAL_QP_PARAMS)
 def test_equivalent_forms_2(solver, use_quad_obj):
     A, b, G, h = _equivalent_forms_setup()
     # ||Ax-b||^2 = x^T (A^T A) x - 2(A^T b)^T x + ||b||^2
@@ -448,7 +455,7 @@ def test_equivalent_forms_2(solver, use_quad_obj):
     check_kkt(p, places=4)
 
 
-@pytest.mark.parametrize("solver,use_quad_obj", QP_PARAMS)
+@pytest.mark.parametrize("solver,use_quad_obj", GENERAL_QP_PARAMS)
 def test_equivalent_forms_3(solver, use_quad_obj):
     if solver == cp.KNITRO:
         pytest.skip("KNITRO does not support matrix_frac")
