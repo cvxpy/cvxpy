@@ -94,6 +94,7 @@ class NLPsolver(Solver):
         """
         dual_vars = {}
         offset = 0
+        assert inverse_data.constraints is not None
         for constr in inverse_data.constraints:
             mult = np.asarray(mult_g[offset:offset + constr.size])
             offset += constr.size

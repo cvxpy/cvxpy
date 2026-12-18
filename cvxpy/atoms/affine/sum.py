@@ -159,31 +159,35 @@ class Sum(AxisAtom, AffAtom):
         data : [axis, keepdims] or None
             The axis and keepdims parameters of the sum expression.
         """
+        assert data is not None
         axis, keepdims = data
+        arg_shape = arg_objs[0].shape
         # Normalize tuple axes so they use the fast path when possible.
         if isinstance(axis, tuple):
-            ndim = len(arg_objs[0].shape)
+            ndim = len(arg_shape)
             axis = normalize_axis(axis, ndim)
 
         # Note: added new case for summing with n-dimensional shapes and
         # multiple axes. Previous behavior is kept in the else statement.
-        if len(arg_objs[0].shape) > 2 or axis not in {None, 0, 1}:
+        if len(arg_shape) > 2 or axis not in {None, 0, 1}:
             obj = lu.sum_entries(arg_objs[0], shape=shape, axis=axis, keepdims=keepdims)
         else:
             if axis is None:
                 obj = lu.sum_entries(arg_objs[0], shape=shape)
             elif axis == 1:
+                assert len(arg_shape) >= 2
                 if keepdims:
-                    const_shape = (arg_objs[0].shape[1], 1)
+                    const_shape = (arg_shape[1], 1)
                 else:
-                    const_shape = (arg_objs[0].shape[1],)
+                    const_shape = (arg_shape[1],)
                 ones = lu.create_const(np.ones(const_shape), const_shape)
                 obj = lu.rmul_expr(arg_objs[0], ones, shape)
             else:  # axis == 0
+                assert len(arg_shape) >= 1
                 if keepdims:
-                    const_shape = (1, arg_objs[0].shape[0])
+                    const_shape = (1, arg_shape[0])
                 else:
-                    const_shape = (arg_objs[0].shape[0],)
+                    const_shape = (arg_shape[0],)
                 ones = lu.create_const(np.ones(const_shape), const_shape)
                 obj = lu.mul_expr(ones, arg_objs[0], shape)
         return (obj, [])

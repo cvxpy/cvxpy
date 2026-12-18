@@ -14,6 +14,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 """
 
+from typing import Any
+
 import cvxpy.lin_ops.lin_op as lo
 
 
@@ -40,7 +42,7 @@ class InverseData:
         self.id2var = {var.id: var for var in varis}
         self.id2cons = {cons.id: cons for cons in problem.constraints}
         self.cons_id_map = dict()
-        self.constraints = None
+        self.constraints: list[Any] | None = None
 
     @staticmethod
     def get_var_offsets(variables):
