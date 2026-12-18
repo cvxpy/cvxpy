@@ -63,6 +63,26 @@ SolveResult = namedtuple(
 
 
 _COL_WIDTH = 79
+
+
+def _objective_is_qp_dpp(expr) -> bool:
+    """Return True if every parametric QuadForm in ``expr`` sits in the affine head.
+
+    ``Dcp2Cone`` only lowers a ``QuadForm`` to ``SymbolicQuadForm`` (which is
+    DPP-safe for parametric ``P``) when every ancestor above it is affine.
+    Any ``QuadForm`` nested below a conic atom or ``PartialProblem`` goes
+    through conic ``quad_form_canon``, which bakes in ``P.value``.
+    """
+    from cvxpy.atoms.quad_form import QuadForm
+    from cvxpy.reductions.dcp2cone.canonicalizers import CANON_METHODS
+
+    if type(expr) == cvxtypes.partial_problem():
+        return expr.is_dcp(dpp=True)
+    if type(expr) not in CANON_METHODS:
+        return all(_objective_is_qp_dpp(arg) for arg in expr.args)
+    if isinstance(expr, QuadForm):
+        return all(arg.is_dcp(dpp=True) for arg in expr.args)
+    return expr.is_dcp(dpp=True)
 _HEADER = (
     '='*_COL_WIDTH +
     '\n' +
@@ -389,9 +409,12 @@ class Problem(u.Canonical):
             if quad_form_dpp is None:
                 expr_dpp = self.is_dcp(dpp=True)
             elif quad_form_dpp == 'qp':
-                # Check objective with quad_form_dpp_scope (parametric P OK).
+                # Check objective with quad_form_dpp_scope (parametric P OK
+                # only in the affine head where Dcp2Cone emits SymbolicQuadForm).
                 with scopes.quad_form_dpp_scope():
                     obj_dpp = self.objective.is_dcp(dpp=True)
+                if obj_dpp:
+                    obj_dpp = _objective_is_qp_dpp(self.objective.expr)
                 # Constraints stay on the standard DPP path because they still
                 # canonicalize through the conic machinery.
                 constrs_dpp = all(
@@ -1408,6 +1431,9 @@ class Problem(u.Canonical):
             for c in self.constraints:
                 if c.id in solution.dual_vars:
                     c.save_dual_value(solution.dual_vars[c.id])
+                else:
+                    for dv in c.dual_variables:
+                        dv.save_value(None)
             # Eliminate confusion of problem.value versus objective.value.
             self._value = self.objective.value
         elif solution.status in s.INF_OR_UNB:

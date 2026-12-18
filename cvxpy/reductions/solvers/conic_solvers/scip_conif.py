@@ -19,11 +19,19 @@ from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
-from scipy.sparse import dok_array
+from scipy.sparse import (
+    coo_array,
+    csc_array,
+    csr_array,
+    diags_array,
+    dok_array,
+    isspmatrix_csc,
+    triu,
+)
+from scipy.sparse.csgraph import connected_components
 
 import cvxpy.settings as s
-from cvxpy import Zero
-from cvxpy.constraints import SOC, ExpCone, NonNeg
+from cvxpy.constraints import SOC
 from cvxpy.reductions.dcp2cone.cone_matrix_stuffing import ConeProg
 from cvxpy.reductions.solution import Solution, failure_solution
 from cvxpy.reductions.solvers import utilities
@@ -32,6 +40,7 @@ from cvxpy.reductions.solvers.conic_solvers.conic_solver import (
     dims_to_solver_dict,
 )
 from cvxpy.utilities.citations import CITATION_DICT
+from cvxpy.utilities.linalg import sparse_cholesky
 
 log = logging.getLogger(__name__)
 
@@ -96,43 +105,19 @@ class SCIP(ConicSolver):
         """Imports the solver."""
         import pyscipopt  # noqa: F401
 
+    def supports_quad_obj(self) -> bool:
+        """SCIP supports convex quadratic objectives via an epigraph constraint."""
+        return True
+
     def apply(self, problem: ConeProg) -> tuple[dict, dict]:
         """Returns a new problem and data for inverting the new solution."""
-
-        # Create data and inv_data objects
-        data = {}
-        inv_data = {self.VAR_ID: problem.x.id}
-        data[s.PARAM_PROB] = problem
-        data[self.DIMS] = problem.cone_dims
-        inv_data[self.DIMS] = problem.cone_dims
-
-        constr_map = problem.constr_map
-        inv_data[self.EQ_CONSTR] = constr_map[Zero]
-        inv_data[self.NEQ_CONSTR] = (
-            constr_map[NonNeg]
-            + constr_map[SOC]
-            + constr_map[s.PSD]
-            + constr_map[ExpCone]
-        )
-
-        # Apply parameter values.
-        # Obtain A, b such that Ax + s = b, s \in cones.
-        c, d, A, b = problem.apply_parameters()
-        data[s.C] = c
-        inv_data[s.OFFSET] = d
-        data[s.A] = -A
-        data[s.B] = b
-        # return data, inv_data
-
-        # data, inv_data = super(SCIP, self).apply(problem)
+        data, inv_data = super().apply(problem)
         variables = problem.x
 
         # Use of sets here is minor lift to speed up get_variable_type(...) below.
         data[s.BOOL_IDX] = set(int(t[0]) for t in variables.boolean_idx)
         data[s.INT_IDX] = set(int(t[0]) for t in variables.integer_idx)
         inv_data['is_mip'] = data[s.BOOL_IDX] or data[s.INT_IDX]
-        data[s.LOWER_BOUNDS] = problem.lower_bounds
-        data[s.UPPER_BOUNDS] = problem.upper_bounds
 
         # Add initial guess. NaN marks entries the user did not provide.
         data['init_value'] = utilities.stack_vals(problem.variables, np.nan)
@@ -186,13 +171,22 @@ class SCIP(ConicSolver):
 
         model = Model()
         model.redirectOutput()
+        # Select quadratic formulation before _define_data converts data[s.A] to DOK.
+        quad_selection = self._select_quad_obj(data)
         A, b, c, dims = self._define_data(data)
+        if quad_selection is not None and quad_selection[0]:
+            c = np.array(c, dtype=float, copy=True)
+            for var_idx, delta_obj in quad_selection[0]:
+                c[var_idx] += delta_obj
         variables = self._create_variables(model, data, c)
+        has_quad_obj = self._add_quad_obj(model, variables, quad_selection)
         if warm_start:
             self._set_initial_solution(model, variables, data)
         constraints = self._add_constraints(model, variables, A, b, dims)
-        self._set_params(model, verbose, solver_opts, data, dims)
-        solution = self._solve(model, variables, constraints, data, dims)
+        is_mip = bool(data[s.BOOL_IDX] or data[s.INT_IDX])
+        is_lp = not (is_mip or dims[s.SOC_DIM] or has_quad_obj)
+        self._set_params(model, verbose, solver_opts, is_lp, is_mip)
+        solution = self._solve(model, variables, constraints, dims, is_lp)
 
         return solution
 
@@ -228,6 +222,424 @@ class SCIP(ConicSolver):
                 )
             )
         return variables
+
+    _DENSE_FACTOR_MAX_DIM = 16
+
+    @staticmethod
+    def _epigraph_scale(raw_scale: float) -> float:
+        """Keep O(1) constraints unscaled; rescale only extreme coefficients."""
+        if raw_scale < 1e-2 or raw_scale > 1e6:
+            return raw_scale
+        return 1.0
+
+    @classmethod
+    def _factor_small_dense_psd(
+            cls,
+            n: int,
+            lr: np.ndarray,
+            lc: np.ndarray,
+            c_vals: np.ndarray,
+    ) -> tuple[float, Any] | None:
+        """Factor a small positive-definite block with dense equilibrated Cholesky.
+
+        Falls back to ``None`` (letting the caller try ``sparse_cholesky``) if
+        the block has a non-positive diagonal or is numerically singular.
+        """
+        A_dense = np.zeros((n, n), dtype=float)
+        half_vals = 0.5 * c_vals
+        A_dense[lr, lc] = half_vals
+        A_dense[lc, lr] = half_vals
+        diag = np.diag(A_dense)
+        if not np.all(diag > 0.0):
+            return None
+        block_scale = cls._epigraph_scale(float(np.max(diag)))
+        scale = np.sqrt(diag)
+        inv_scale = 1.0 / scale
+        A_scaled = A_dense * np.outer(inv_scale, inv_scale)
+        A_scaled = 0.5 * (A_scaled + A_scaled.T)
+        try:
+            L = np.linalg.cholesky(A_scaled)
+        except np.linalg.LinAlgError:
+            return None
+        norm_scale = scale / np.sqrt(block_scale)
+        return block_scale, csr_array(L.T * norm_scale[None, :])
+
+    @staticmethod
+    def _detect_residual_soc(
+            data: dict[str, Any],
+            rows: np.ndarray,
+            cols: np.ndarray,
+            vals: np.ndarray,
+    ) -> float | None:
+        """Return ``0.5 * vals[0]`` if a diagonal continuous block represents residuals.
+
+        Matches canonicalized least-squares residual costs ``0.5 * v0 * sum(r_i^2)``
+        where each continuous column ``r_i`` appears exactly once in ``A``, in a
+        distinct equality row that also references at least one other variable.
+        """
+        if rows.size < 2 or not np.all(rows == cols):
+            return None
+        if not (np.all(vals > 0.0) and np.allclose(vals, vals[0], rtol=1e-12, atol=0.0)):
+            return None
+        bool_idx = data[s.BOOL_IDX]
+        int_idx = data[s.INT_IDX]
+        if (bool_idx or int_idx) and any(
+            int(i) in bool_idx or int(i) in int_idx for i in rows
+        ):
+            return None
+        A = data.get(s.A)
+        dims = data.get(s.DIMS)
+        if A is None or dims is None:
+            return None
+        eq_dim = dims_to_solver_dict(dims)[s.EQ_DIM]
+        if eq_dim < rows.size:
+            return None
+        A_csc = A if (isinstance(A, csc_array) or isspmatrix_csc(A)) else csc_array(A)
+        if A_csc.nnz == 0:
+            return None
+        if np.any(A_csc.data == 0.0):
+            A_csc = A_csc.copy()
+            A_csc.eliminate_zeros()
+        if np.any(A_csc.indptr[rows + 1] - A_csc.indptr[rows] != 1):
+            return None
+        eq_rows = A_csc.indices[A_csc.indptr[rows]]
+        if np.any(eq_rows >= eq_dim) or np.unique(eq_rows).size != rows.size:
+            return None
+        eq_nz = A_csc.indices[A_csc.indices < eq_dim]
+        row_counts = np.bincount(eq_nz, minlength=eq_dim)
+        if not np.any(row_counts[eq_rows] >= 2):
+            return None
+        return float(0.5 * vals[0])
+
+    @classmethod
+    def _factor_psd_block(cls, A_comp: Any) -> tuple[float, Any] | None:
+        """Factor ``A_comp = block_scale * (F^T F)`` with diagonal equilibration."""
+        diag = A_comp.diagonal()
+        if not np.all(diag > 0.0):
+            return None
+        block_scale = cls._epigraph_scale(float(np.max(diag)))
+        scale = np.sqrt(diag)
+        inv_scale = 1.0 / scale
+        A_scaled = diags_array(inv_scale) @ A_comp @ diags_array(inv_scale)
+        A_scaled = 0.5 * (A_scaled + A_scaled.T)
+        try:
+            sign, L_s, perm = sparse_cholesky(A_scaled)
+        except ValueError:
+            return None
+        if sign > 0 and L_s.shape[1] > 0:
+            norm_scale = scale / np.sqrt(block_scale)
+            return block_scale, (L_s[perm, :].T @ diags_array(norm_scale)).tocsr()
+        return None
+
+    @classmethod
+    def _select_quad_obj(cls, data: dict[str, Any]) -> tuple | None:
+        """Partition ``data[s.P]`` into scaled direct blocks and factored SOC blocks.
+
+        Choose the formulation from the current numerical coefficients, not
+        the original expression or a cached sparsity pattern. Diagonal terms
+        and connected components whose cross terms are all binary–binary stay
+        direct so SCIP can exploit separability and binary linearization;
+        direct components are grouped by order-of-magnitude scale and
+        normalized onto their epigraph objective so tiny coefficients (e.g.
+        ``1e-8``) keep ``O(1)`` quadratic constraint coefficients. Each
+        connected component with a non-binary cross term is factored
+        independently with diagonal equilibration so independent blocks or
+        variables at different scales cannot drop small pivots.
+
+        This is a performance heuristic, not a guarantee. If no positive
+        factor is obtained for a component, its terms fall back to the direct
+        form. In contrast, ``use_quad_obj=False`` constructs cones upstream,
+        without passing P.
+
+        Returns ``None`` if ``P`` has no nonzero terms, otherwise
+        ``(binary_linear, direct_blocks, factored_blocks, residual_soc_blocks)``
+        where:
+        - ``binary_linear`` is a list of ``(var_idx, delta_obj)`` pairs for
+          isolated diagonal binary terms (exact ``b_i^2 == b_i``),
+        - each direct block is ``(rows, cols, vals, scale)``,
+        - each factored block is ``(comp_vars, F, scale)`` with
+          ``scale * (F.T @ F) == 0.5 * P_comp``, and
+        - each residual SOC block is ``(var_indices, scale)`` reusing existing
+          residual variables directly in a unit-coefficient SCIP SOC.
+        """
+        P = data.get(s.P)
+        if P is None or P.nnz == 0:
+            return None
+
+        # The two triangles contribute once in total; only the diagonal
+        # still needs the objective's factor of 1/2 in the direct form.
+        P_sym = 0.5 * (P + P.T)
+        P_coo = triu(P_sym, format="coo")
+        nz = P_coo.data != 0.0
+        if not np.any(nz):
+            return None
+
+        rows = P_coo.row[nz]
+        cols = P_coo.col[nz]
+        vals = P_coo.data[nz]
+
+        bool_idx = data[s.BOOL_IDX]
+        # Isolated diagonal binary entries satisfy b_i^2 == b_i exactly and can
+        # be folded into the linear objective without an epigraph constraint.
+        binary_linear: list[tuple[int, float]] = []
+        if bool_idx:
+            off_diag = rows != cols
+            coupled_vars = set(
+                np.concatenate([rows[off_diag], cols[off_diag]]).tolist()
+            )
+            iso_bin_mask = np.array(
+                [
+                    i == j and int(i) in bool_idx and int(i) not in coupled_vars
+                    for i, j in zip(rows, cols)
+                ],
+                dtype=bool,
+            )
+            if np.any(iso_bin_mask):
+                binary_linear = [
+                    (int(i), 0.5 * float(v))
+                    for i, v in zip(rows[iso_bin_mask], vals[iso_bin_mask])
+                ]
+                keep = ~iso_bin_mask
+                if not np.any(keep):
+                    return (binary_linear, [], [], [])
+                rows = rows[keep]
+                cols = cols[keep]
+                vals = vals[keep]
+
+        # Actual quadratic coefficients in 0.5 * x^T P x.
+        coeffs = np.where(rows == cols, 0.5 * vals, vals)
+        abs_coeffs = np.abs(coeffs)
+        max_coeff = float(np.max(abs_coeffs))
+        min_coeff = float(np.min(abs_coeffs))
+
+        has_coupled_nonbinary = any(
+            i != j and (int(i) not in bool_idx or int(j) not in bool_idx)
+            for i, j in zip(rows, cols)
+        )
+        # Fast path: no coupled non-binary terms and all coefficients within
+        # four orders of magnitude -> a single residual SOC or direct epigraph.
+        if not has_coupled_nonbinary and max_coeff <= 1e4 * min_coeff:
+            res_scale = cls._detect_residual_soc(data, rows, cols, vals)
+            if res_scale is not None:
+                return (binary_linear, [], [], [(rows, res_scale)])
+            return (
+                binary_linear,
+                [(rows, cols, vals, cls._epigraph_scale(max_coeff))],
+                [],
+                [],
+            )
+
+        active = np.unique(np.concatenate([rows, cols]))
+        local_rows = np.searchsorted(active, rows)
+        local_cols = np.searchsorted(active, cols)
+        adj = coo_array(
+            (np.ones(rows.size, dtype=np.int8), (local_rows, local_cols)),
+            shape=(active.size, active.size),
+        )
+        n_comp, labels = connected_components(adj, directed=False)
+        edge_comp = labels[local_rows]
+
+        direct_buckets: dict[
+            int, tuple[list[np.ndarray], list[np.ndarray], list[np.ndarray], float]
+        ] = {}
+        factored_blocks: list[tuple[np.ndarray, Any, float]] = []
+
+        for comp_id in range(n_comp):
+            mask = edge_comp == comp_id
+            c_rows = rows[mask]
+            c_cols = cols[mask]
+            c_vals = vals[mask]
+            comp_has_nonbinary = any(
+                i != j and (int(i) not in bool_idx or int(j) not in bool_idx)
+                for i, j in zip(c_rows, c_cols)
+            )
+            if comp_has_nonbinary:
+                comp_vars = active[labels == comp_id]
+                lr = np.searchsorted(comp_vars, c_rows)
+                lc = np.searchsorted(comp_vars, c_cols)
+                factored = None
+                if comp_vars.size <= cls._DENSE_FACTOR_MAX_DIM:
+                    factored = cls._factor_small_dense_psd(
+                        comp_vars.size, lr, lc, c_vals
+                    )
+                if factored is None:
+                    off = lr != lc
+                    sym_r = np.concatenate([lr, lc[off]])
+                    sym_c = np.concatenate([lc, lr[off]])
+                    sym_v = 0.5 * np.concatenate([c_vals, c_vals[off]])
+                    A_comp = coo_array(
+                        (sym_v, (sym_r, sym_c)),
+                        shape=(comp_vars.size, comp_vars.size),
+                    ).tocsc()
+                    factored = cls._factor_psd_block(A_comp)
+                if factored is not None:
+                    block_scale, F_comp = factored
+                    factored_blocks.append((comp_vars, F_comp, block_scale))
+                    continue
+
+            comp_scale = float(np.max(abs_coeffs[mask]))
+            bucket = int(np.floor(np.log10(comp_scale) / 4.0))
+            if bucket not in direct_buckets:
+                direct_buckets[bucket] = ([c_rows], [c_cols], [c_vals], comp_scale)
+            else:
+                b_rows, b_cols, b_vals, b_scale = direct_buckets[bucket]
+                b_rows.append(c_rows)
+                b_cols.append(c_cols)
+                b_vals.append(c_vals)
+                if comp_scale > b_scale:
+                    direct_buckets[bucket] = (b_rows, b_cols, b_vals, comp_scale)
+
+        direct_blocks: list[tuple[np.ndarray, np.ndarray, np.ndarray, float]] = []
+        residual_soc_blocks: list[tuple[np.ndarray, float]] = []
+        for b_rows, b_cols, b_vals, b_scale in direct_buckets.values():
+            m_rows = b_rows[0] if len(b_rows) == 1 else np.concatenate(b_rows)
+            m_cols = b_cols[0] if len(b_cols) == 1 else np.concatenate(b_cols)
+            m_vals = b_vals[0] if len(b_vals) == 1 else np.concatenate(b_vals)
+            res_scale = cls._detect_residual_soc(data, m_rows, m_cols, m_vals)
+            if res_scale is not None:
+                residual_soc_blocks.append((m_rows, res_scale))
+            else:
+                direct_blocks.append(
+                    (m_rows, m_cols, m_vals, cls._epigraph_scale(b_scale))
+                )
+        return (binary_linear, direct_blocks, factored_blocks, residual_soc_blocks)
+
+    def _add_quad_obj(
+            self,
+            model: ScipModel,
+            variables: list,
+            selection: tuple | None,
+    ) -> bool:
+        """Add epigraph constraint(s) for the non-linearized quadratic terms.
+
+        Returns True if any nonlinear constraint was added.
+        """
+        if selection is None:
+            return False
+
+        _, direct_blocks, factored_blocks, residual_soc_blocks = selection
+        for block_idx, (rows, cols, vals, scale) in enumerate(direct_blocks):
+            self._add_direct_quad_obj(
+                model, variables, rows, cols, vals, scale, block_idx
+            )
+        for block_idx, (comp_vars, F_comp, scale) in enumerate(factored_blocks):
+            self._add_factored_soc_quad_obj(
+                model, variables, comp_vars, F_comp, scale, block_idx
+            )
+        for block_idx, (var_indices, scale) in enumerate(residual_soc_blocks):
+            self._add_residual_soc_quad_obj(
+                model, variables, var_indices, scale, block_idx
+            )
+        return bool(direct_blocks or factored_blocks or residual_soc_blocks)
+
+    def _add_residual_soc_quad_obj(
+            self,
+            model: ScipModel,
+            variables: list,
+            var_indices: np.ndarray,
+            scale: float,
+            block_idx: int = 0,
+    ) -> None:
+        """Emit ``sum(r_i^2) <= t`` with objective ``scale * t`` reusing ``r_i``."""
+        from pyscipopt.scip import quicksum
+
+        prefix = "quad_obj" if block_idx == 0 else f"quad_obj_{block_idx}"
+        t = model.addVar(
+            obj=scale,
+            name=f"{prefix}_res_soc_t",
+            vtype=VariableTypes.CONTINUOUS,
+            lb=0.0,
+            ub=None,
+        )
+        s0 = model.addVar(
+            obj=0.0,
+            name=f"{prefix}_res_s0",
+            vtype=VariableTypes.CONTINUOUS,
+            lb=0.0,
+            ub=None,
+        )
+        s1 = model.addVar(
+            obj=0.0,
+            name=f"{prefix}_res_s1",
+            vtype=VariableTypes.CONTINUOUS,
+            lb=None,
+            ub=None,
+        )
+        model.addCons(s0 == 0.5 * t + 0.5)
+        model.addCons(s1 == 0.5 * t - 0.5)
+        lhs = s1 * s1 + quicksum(
+            variables[int(i)] * variables[int(i)] for i in var_indices
+        )
+        model.addCons(lhs <= s0 * s0)
+
+    def _add_direct_quad_obj(
+            self,
+            model: ScipModel,
+            variables: list,
+            rows: np.ndarray,
+            cols: np.ndarray,
+            vals: np.ndarray,
+            scale: float = 1.0,
+            block_idx: int = 0,
+    ) -> None:
+        """Add ``(0.5 / scale) * x^T P x <= t`` with objective ``scale * t``."""
+        from pyscipopt.scip import Expr, Term
+
+        inv_scale = 1.0 / scale
+        terms = {
+            Term(variables[int(i)], variables[int(j)]): (
+                (0.5 * float(val) if i == j else float(val)) * inv_scale
+            )
+            for i, j, val in zip(rows, cols, vals)
+        }
+        name = "quad_obj_t" if block_idx == 0 else f"quad_obj_t_{block_idx}"
+        epigraph_lb = (
+            0.0 if (np.all(rows == cols) and np.all(vals >= 0.0)) else None
+        )
+        epigraph = model.addVar(
+            obj=scale,
+            name=name,
+            vtype=VariableTypes.CONTINUOUS,
+            lb=epigraph_lb,
+            ub=None,
+        )
+        terms[Term(epigraph)] = -1.0
+        model.addCons(Expr(terms) <= 0.0)
+
+    def _add_factored_soc_quad_obj(
+            self,
+            model: ScipModel,
+            variables: list,
+            comp_vars: np.ndarray,
+            F: Any,
+            scale: float = 1.0,
+            block_idx: int = 0,
+    ) -> None:
+        """Emit ``||F x_comp||_2^2 <= t`` with objective ``scale * t`` as a SCIP SOC."""
+        from pyscipopt.scip import quicksum
+
+        prefix = "quad_obj" if block_idx == 0 else f"quad_obj_{block_idx}"
+        t = model.addVar(
+            obj=scale,
+            name=f"{prefix}_soc_t",
+            vtype=VariableTypes.CONTINUOUS,
+            lb=0.0,
+            ub=None,
+        )
+        # s0 >= 0 and s0^2 - s1^2 = t, so ||(F x, s1)|| <= s0
+        # is equivalent to ||F x||^2 <= t, including for rectangular F.
+        exprs = [0.5 * t + 0.5, 0.5 * t - 0.5]
+        names = [f"{prefix}_s0", f"{prefix}_s1"]
+        for r in range(F.shape[0]):
+            start, end = F.indptr[r], F.indptr[r + 1]
+            exprs.append(
+                quicksum(
+                    float(val) * variables[int(comp_vars[int(col)])]
+                    for col, val in zip(F.indices[start:end], F.data[start:end])
+                )
+            )
+            names.append(f"{prefix}_y_{r}")
+        _add_soc_from_exprs(model, exprs, names)
 
     def _set_initial_solution(
             self, model: ScipModel, variables: list, data: dict[str, Any]
@@ -309,8 +721,8 @@ class SCIP(ConicSolver):
             model: ScipModel,
             verbose: bool,
             solver_opts: dict | None,
-            data: dict[str, Any],
-            dims: dict[str, int | list],
+            is_lp: bool,
+            is_mip: bool,
     ) -> None:
         """Set model solve parameters."""
         from pyscipopt import SCIP_PARAMSETTING
@@ -319,15 +731,27 @@ class SCIP(ConicSolver):
         hide_output = not verbose
         model.hideOutput(hide_output)
 
-        # General kwarg params
-        scip_params = solver_opts.pop("scip_params", {})
-        if solver_opts:
+        if not (is_lp or is_mip):
+            # CVXPY conic problems have convex relaxations; SCIP's nonconvex
+            # multistart heuristic adds redundant IPOPT solves on top of subnlp.
             try:
-                model.setParams(solver_opts)
+                model.setParam("heuristics/multistart/freq", -1)
+            except KeyError:
+                pass
+
+        # Copy caller dict so CVXPY-only keys are not mutated out of it.
+        opts = dict(solver_opts) if solver_opts else {}
+        opts.pop("use_quad_obj", None)
+
+        # General kwarg params
+        scip_params = opts.pop("scip_params", {})
+        if opts:
+            try:
+                model.setParams(opts)
             except KeyError as e:
                 raise KeyError(
                     "One or more solver params in {} are not valid: {}".format(
-                        list(solver_opts.keys()),
+                        list(opts.keys()),
                         e,
                     )
                 )
@@ -344,9 +768,7 @@ class SCIP(ConicSolver):
                     )
                 )
 
-        is_mip = data[s.BOOL_IDX] or data[s.INT_IDX]
-        has_soc_constr = len(dims[s.SOC_DIM]) > 0
-        if not (is_mip or has_soc_constr):
+        if is_lp:
             # These settings are needed  to allow the dual to be calculated
             model.setPresolve(SCIP_PARAMSETTING.OFF)
             model.setHeuristics(SCIP_PARAMSETTING.OFF)
@@ -357,8 +779,8 @@ class SCIP(ConicSolver):
             model: ScipModel,
             variables: list,
             constraints: list,
-            data: dict[str, Any],
             dims: dict[str, int | list],
+            is_lp: bool,
     ) -> dict[str, Any]:
         """Solve and return a solution if one exists."""
 
@@ -387,17 +809,18 @@ class SCIP(ConicSolver):
             else:
                 solution["value"] = model.getObjVal()
 
-            is_mip = data[s.BOOL_IDX] or data[s.INT_IDX]
-            has_soc_constr = len(dims[s.SOC_DIM]) > 0
-            if not (is_mip or has_soc_constr):
+            if is_lp:
                 # Not the following code calculating the dual values does not
                 # always return the correct values, see tests `test_scip_lp_2`
                 # and `test_scip_socp_1`.
                 vals = []
 
-                # Get linear duals.
+                # Get linear duals. Preserve row alignment for empty rows
+                # (stored as None) so EQ_DUAL / INEQ_DUAL match EQ_DIM / LEQ_DIM.
                 for lc in constraints:
-                    if lc is not None and lc.isLinear():
+                    if lc is None:
+                        vals.append(0.0)
+                    elif lc.isLinear():
                         dual = model.getDualsolLinear(lc)
                         vals.append(dual)
 
@@ -483,39 +906,11 @@ class SCIP(ConicSolver):
             except Exception:
                 pass
 
-        # Make a variable and equality constraint for each term.
-        soc_vars = []
-        for i in rows:
-            lb = 0 if len(soc_vars) == 0 else None
-            var = model.addVar(
-                obj=0,
-                name="soc_t_%d" % i,
-                vtype=VariableTypes.CONTINUOUS,
-                lb=lb,
-                ub=None,
-            )
-            soc_vars.append(var)
-
         lin_expr_list = [
             b[i] - quicksum(coeff * var for coeff, var in expr_list[i])
             for i in rows
         ]
-
-        new_lin_constrs = [
-            model.addCons(soc_vars[i] == lin_expr_list[i])
-            for i, _ in enumerate(lin_expr_list)
-        ]
-
-        # Interesting because only <=?
-        t_term = soc_vars[0] * soc_vars[0]
-        x_term = quicksum([var * var for var in soc_vars[1:]])
-        constraint = model.addCons(x_term <= t_term)
-
-        return (
-            constraint,
-            new_lin_constrs,
-            soc_vars,
-        )
+        return _add_soc_from_exprs(model, lin_expr_list, ["soc_t_%d" % i for i in rows])
 
     def cite(self, data):
         """Returns bibtex citation for the solver.
@@ -526,6 +921,34 @@ class SCIP(ConicSolver):
             Data generated via an apply call.
         """
         return CITATION_DICT["SCIP"]
+
+
+def _add_soc_from_exprs(
+    model: ScipModel,
+    exprs: list,
+    var_names: list[str],
+) -> tuple:
+    """Bind affine expressions to auxiliary variables and add ``sum(v[1:]^2) <= v[0]^2``."""
+    from pyscipopt.scip import quicksum
+
+    soc_vars = [
+        model.addVar(
+            obj=0.0,
+            name=name,
+            vtype=VariableTypes.CONTINUOUS,
+            lb=0.0 if idx == 0 else None,
+            ub=None,
+        )
+        for idx, name in enumerate(var_names)
+    ]
+    lin_constrs = [
+        model.addCons(var == expr)
+        for var, expr in zip(soc_vars, exprs)
+    ]
+    soc_constr = model.addCons(
+        quicksum(var * var for var in soc_vars[1:]) <= soc_vars[0] * soc_vars[0]
+    )
+    return soc_constr, lin_constrs, soc_vars
 
 def get_variable_type(n: int, data: dict[str, Any]) -> str:
     """Given an index n, and a set of data,

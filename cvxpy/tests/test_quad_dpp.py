@@ -369,3 +369,50 @@ def test_hermitian_param_resolve() -> None:
     assert not np.allclose(first_solution, resolved_solution, atol=RTOL)
     _solve(prob, use_quad_obj=False)
     _assert_allclose(resolved_solution, x.value)
+
+
+def test_use_quad_obj_false_param_matrix_resolve() -> None:
+    """Re-solving with use_quad_obj=False must refresh parametric P factors."""
+    x = cp.Variable(2)
+    P = cp.Parameter((2, 2), PSD=True, value=np.eye(2))
+    prob = cp.Problem(cp.Minimize(cp.quad_form(x, P) - 2 * cp.sum(x)))
+
+    _solve(prob, use_quad_obj=False)
+    _assert_allclose(x.value, [1.0, 1.0])
+
+    P.value = 4 * np.eye(2)
+    _solve(prob, use_quad_obj=False)
+    _assert_allclose(x.value, [0.25, 0.25])
+
+
+def test_nested_quad_form_in_objective_not_dpp_and_resolves() -> None:
+    """Parametric quad_form nested below a conic atom is not QP-DPP and updates."""
+    x = cp.Variable(2, bounds=(0, 1))
+    p_nested = cp.Parameter((2, 2), PSD=True, value=np.diag([2.0, 1.0]))
+    prob_nested = cp.Problem(
+        cp.Minimize(cp.maximum(cp.quad_form(x, p_nested), 0.01)),
+        [cp.sum(x) == 1],
+    )
+    assert not prob_nested.is_dpp("dcp", quad_form_dpp="qp")
+
+    _solve(prob_nested)
+    _assert_allclose(x.value, [1 / 3, 2 / 3])
+
+    p_nested.value = np.diag([1.0, 9.0])
+    _solve(prob_nested)
+    _assert_allclose(x.value, [0.9, 0.1])
+
+    p_top = cp.Parameter((2, 2), PSD=True, value=np.eye(2))
+    p_nested.value = np.diag([2.0, 1.0])
+    prob_mixed = cp.Problem(
+        cp.Minimize(cp.quad_form(x, p_top) + cp.maximum(cp.quad_form(x, p_nested), 0.01)),
+        [cp.sum(x) == 1],
+    )
+    assert not prob_mixed.is_dpp("dcp", quad_form_dpp="qp")
+
+    _solve(prob_mixed)
+    _assert_allclose(x.value, [2 / 5, 3 / 5])
+
+    p_nested.value = np.diag([1.0, 9.0])
+    _solve(prob_mixed)
+    _assert_allclose(x.value, [5 / 6, 1 / 6])

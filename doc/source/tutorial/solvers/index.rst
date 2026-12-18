@@ -733,6 +733,27 @@ Here is the complete list of solver options.
 .. info:: SCIP_ options:
     :collapsible:
 
+    ``'use_quad_obj'``
+        By default, CVXPY passes the quadratic objective matrix to the SCIP
+        interface. Isolated diagonal terms on binary variables are folded
+        directly into linear objective costs (using ``b² = b``). Uniform
+        positive diagonal terms on continuous residual variables defined by
+        equalities reuse those variables in a second-order cone epigraph.
+        Remaining diagonal terms and connected components whose cross terms
+        involve only pairs of binary variables use a direct quadratic epigraph;
+        components with non-binary cross terms are factored independently
+        into second-order cone epigraphs. This choice is a performance
+        heuristic applied to the canonical variables, which may include
+        auxiliary variables. SCIP does not provide LP duals for either
+        nonlinear formulation.
+
+        Pass ``use_quad_obj=False`` directly to ``solve`` to construct
+        the cones during canonicalization instead. This is a CVXPY option,
+        not a member of ``scip_params``. For continuous nonlinear problems
+        (QPs and SOCPs without integer variables), CVXPY disables SCIP's
+        nonconvex ``heuristics/multistart/freq`` heuristic by default; pass
+        ``scip_params={"heuristics/multistart/freq": 0}`` to override it.
+
     ``'scip_params'`` a dictionary of SCIP optional parameters, a full list of parameters with defaults is listed `here <https://www.scipopt.org/doc-5.0.1/html/PARAMETERS.php>`_.
 
 .. info:: `SCIPY`_ options:

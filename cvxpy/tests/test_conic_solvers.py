@@ -2892,8 +2892,10 @@ class TestNAG(BaseTest):
         assert "P" not in data[0]
 
 
-@unittest.skipUnless("SCIP" in INSTALLED_SOLVERS, "SCIP is not installed.")
-class TestSCIP(unittest.TestCase):
+# We can't inherit from unittest.TestCase since we access some advanced pytest features.
+# As a result, we use the pytest skipif decorator instead of unittest.skipUnless.
+@pytest.mark.skipif("SCIP" not in INSTALLED_SOLVERS, reason="SCIP is not installed.")
+class TestSCIP:
 
     def test_scip_lp_0(self) -> None:
         StandardTestLPs.test_lp_0(solver="SCIP")
@@ -2936,7 +2938,7 @@ class TestSCIP(unittest.TestCase):
             [cp.sum(w) == 1, w >= 0],
         )
         problem.solve(solver="SCIP")
-        self.assertEqual(problem.status, cp.OPTIMAL)
+        assert problem.status == cp.OPTIMAL
 
     def test_scip_mi_lp_0(self) -> None:
         StandardTestLPs.test_mi_lp_0(solver="SCIP")
@@ -3140,6 +3142,676 @@ class TestSCIP(unittest.TestCase):
 
     def test_scip_lp_bound_attr(self) -> None:
         StandardTestLPs.test_lp_bound_attr(solver='SCIP', duals=False)
+
+    def test_scip_quad_obj_retains_p_and_fallback_toggle(self) -> None:
+        """Retain P without an auxiliary SOC by default; fall back to SOC when disabled."""
+        x = cp.Variable(2, integer=True)
+        prob = cp.Problem(cp.Minimize(cp.sum_squares(x)), [cp.sum(x) == 2])
+
+        data_quad, _, _ = prob.get_problem_data(cp.SCIP)
+        assert not data_quad[cp.settings.DIMS].soc
+        assert data_quad[cp.settings.P].nnz == 2
+
+        data_soc, _, _ = prob.get_problem_data(cp.SCIP, solver_opts={"use_quad_obj": False})
+        assert data_soc[cp.settings.DIMS].soc == [4]
+        assert cp.settings.P not in data_soc
+
+        val_quad = prob.solve(solver=cp.SCIP, use_quad_obj=True)
+        assert prob.status == cp.OPTIMAL
+        assert prob.solution.opt_val == pytest.approx(2.0, abs=1e-5)
+        x_quad = np.array(x.value)
+        val_soc = prob.solve(solver=cp.SCIP, use_quad_obj=False)
+        assert prob.status == cp.OPTIMAL
+        assert val_quad == pytest.approx(2.0, abs=1e-5)
+        assert val_soc == pytest.approx(2.0, abs=1e-5)
+        assert np.sum(x_quad) == pytest.approx(2.0, abs=1e-5)
+
+    def test_scip_quad_obj_binary_cross_term(self) -> None:
+        """A binary product should cost just one epigraph column, not a cone lift.
+
+        With one bit set the cost is positive. With both set the cross
+        term makes it negative, so omitting it changes the optimizer.
+        """
+        x = cp.Variable(2, boolean=True)
+        q = np.array([[2., -1.], [-1., 2.]])
+        prob = cp.Problem(cp.Minimize(cp.quad_form(x, q) - 1.5 * cp.sum(x)))
+        data, chain, _ = prob.get_problem_data(cp.SCIP)
+        raw = chain.solve_via_data(prob, data)
+        assert raw["status"] == cp.OPTIMAL
+        assert raw["model"].getNVars(transformed=False) == 3
+        np.testing.assert_allclose(raw["primal"], [1., 1.], atol=1e-6)
+        assert raw["value"] == pytest.approx(-1., abs=1e-6)
+
+    def test_scip_quad_obj_changing_coupling(self) -> None:
+        """Adding a binary-continuous product on a cached solve changes the lift.
+
+        At the optimal first bit of one, the second coordinate minimizes
+        y² - 1.5y initially and 2y² - 3.5y after the matrix update.
+        """
+        x = cp.Variable(2, boolean=[(0,)], bounds=(0, 1))
+        q = cp.Parameter((2, 2), PSD=True, value=np.eye(2))
+        prob = cp.Problem(cp.Minimize(cp.quad_form(x, q) - 2.5 * x[0] - 1.5 * x[1]))
+
+        prob.solve(solver=cp.SCIP, enforce_dpp=True)
+        assert prob.status == cp.OPTIMAL
+        assert prob.solver_stats.extra_stats["model"].getNVars(transformed=False) == 3
+        np.testing.assert_allclose(x.value, [1., 0.75], atol=1e-3)
+
+        q.value = np.array([[2., -1.], [-1., 2.]])
+        prob.solve(solver=cp.SCIP, enforce_dpp=True)
+        assert prob.status == cp.OPTIMAL
+        assert prob.solver_stats.extra_stats["model"].getNVars(transformed=False) > 3
+        np.testing.assert_allclose(x.value, [1., 0.875], atol=1e-3)
+
+    @pytest.mark.parametrize("use_quad_obj", [True, False], ids=["retained", "soc"])
+    def test_scip_quad_obj_coupled_integer_enumeration(self, use_quad_obj: bool) -> None:
+        """Check half factor, symmetric cross term, linear cost, and offset via enumeration."""
+        x = cp.Variable(2, integer=True)
+        q = np.array([[4.0, 1.5], [1.5, 3.0]])
+        c = np.array([5.3, 4.1])
+        obj = 0.5 * cp.quad_form(x, q) - c @ x + 7.0
+        prob = cp.Problem(cp.Minimize(obj), [x >= 0, x <= 3])
+        oracle = min(
+            2.0 * a * a + 1.5 * a * b + 1.5 * b * b - 5.3 * a - 4.1 * b + 7.0
+            for a in range(4)
+            for b in range(4)
+        )
+        val = prob.solve(solver=cp.SCIP, use_quad_obj=use_quad_obj)
+        assert prob.status == cp.OPTIMAL
+        # Problem.value re-evaluates the expression and can mask a lost offset.
+        assert prob.solution.opt_val == pytest.approx(oracle, abs=1e-5)
+        assert val == pytest.approx(oracle, abs=1e-5)
+        assert x.value.shape == (2,)
+
+    @pytest.mark.parametrize(
+        ("q_mat", "c_vec"),
+        [
+            pytest.param(np.diag([3.0, 2.0]), np.array([4.0, 3.0]), id="diagonal"),
+            pytest.param(np.array([[4.0, 1.5], [1.5, 3.0]]), np.array([5.3, 4.1]), id="coupled"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        ("sense", "sign"),
+        [
+            pytest.param(cp.Minimize, 1.0, id="minimize"),
+            pytest.param(cp.Maximize, -1.0, id="maximize"),
+        ],
+    )
+    @pytest.mark.parametrize("use_quad_obj", [True, False], ids=["retained", "soc"])
+    def test_scip_quad_obj_minimize_and_maximize_parity(
+        self, q_mat: np.ndarray, c_vec: np.ndarray, sense, sign: float, use_quad_obj: bool
+    ) -> None:
+        """Minimize and maximize senses recover the enumerated integer optimum on both routes."""
+        x = cp.Variable(2, integer=True, bounds=(0, 3))
+        expr = 0.5 * cp.quad_form(x, q_mat) - c_vec @ x + 5.0
+        prob = cp.Problem(sense(sign * expr))
+        min_oracle = min(
+            0.5 * (q_mat[0, 0] * a * a + 2.0 * q_mat[0, 1] * a * b + q_mat[1, 1] * b * b)
+            - c_vec[0] * a
+            - c_vec[1] * b
+            + 5.0
+            for a in range(4)
+            for b in range(4)
+        )
+        expected = sign * min_oracle
+        val = prob.solve(solver=cp.SCIP, use_quad_obj=use_quad_obj)
+        assert prob.status == cp.OPTIMAL
+        assert val == pytest.approx(expected, abs=1e-5)
+        assert prob.solution.opt_val == pytest.approx(expected, abs=1e-5)
+
+    def test_scip_quad_obj_zero_matrix_keeps_lp_duals(self) -> None:
+        """An explicitly zero quadratic matrix adds no epigraph and preserves LP duals."""
+        x = cp.Variable(2, bounds=(0, 3))
+        con = x[0] + x[1] >= 2
+        prob = cp.Problem(
+            cp.Minimize(cp.quad_form(x, np.zeros((2, 2))) + x[0] + 2 * x[1]),
+            [con],
+        )
+        val = prob.solve(solver=cp.SCIP)
+        assert prob.status == cp.OPTIMAL
+        assert val == pytest.approx(2.0, abs=1e-5)
+        np.testing.assert_allclose(x.value, [2.0, 0.0], atol=1e-5)
+        assert con.dual_value == pytest.approx(1.0, abs=1e-5)
+
+    def test_scip_quad_obj_parameter_updates(self) -> None:
+        """Updating a parameter scaling a quadratic objective re-solves accurately."""
+        weight = cp.Parameter(nonneg=True, value=2.0)
+        x = cp.Variable(2, bounds=(0, 3))
+        prob = cp.Problem(
+            cp.Minimize(weight * cp.sum_squares(x) + cp.sum(x)),
+            [x[0] + x[1] >= 2],
+        )
+
+        assert prob.solve(solver=cp.SCIP) == pytest.approx(6.0, abs=1e-4)
+        assert prob.status == cp.OPTIMAL
+        np.testing.assert_allclose(x.value, [1.0, 1.0], atol=1e-3)
+
+        weight.value = 0.0
+        assert prob.solve(solver=cp.SCIP) == pytest.approx(2.0, abs=1e-5)
+        assert prob.status == cp.OPTIMAL
+        assert np.sum(x.value) == pytest.approx(2.0, abs=1e-5)
+
+        weight.value = 1.0
+        assert prob.solve(solver=cp.SCIP) == pytest.approx(4.0, abs=1e-4)
+        assert prob.status == cp.OPTIMAL
+        np.testing.assert_allclose(x.value, [1.0, 1.0], atol=1e-3)
+
+    def test_scip_quad_obj_with_soc_constraint(self) -> None:
+        """Quadratic objective alongside a genuine SOC keeps only the genuine SOC."""
+        x = cp.Variable(2)
+        target = np.array([2.0, 2.0])
+        prob = cp.Problem(cp.Minimize(cp.sum_squares(x - target)), [cp.norm(x, 2) <= 1.0])
+
+        data_quad, _, _ = prob.get_problem_data(cp.SCIP)
+        data_soc, _, _ = prob.get_problem_data(cp.SCIP, solver_opts={"use_quad_obj": False})
+        assert data_quad[cp.settings.DIMS].soc == [3]
+        assert len(data_soc[cp.settings.DIMS].soc) == 2
+
+        val_quad = prob.solve(solver=cp.SCIP, use_quad_obj=True)
+        assert prob.status == cp.OPTIMAL
+        x_quad = np.array(x.value)
+        val_soc = prob.solve(solver=cp.SCIP, use_quad_obj=False)
+        assert prob.status == cp.OPTIMAL
+        assert val_quad == pytest.approx(val_soc, abs=1e-4)
+        np.testing.assert_allclose(x_quad, [np.sqrt(0.5), np.sqrt(0.5)], atol=1e-3)
+
+    def test_scip_quad_obj_continuous_qp_and_single_soc_skip_lp_duals(self) -> None:
+        """Continuous QP and single-SOC linear control both skip LP dual recovery."""
+        x = cp.Variable(2, bounds=(-5, 5))
+        con_qp = x[0] + x[1] >= 2
+        prob_qp = cp.Problem(cp.Minimize(cp.sum_squares(x)), [con_qp])
+        val_qp = prob_qp.solve(solver=cp.SCIP)
+        assert prob_qp.status == cp.OPTIMAL
+        assert val_qp == pytest.approx(2.0, abs=1e-4)
+        assert con_qp.dual_value is None
+
+        y = cp.Variable(2)
+        con_soc = cp.norm(y, 2) <= 1.0
+        prob_soc = cp.Problem(cp.Minimize(-y[0] - y[1]), [con_soc])
+        val_soc = prob_soc.solve(solver=cp.SCIP)
+        assert prob_soc.status == cp.OPTIMAL
+        assert val_soc == pytest.approx(-np.sqrt(2.0), abs=1e-4)
+        assert con_soc.dual_value is None
+
+    def test_scip_quad_obj_warm_start(self) -> None:
+        """SCIP consumes the partial integer start and recovers the cold optimum."""
+        x = cp.Variable(2, integer=True, bounds=(0, 3))
+        q = np.array([[4.0, 1.5], [1.5, 3.0]])
+        c = np.array([5.3, 4.1])
+        prob = cp.Problem(cp.Minimize(0.5 * cp.quad_form(x, q) - c @ x + 7.0))
+
+        expected = prob.solve(solver=cp.SCIP, warm_start=False)
+        assert prob.status == cp.OPTIMAL
+        x.value = np.array([1.0, 1.0])
+        assert prob.solve(solver=cp.SCIP, warm_start=True) == pytest.approx(expected, abs=1e-5)
+        assert prob.status == cp.OPTIMAL
+        assert self.completesol_calls(prob) > 0
+
+    def test_scip_quad_obj_solver_options(self) -> None:
+        """Consume the conic toggle without mutating options or swallowing backend errors."""
+        x = cp.Variable(2)
+        prob = cp.Problem(cp.Minimize(cp.sum_squares(x)), [cp.sum(x) == 2])
+        caller_opts = {"use_quad_obj": False, "scip_params": {"limits/gap": 1e-6}}
+        data, chain, _ = prob.get_problem_data(cp.SCIP, solver_opts=caller_opts)
+        chain.solve_via_data(prob, data, solver_opts=caller_opts)
+        assert caller_opts == {"use_quad_obj": False, "scip_params": {"limits/gap": 1e-6}}
+
+        with pytest.raises(KeyError, match="One or more solver params"):
+            prob.solve(solver=cp.SCIP, use_quad_obj=True, invalid_scip_opt=1)
+
+    @pytest.mark.parametrize("use_quad_obj", [True, False], ids=["retained", "soc"])
+    def test_scip_quad_obj_unconstrained(self, use_quad_obj: bool) -> None:
+        """Both formulations recover the minimum of an unconstrained full-rank QP."""
+        rng = np.random.default_rng(0)
+        a_mat = rng.standard_normal((5, 5))
+        z_star = rng.standard_normal(5)
+        p_mat = a_mat.T @ a_mat
+        q_vec = -2.0 * p_mat @ z_star
+        expected = float(-z_star @ p_mat @ z_star)
+        w = cp.Variable(5)
+        prob = cp.Problem(cp.Minimize(cp.quad_form(w, p_mat) + q_vec @ w))
+        val = prob.solve(solver=cp.SCIP, use_quad_obj=use_quad_obj)
+        assert prob.status == cp.OPTIMAL
+        assert val == pytest.approx(expected, abs=1e-4)
+        assert prob.solution.opt_val == pytest.approx(expected, abs=1e-4)
+        np.testing.assert_allclose(w.value, z_star, atol=1e-3)
+
+    @pytest.mark.parametrize("use_quad_obj", [True, False], ids=["retained", "soc"])
+    def test_scip_quad_obj_singular(self, use_quad_obj: bool) -> None:
+        """Rank-deficient PSD quadratics fall back cleanly and reach the exact optimum."""
+        x = cp.Variable(2, bounds=(-5, 5))
+        prob = cp.Problem(
+            cp.Minimize(0.5 * cp.quad_form(x, np.array([[1.0, 1.0], [1.0, 1.0]])) - 3.0 * x[0])
+        )
+        val = prob.solve(solver=cp.SCIP, use_quad_obj=use_quad_obj)
+        assert prob.status == cp.OPTIMAL
+        assert val == pytest.approx(-15.0, abs=1e-4)
+        assert prob.solution.opt_val == pytest.approx(-15.0, abs=1e-4)
+
+    @pytest.mark.parametrize("use_quad_obj", [True, False], ids=["retained", "soc"])
+    def test_scip_quad_obj_independent_curvature_scales(self, use_quad_obj: bool) -> None:
+        """A large coupled block must not drop an independent small-curvature term."""
+        u = cp.Variable(2)
+        z = cp.Variable(bounds=(0, 1e5))
+        large = cp.quad_form(u, np.array([[10000.0, 5000.0], [5000.0, 10000.0]]))
+        prob = cp.Problem(
+            cp.Minimize(large + 1e-8 * cp.square(z) - 4e-4 * z),
+            [u == 0],
+        )
+        prob.solve(solver=cp.SCIP, use_quad_obj=use_quad_obj)
+        assert prob.status == cp.OPTIMAL
+        assert prob.value == pytest.approx(-4.0, abs=1e-5)
+        assert prob.solution.opt_val == pytest.approx(-4.0, abs=1e-5)
+        assert z.value == pytest.approx(20000.0, abs=1.0)
+
+    @pytest.mark.parametrize("use_quad_obj", [True, False], ids=["retained", "soc"])
+    def test_scip_quad_obj_two_coupled_blocks_different_scales(
+        self, use_quad_obj: bool
+    ) -> None:
+        """Two disconnected coupled blocks at 1e4 and 1e-8 keep independent precision."""
+        u = cp.Variable(2)
+        w = cp.Variable(2, bounds=(0, 1e5))
+        p_big = np.array([[1e4, 5e3], [5e3, 1e4]])
+        p_small = np.array([[1e-8, 0.5e-8], [0.5e-8, 1e-8]])
+        prob = cp.Problem(
+            cp.Minimize(cp.quad_form(u, p_big) + cp.quad_form(w, p_small) - 6e-4 * cp.sum(w)),
+            [u == 0],
+        )
+        prob.solve(solver=cp.SCIP, use_quad_obj=use_quad_obj)
+        assert prob.status == cp.OPTIMAL
+        assert prob.value == pytest.approx(-12.0, abs=1e-5)
+        assert prob.solution.opt_val == pytest.approx(-12.0, abs=1e-5)
+        np.testing.assert_allclose(w.value, [20000.0, 20000.0], atol=1.0)
+
+    @pytest.mark.parametrize("use_quad_obj", [True, False], ids=["retained", "soc"])
+    def test_scip_quad_obj_param_matrix_resolve(self, use_quad_obj: bool) -> None:
+        """Updating a parametric PSD matrix refreshes the solve on both routes."""
+        x = cp.Variable(2)
+        q = cp.Parameter((2, 2), PSD=True, value=np.eye(2))
+        prob = cp.Problem(cp.Minimize(cp.quad_form(x, q) - 2.0 * cp.sum(x)))
+        prob.solve(solver=cp.SCIP, use_quad_obj=use_quad_obj)
+        assert prob.status == cp.OPTIMAL
+        np.testing.assert_allclose(x.value, 1.0, atol=1e-3)
+
+        q.value = 4.0 * np.eye(2)
+        prob.solve(solver=cp.SCIP, use_quad_obj=use_quad_obj)
+        assert prob.status == cp.OPTIMAL
+        assert prob.value == pytest.approx(-0.5, abs=1e-5)
+        assert prob.solution.opt_val == pytest.approx(-0.5, abs=1e-5)
+        np.testing.assert_allclose(x.value, 0.25, atol=1e-3)
+
+    def test_scip_quad_obj_zero_weight_empty_row_duals(self) -> None:
+        """Redundant zero linear rows preserve dual alignment when weight drops to zero."""
+        x = cp.Variable(2, bounds=(0, 3))
+        weight = cp.Parameter(nonneg=True, value=2.0)
+        con_eq = x[0] + x[1] == 2
+        con_ineq = x[0] >= 1
+        prob = cp.Problem(
+            cp.Minimize(weight * cp.sum_squares(x) + x[0] + 2.0 * x[1]),
+            [x[0] - x[0] == 0, con_eq, x[1] - x[1] <= 0, con_ineq],
+        )
+        prob.solve(solver=cp.SCIP)
+        assert prob.status == cp.OPTIMAL
+
+        weight.value = 0.0
+        prob.solve(solver=cp.SCIP)
+        assert prob.status == cp.OPTIMAL
+        assert prob.value == pytest.approx(2.0, abs=1e-5)
+        assert con_eq.dual_value == pytest.approx(-1.0, abs=1e-5)
+        assert con_ineq.dual_value == pytest.approx(0.0, abs=1e-5)
+
+    def test_scip_quad_obj_lp_dual_cleared_on_qp_resolve(self) -> None:
+        """LP duals from a zero-weight solve are cleared when re-solving as a QP."""
+        x = cp.Variable(2, bounds=(0, 3))
+        weight = cp.Parameter(nonneg=True, value=0.0)
+        con = cp.sum(x) >= 2
+        prob = cp.Problem(cp.Minimize(weight * cp.sum_squares(x) + cp.sum(x)), [con])
+        prob.solve(solver=cp.SCIP)
+        assert prob.status == cp.OPTIMAL
+        assert con.dual_value == pytest.approx(1.0, abs=1e-5)
+
+        weight.value = 1.0
+        prob.solve(solver=cp.SCIP)
+        assert prob.status == cp.OPTIMAL
+        assert prob.value == pytest.approx(4.0, abs=1e-5)
+        assert con.id not in prob.solution.dual_vars
+        assert con.dual_value is None
+
+    def test_scip_quad_obj_binary_diagonal_folds_linear(self) -> None:
+        """Isolated diagonal binary terms fold into linear costs with no epigraph."""
+        b = cp.Variable(3, boolean=True)
+        weights = np.array([2.0, 4.0, 6.0])
+        lin = np.array([1.5, 3.0, 5.5])
+        prob = cp.Problem(
+            cp.Minimize(0.5 * cp.quad_form(b, np.diag(weights)) - lin @ b),
+            [cp.sum(b) >= 1],
+        )
+        val_quad = prob.solve(solver=cp.SCIP, use_quad_obj=True)
+        assert prob.status == cp.OPTIMAL
+        model = prob.solver_stats.extra_stats["model"]
+        assert model.getNVars(transformed=False) == 3
+        assert model.getNConss(transformed=False) == 1
+        val_quad_opt = prob.solution.opt_val
+        val_soc = prob.solve(solver=cp.SCIP, use_quad_obj=False)
+        assert prob.status == cp.OPTIMAL
+        assert val_quad == pytest.approx(-4.0, abs=1e-6)
+        assert val_quad == pytest.approx(val_soc, abs=1e-6)
+        assert val_quad_opt == pytest.approx(val_soc, abs=1e-6)
+
+    def test_scip_quad_obj_infeasible_and_unbounded(self) -> None:
+        """Infeasible and unbounded QPs report the expected statuses."""
+        x = cp.Variable(2)
+        infeas = cp.Problem(cp.Minimize(cp.sum_squares(x)), [x >= 2.0, x <= 1.0])
+        infeas.solve(solver=cp.SCIP)
+        assert infeas.status == cp.INFEASIBLE
+
+        unbnd = cp.Problem(cp.Minimize(cp.square(x[0]) - x[1]))
+        unbnd.solve(solver=cp.SCIP)
+        assert unbnd.status == cp.UNBOUNDED
+
+    def test_scip_quad_obj_mixed_binary_coupled_and_continuous_diagonal(self) -> None:
+        """Coupled binary and continuous diagonal components match the SOC route."""
+        b = cp.Variable(3, boolean=True)
+        y = cp.Variable(2, bounds=(-3, 3))
+        q_bin = np.array([[2.0, -0.4, 0.0], [-0.4, 2.0, -0.4], [0.0, -0.4, 2.0]])
+        c_bin = np.array([1.2, 0.8, 1.5])
+        prob = cp.Problem(
+            cp.Minimize(0.5 * cp.quad_form(b, q_bin) - c_bin @ b + cp.sum_squares(y)),
+            [cp.sum(b) >= 1, y[0] + y[1] >= 1.5],
+        )
+        val_quad = prob.solve(solver=cp.SCIP, use_quad_obj=True)
+        assert prob.status == cp.OPTIMAL
+        val_quad_opt = prob.solution.opt_val
+        val_soc = prob.solve(solver=cp.SCIP, use_quad_obj=False)
+        assert prob.status == cp.OPTIMAL
+        assert val_quad == pytest.approx(val_soc, abs=1e-4)
+        assert val_quad_opt == pytest.approx(val_soc, abs=1e-4)
+
+    def test_scip_quad_obj_complex_hermitian(self) -> None:
+        """Complex Hermitian quad_form matches the SOC route after realification."""
+        x = cp.Variable(2, complex=True)
+        p_herm = np.array([[2.0, 1.0 + 1.0j], [1.0 - 1.0j, 3.0]])
+        prob = cp.Problem(
+            cp.Minimize(cp.quad_form(x, p_herm)),
+            [cp.real(x[0]) >= 1.0, cp.real(x[1]) >= 1.0],
+        )
+        val_quad = prob.solve(solver=cp.SCIP, use_quad_obj=True)
+        assert prob.status == cp.OPTIMAL
+        val_quad_opt = prob.solution.opt_val
+        val_soc = prob.solve(solver=cp.SCIP, use_quad_obj=False)
+        assert prob.status == cp.OPTIMAL
+        assert val_quad == pytest.approx(val_soc, abs=1e-4)
+        assert val_quad_opt == pytest.approx(val_soc, abs=1e-4)
+
+    def test_scip_quad_obj_low_rank_residual(self) -> None:
+        """Low-rank sum_squares(A @ y - b) matches the SOC route."""
+        rng = np.random.default_rng(7)
+        a_mat = rng.standard_normal((2, 5))
+        b_vec = rng.standard_normal(2)
+        y = cp.Variable(5)
+        prob = cp.Problem(
+            cp.Minimize(cp.sum_squares(a_mat @ y - b_vec) + 0.1 * cp.sum(y)),
+            [y >= -0.5, cp.sum(y) == 1.0],
+        )
+        val_quad = prob.solve(solver=cp.SCIP, use_quad_obj=True)
+        assert prob.status == cp.OPTIMAL
+        val_quad_opt = prob.solution.opt_val
+        val_soc = prob.solve(solver=cp.SCIP, use_quad_obj=False)
+        assert prob.status == cp.OPTIMAL
+        assert val_quad == pytest.approx(val_soc, abs=1e-4)
+        assert val_quad_opt == pytest.approx(val_soc, abs=1e-4)
+
+    @pytest.mark.parametrize(
+        ("m", "n", "density", "rank"),
+        [
+            pytest.param(30, 8, 1.0, 8, id="tall_dense"),
+            pytest.param(40, 12, 0.25, 12, id="sparse"),
+            pytest.param(20, 10, 1.0, 4, id="rank_deficient"),
+        ],
+    )
+    def test_scip_quad_obj_residual_soc_variants(
+        self, m: int, n: int, density: float, rank: int
+    ) -> None:
+        """Continuous residual least squares reuse residual variables in one SOC."""
+        from cvxpy.reductions.solvers.conic_solvers.scip_conif import SCIP
+
+        rng = np.random.default_rng(100 + m + rank)
+        a_dense = rng.standard_normal((m, rank)) @ rng.standard_normal((rank, n))
+        mask = rng.random((m, n)) <= density
+        a_mat = a_dense * mask
+        b_vec = rng.standard_normal(m)
+        x = cp.Variable(n, bounds=(-5.0, 5.0))
+        prob = cp.Problem(cp.Minimize(cp.sum_squares(a_mat @ x - b_vec)))
+
+        data, _, _ = prob.get_problem_data(cp.SCIP, solver_opts={"use_quad_obj": True})
+        _, direct_blocks, factored_blocks, residual_blocks = SCIP._select_quad_obj(data)
+        assert not direct_blocks
+        assert not factored_blocks
+        assert len(residual_blocks) == 1
+
+        val_quad = prob.solve(solver=cp.SCIP, use_quad_obj=True)
+        assert prob.status == cp.OPTIMAL
+        val_quad_opt = prob.solution.opt_val
+        val_soc = prob.solve(solver=cp.SCIP, use_quad_obj=False)
+        assert prob.status == cp.OPTIMAL
+        assert val_quad == pytest.approx(val_soc, abs=1e-4)
+        assert val_quad_opt == pytest.approx(val_soc, abs=1e-4)
+
+    def test_scip_quad_obj_non_residual_diagonal_stays_direct(self) -> None:
+        """Ordinary, singleton-equality, weighted, and integer diagonals stay direct."""
+        from cvxpy.reductions.solvers.conic_solvers.scip_conif import SCIP
+
+        x = cp.Variable(4, bounds=(-2.0, 2.0))
+        z = cp.Variable(4, integer=True, bounds=(0, 3))
+        controls = [
+            cp.Problem(cp.Minimize(cp.sum_squares(x)), [cp.sum(x) == 1.0]),
+            cp.Problem(cp.Minimize(cp.sum_squares(x)), [x == np.ones(4)]),
+            cp.Problem(
+                cp.Minimize(cp.quad_form(x, np.diag([1.0, 2.0, 3.0, 4.0]))),
+                [cp.sum(x) == 1.0],
+            ),
+            cp.Problem(cp.Minimize(cp.sum_squares(z)), [cp.sum(z) == 3]),
+        ]
+        for prob in controls:
+            data, _, _ = prob.get_problem_data(cp.SCIP, solver_opts={"use_quad_obj": True})
+            _, direct_blocks, _, residual_blocks = SCIP._select_quad_obj(data)
+            assert direct_blocks
+            assert not residual_blocks
+
+    @pytest.mark.parametrize("use_quad_obj", [True, False], ids=["retained", "soc"])
+    def test_scip_quad_obj_residual_parameter_update(self, use_quad_obj: bool) -> None:
+        """Re-solving after updating a parameterized residual matrix updates cleanly."""
+        a_param = cp.Parameter((4, 2))
+        b_vec = np.array([1.0, 2.0, 3.0, 4.0])
+        x = cp.Variable(2)
+        prob = cp.Problem(cp.Minimize(cp.sum_squares(a_param @ x - b_vec)))
+
+        a_param.value = np.array([[1.0, 0.0], [0.0, 1.0], [1.0, 1.0], [2.0, -1.0]])
+        val1 = prob.solve(solver=cp.SCIP, use_quad_obj=use_quad_obj)
+        expected1 = float(np.linalg.lstsq(a_param.value, b_vec, rcond=None)[1].item())
+        assert prob.status == cp.OPTIMAL
+        assert val1 == pytest.approx(expected1, abs=1e-5)
+        assert prob.solution.opt_val == pytest.approx(expected1, abs=1e-5)
+
+        a_param.value = np.array([[2.0, 1.0], [0.0, 0.0], [1.0, -1.0], [0.0, 3.0]])
+        val2 = prob.solve(solver=cp.SCIP, use_quad_obj=use_quad_obj)
+        expected2 = float(np.linalg.lstsq(a_param.value, b_vec, rcond=None)[1].item())
+        assert prob.status == cp.OPTIMAL
+        assert val2 == pytest.approx(expected2, abs=1e-5)
+        assert prob.solution.opt_val == pytest.approx(expected2, abs=1e-5)
+
+    def test_scip_quad_obj_small_dense_block_reconstruction_and_fallback(self) -> None:
+        """Small coupled PD blocks preserve factor reconstruction; singular blocks fall back."""
+        from cvxpy.reductions.solvers.conic_solvers.scip_conif import SCIP
+
+        scales = np.array([1e2, 1e1, 1.0, 1e-1])
+        corr = np.array(
+            [
+                [1.0, 0.4, 0.1, 0.0],
+                [0.4, 1.0, 0.3, 0.1],
+                [0.1, 0.3, 1.0, 0.4],
+                [0.0, 0.1, 0.4, 1.0],
+            ]
+        )
+        q_mat = np.outer(scales, scales) * corr
+        u_star = np.array([0.25, -0.5, 1.0, 2.0])
+        c_vec = q_mat @ u_star
+        u = cp.Variable(4)
+        z = cp.Variable(bounds=(0.0, 1e5))
+        prob = cp.Problem(
+            cp.Minimize(
+                0.5 * cp.quad_form(u, q_mat) - c_vec @ u + 1e-8 * cp.square(z) - 4e-4 * z
+            )
+        )
+        data, _, _ = prob.get_problem_data(cp.SCIP, solver_opts={"use_quad_obj": True})
+        _, direct_blocks, factored_blocks, _ = SCIP._select_quad_obj(data)
+        assert len(direct_blocks) == 1
+        assert len(factored_blocks) == 1
+        comp_vars, f_mat, block_scale = factored_blocks[0]
+        p_sym = 0.5 * (data[cp.settings.P] + data[cp.settings.P].T)
+        p_sub = 0.5 * p_sym.toarray()[np.ix_(comp_vars, comp_vars)]
+        reconstructed = block_scale * (f_mat.T @ f_mat).toarray()
+        np.testing.assert_allclose(reconstructed, p_sub, rtol=1e-10, atol=1e-10)
+
+        expected = float(-0.5 * c_vec @ u_star - 4.0)
+        val = prob.solve(solver=cp.SCIP, use_quad_obj=True)
+        assert prob.status == cp.OPTIMAL
+        assert val == pytest.approx(expected, abs=1e-4)
+        assert prob.solution.opt_val == pytest.approx(expected, abs=1e-4)
+        np.testing.assert_allclose(u.value, u_star, atol=1e-2)
+        assert z.value == pytest.approx(20000.0, abs=1.0)
+
+        # Rank-deficient small coupled PSD block must fall back cleanly to the exact optimum.
+        diff = np.diff(np.eye(4), axis=0)
+        lap = diff.T @ diff
+        target = np.array([0.0, 1.0, 0.0, 1.0])
+        w = cp.Variable(4, bounds=(0.0, 1.0))
+        prob_sing = cp.Problem(
+            cp.Minimize(cp.quad_form(w, lap, assume_PSD=True) - 2.0 * (lap @ target) @ w),
+            [cp.sum(w) == target.sum()],
+        )
+        val_sing = prob_sing.solve(solver=cp.SCIP, use_quad_obj=True)
+        assert prob_sing.status == cp.OPTIMAL
+        val_sing_opt = prob_sing.solution.opt_val
+        val_sing_soc = prob_sing.solve(solver=cp.SCIP, use_quad_obj=False)
+        assert prob_sing.status == cp.OPTIMAL
+        assert val_sing == pytest.approx(-3.0, abs=1e-4)
+        assert val_sing_opt == pytest.approx(-3.0, abs=1e-4)
+        assert val_sing == pytest.approx(val_sing_soc, abs=1e-4)
+
+    @pytest.mark.parametrize("use_quad_obj", [True, False], ids=["retained", "soc"])
+    def test_scip_quad_obj_large_coupled_sparse_factor(self, use_quad_obj: bool) -> None:
+        """Coupled blocks larger than the dense threshold factor via sparse_cholesky."""
+        from cvxpy.reductions.solvers.conic_solvers.scip_conif import SCIP
+
+        n = 20
+        q_mat = (
+            np.diag(np.full(n, 2.5))
+            + np.diag(np.full(n - 1, -0.5), 1)
+            + np.diag(np.full(n - 1, -0.5), -1)
+        )
+        x_star = np.linspace(-1.0, 1.0, n)
+        c_vec = q_mat @ x_star
+        y = cp.Variable(n, bounds=(-2.0, 2.0))
+        prob = cp.Problem(cp.Minimize(0.5 * cp.quad_form(y, q_mat) - c_vec @ y))
+
+        data, _, _ = prob.get_problem_data(cp.SCIP, solver_opts={"use_quad_obj": True})
+        _, direct_blocks, factored_blocks, residual_blocks = SCIP._select_quad_obj(data)
+        assert not direct_blocks
+        assert not residual_blocks
+        assert len(factored_blocks) == 1
+        comp_vars, f_mat, block_scale = factored_blocks[0]
+        assert comp_vars.size == n
+        p_sym = 0.5 * (data[cp.settings.P] + data[cp.settings.P].T)
+        p_sub = 0.5 * p_sym.toarray()[np.ix_(comp_vars, comp_vars)]
+        np.testing.assert_allclose(
+            block_scale * (f_mat.T @ f_mat).toarray(), p_sub, rtol=1e-10, atol=1e-10
+        )
+
+        expected = float(-0.5 * c_vec @ x_star)
+        val = prob.solve(solver=cp.SCIP, use_quad_obj=use_quad_obj)
+        assert prob.status == cp.OPTIMAL
+        assert val == pytest.approx(expected, abs=1e-4)
+        assert prob.solution.opt_val == pytest.approx(expected, abs=1e-4)
+        np.testing.assert_allclose(y.value, x_star, atol=1e-2)
+
+    def test_scip_quad_obj_factor_failure_falls_back_to_direct(self) -> None:
+        """A slightly indefinite assume_PSD block falls back to a direct epigraph."""
+        from cvxpy.reductions.solvers.conic_solvers.scip_conif import SCIP
+
+        x = cp.Variable(2, bounds=(-1.0, 1.0))
+        q_noisy = np.array([[1.0, 1.0 + 1e-4], [1.0 + 1e-4, 1.0]])
+        prob = cp.Problem(cp.Minimize(cp.quad_form(x, q_noisy, assume_PSD=True) - x[0]))
+
+        data, _, _ = prob.get_problem_data(cp.SCIP, solver_opts={"use_quad_obj": True})
+        _, direct_blocks, factored_blocks, residual_blocks = SCIP._select_quad_obj(data)
+        assert len(direct_blocks) == 1
+        assert not factored_blocks
+        assert not residual_blocks
+
+        prob.solve(solver=cp.SCIP, use_quad_obj=True)
+        assert prob.status == cp.OPTIMAL
+
+    def test_scip_quad_obj_multistart_default_and_override(self) -> None:
+        """Disable multistart on continuous convex NLPs while honoring overrides and MIPs."""
+        x = cp.Variable(2, bounds=(0.0, 3.0))
+        prob_cont = cp.Problem(cp.Minimize(cp.sum_squares(x) - cp.sum(x)), [cp.sum(x) >= 1.0])
+
+        prob_cont.solve(solver=cp.SCIP, use_quad_obj=True)
+        assert prob_cont.status == cp.OPTIMAL
+        assert (
+            prob_cont.solver_stats.extra_stats["model"].getParam("heuristics/multistart/freq")
+            == -1
+        )
+
+        prob_cont.solve(solver=cp.SCIP, use_quad_obj=False)
+        assert prob_cont.status == cp.OPTIMAL
+        assert (
+            prob_cont.solver_stats.extra_stats["model"].getParam("heuristics/multistart/freq")
+            == -1
+        )
+
+        prob_cont.solve(
+            solver=cp.SCIP,
+            use_quad_obj=True,
+            scip_params={"heuristics/multistart/freq": 0},
+        )
+        assert prob_cont.status == cp.OPTIMAL
+        assert (
+            prob_cont.solver_stats.extra_stats["model"].getParam("heuristics/multistart/freq")
+            == 0
+        )
+
+        z = cp.Variable(2, integer=True, bounds=(0, 3))
+        prob_mip = cp.Problem(cp.Minimize(cp.sum_squares(z)), [cp.sum(z) == 2])
+        prob_mip.solve(solver=cp.SCIP, use_quad_obj=True)
+        assert prob_mip.status == cp.OPTIMAL
+        assert (
+            prob_mip.solver_stats.extra_stats["model"].getParam("heuristics/multistart/freq")
+            == 0
+        )
+
+    @pytest.mark.parametrize("use_quad_obj", [True, False], ids=["retained", "soc"])
+    def test_scip_quad_obj_bounded_weighted_continuous_diagonal(
+        self, use_quad_obj: bool
+    ) -> None:
+        """Bounded weighted continuous diagonal QPs reach the exact optimum on both routes."""
+        n = 30
+        rng = np.random.default_rng(42)
+        weights = rng.uniform(0.5, 4.0, n)
+        x_star = rng.uniform(0.2, 2.8, n)
+        lin = weights * x_star
+        x = cp.Variable(n, bounds=(0.0, 3.0))
+        prob = cp.Problem(
+            cp.Minimize(0.5 * cp.quad_form(x, np.diag(weights)) - lin @ x),
+            [cp.sum(x) <= 1.2 * x_star.sum(), cp.sum(x) >= 0.8 * x_star.sum()],
+        )
+        expected = float(-0.5 * lin @ x_star)
+        val = prob.solve(solver=cp.SCIP, use_quad_obj=use_quad_obj)
+        assert prob.status == cp.OPTIMAL
+        assert val == pytest.approx(expected, abs=1e-4)
+        assert prob.solution.opt_val == pytest.approx(expected, abs=1e-4)
+        np.testing.assert_allclose(x.value, x_star, atol=1e-2)
 
 
 # We can't inherit from unittest.TestCase since we access some advanced pytest features.
