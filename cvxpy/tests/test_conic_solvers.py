@@ -3141,6 +3141,60 @@ class TestSCIP(unittest.TestCase):
     def test_scip_lp_bound_attr(self) -> None:
         StandardTestLPs.test_lp_bound_attr(solver='SCIP', duals=False)
 
+    def test_scip_constant_linear_rows(self) -> None:
+        """An empty row must not change the binary simplex unless it contradicts its RHS."""
+        x = cp.Variable(2, boolean=True)
+        zero = sp.csc_array((1, 2)) @ x
+        for row, expected in (
+            (zero == 1, cp.INFEASIBLE),
+            (zero <= -1, cp.INFEASIBLE),
+            (zero == 0, cp.OPTIMAL),
+            (zero <= 1, cp.OPTIMAL),
+        ):
+            with self.subTest(row=str(row)):
+                prob = cp.Problem(cp.Minimize(cp.sum(x)), [cp.sum(x) == 1, row])
+                prob.solve(solver=cp.SCIP, warm_start=False)
+                assert prob.status == expected
+                if expected == cp.INFEASIBLE:
+                    assert x.value is None
+                else:
+                    assert prob.value == pytest.approx(1)
+
+    def test_scip_zero_parameter_row(self) -> None:
+        """Removing a stored zero must not make a contradictory row feasible on re-solve."""
+        a = cp.Parameter()
+        x = cp.Variable(boolean=True)
+        for row in (a * x == 1, a * x >= 1):
+            prob = cp.Problem(cp.Minimize(x), [row])
+            for value in (0, 1, 0):
+                with self.subTest(row=str(row), value=value):
+                    a.value = value
+                    prob.solve(solver=cp.SCIP, warm_start=False)
+                    if value == 0:
+                        assert prob.status == cp.INFEASIBLE
+                        assert x.value is None
+                    else:
+                        assert prob.status == cp.OPTIMAL
+                        assert prob.value == pytest.approx(1)
+
+    def test_scip_constant_row_tolerance(self) -> None:
+        """SCIP's feasibility tolerance decides whether a small constant residual is allowed."""
+        x = cp.Variable(boolean=True)
+        prob = cp.Problem(cp.Minimize(x), [cp.Parameter(value=0.0) * x == -1e-5])
+        for tol, expected in ((1e-4, cp.OPTIMAL), (1e-6, cp.INFEASIBLE)):
+            with self.subTest(tol=tol):
+                prob.solve(solver=cp.SCIP, scip_params={"numerics/feastol": tol}, warm_start=False)
+                assert prob.status == expected
+
+    def test_scip_empty_row_dual_position(self) -> None:
+        """An empty middle row keeps its zero multiplier between two distinct LP duals."""
+        x = cp.Variable(2)
+        a = cp.Parameter(value=0.0)
+        rows = cp.hstack([x[0] + x[1], a * x[0], x[0] - x[1]]) >= [3, 0, 1]
+        prob = cp.Problem(cp.Minimize(3 * x[0] - x[1]), [rows])
+        assert prob.solve(solver=cp.SCIP) == pytest.approx(5)
+        np.testing.assert_allclose(rows.dual_value, [1, 0, 2], atol=1e-7)
+
     def test_scip_csr_multi_soc_and_empty_rows(self) -> None:
         """Test CSR row slicing across EQ, LEQ, multiple SOC cones, and empty rows."""
         from pyscipopt.scip import Model
