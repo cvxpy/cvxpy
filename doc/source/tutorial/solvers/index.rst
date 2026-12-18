@@ -670,8 +670,12 @@ Here is the complete list of solver options.
 
     CVXPY's CBC interface is built on `CyLP`_. The options that CVXPY forwards
     are the ones exposed as attributes on CyLP's ``CyClpSimplex`` (`CLP`_) and
-    ``CyCbcModel`` (`CBC`_) objects. Cut generators such as ``GomoryCuts`` are
-    *not* configurable through this interface; passing them has no effect.
+    ``CyCbcModel`` (`CBC`_) objects.
+
+    CyLP does not expose cut generator options such as ``KnapsackCuts`` and
+    ``GomoryCuts`` through this interface. For mixed-integer problems, passing
+    these options raises ``AttributeError`` even when you set them to ``False``.
+    CVXPY ignores these options for continuous problems.
 
     The following options configure the `CLP`_ simplex solver, which is used
     directly for continuous (LP) problems and for the relaxations solved inside
