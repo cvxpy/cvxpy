@@ -2892,8 +2892,10 @@ class TestNAG(BaseTest):
         assert "P" not in data[0]
 
 
-@unittest.skipUnless("SCIP" in INSTALLED_SOLVERS, "SCIP is not installed.")
-class TestSCIP(unittest.TestCase):
+# We can't inherit from unittest.TestCase since we access some advanced pytest features.
+# As a result, we use the pytest skipif decorator instead of unittest.skipUnless.
+@pytest.mark.skipif("SCIP" not in INSTALLED_SOLVERS, reason="SCIP is not installed.")
+class TestSCIP:
 
     def test_scip_lp_0(self) -> None:
         StandardTestLPs.test_lp_0(solver="SCIP")
@@ -2936,7 +2938,7 @@ class TestSCIP(unittest.TestCase):
             [cp.sum(w) == 1, w >= 0],
         )
         problem.solve(solver="SCIP")
-        self.assertEqual(problem.status, cp.OPTIMAL)
+        assert problem.status == cp.OPTIMAL
 
     def test_scip_mi_lp_0(self) -> None:
         StandardTestLPs.test_mi_lp_0(solver="SCIP")
@@ -3140,6 +3142,213 @@ class TestSCIP(unittest.TestCase):
 
     def test_scip_lp_bound_attr(self) -> None:
         StandardTestLPs.test_lp_bound_attr(solver='SCIP', duals=False)
+
+    def test_scip_binary_bounds_raw_and_public(self) -> None:
+        """Intersect binary variable domains with explicit bounds before solving.
+
+        Fix z = [0, 1] via variable bounds and minimize -10*z[0] + 5*z[1].
+        Check that canonical bound arrays reach SCIP unchanged and unmutated,
+        and inspect both the raw solver primal (before CVXPY projection can hide
+        a violation) and the public solve result.
+        """
+        fixed = np.array([0.0, 1.0])
+        z = cp.Variable(2, boolean=True, bounds=[fixed.copy(), fixed.copy()])
+        prob = cp.Problem(cp.Minimize(-10 * z[0] + 5 * z[1]), [cp.sum(z) <= 2])
+
+        data, chain, _ = prob.get_problem_data(cp.SCIP)
+        lb_before = data[cp.settings.LOWER_BOUNDS].copy()
+        ub_before = data[cp.settings.UPPER_BOUNDS].copy()
+        np.testing.assert_array_equal(lb_before, fixed)
+        np.testing.assert_array_equal(ub_before, fixed)
+
+        raw = chain.solve_via_data(prob, data)
+        np.testing.assert_array_equal(data[cp.settings.LOWER_BOUNDS], lb_before)
+        np.testing.assert_array_equal(data[cp.settings.UPPER_BOUNDS], ub_before)
+        np.testing.assert_allclose(raw["primal"], fixed, atol=1e-7)
+        assert raw["value"] == pytest.approx(5.0)
+
+        prob.solve(solver=cp.SCIP)
+        assert prob.status == cp.OPTIMAL
+        assert prob.value == pytest.approx(5.0)
+        np.testing.assert_allclose(z.value, fixed, atol=1e-7)
+
+    @pytest.mark.parametrize(
+        "var_kwargs",
+        [
+            pytest.param({}, id="unrestricted"),
+            pytest.param({"nonneg": True}, id="boolean_nonneg"),
+        ],
+    )
+    def test_scip_binary_bounds_unrestricted_controls(self, var_kwargs: dict) -> None:
+        """Unrestricted binary controls still optimize freely over {0, 1}."""
+        u = cp.Variable(2, boolean=True, **var_kwargs)
+        prob = cp.Problem(cp.Minimize(-2 * u[0] + 3 * u[1]))
+        prob.solve(solver=cp.SCIP)
+        assert prob.status == cp.OPTIMAL
+        assert prob.value == pytest.approx(-2.0)
+        np.testing.assert_allclose(u.value, [1.0, 0.0], atol=1e-7)
+
+    @pytest.mark.parametrize(
+        "var_kwargs, coeff, expected_val",
+        [
+            pytest.param({"bounds": (None, 0.0)}, -1.0, 0.0, id="upper_zero"),
+            pytest.param({"bounds": (1.0, None)}, 1.0, 1.0, id="lower_one"),
+            pytest.param({"bounds": (-np.inf, np.inf)}, -1.0, 1.0, id="inf_bounds"),
+            pytest.param({"bounds": (-2.0, 3.0)}, -1.0, 1.0, id="wider_max"),
+            pytest.param({"bounds": (-2.0, 3.0)}, 1.0, 0.0, id="wider_min"),
+            pytest.param({"nonpos": True}, -1.0, 0.0, id="boolean_nonpos"),
+            pytest.param({"bounds": (0.5, 1.0)}, 1.0, 1.0, id="frac_lower"),
+            pytest.param({"bounds": (0.0, 0.5)}, -1.0, 0.0, id="frac_upper"),
+        ],
+    )
+    def test_scip_binary_bounds_feasible_domains(
+        self, var_kwargs: dict, coeff: float, expected_val: float
+    ) -> None:
+        """Intersect feasible one-sided, wide, and fractional bounds with [0, 1]."""
+        z = cp.Variable(boolean=True, **var_kwargs)
+        prob = cp.Problem(cp.Minimize(coeff * z))
+
+        data, chain, _ = prob.get_problem_data(cp.SCIP)
+        raw = chain.solve_via_data(prob, data)
+        np.testing.assert_allclose(raw["primal"], [expected_val], atol=1e-7)
+        assert raw["value"] == pytest.approx(coeff * expected_val)
+
+        prob.solve(solver=cp.SCIP)
+        assert prob.status == cp.OPTIMAL
+        assert prob.value == pytest.approx(coeff * expected_val)
+        np.testing.assert_allclose(z.value, expected_val, atol=1e-7)
+
+    @pytest.mark.parametrize(
+        "bounds",
+        [
+            pytest.param((0.4, 0.6), id="frac_empty"),
+            pytest.param((2.0, 3.0), id="disjoint_above"),
+            pytest.param((-3.0, -1.0), id="disjoint_below"),
+        ],
+    )
+    def test_scip_binary_bounds_infeasible_domains(self, bounds: tuple[float, float]) -> None:
+        """Empty fractional and disjoint binary bounds return infeasible cleanly."""
+        z = cp.Variable(boolean=True, bounds=bounds)
+        prob = cp.Problem(cp.Minimize(z))
+        prob.solve(solver=cp.SCIP)
+        assert prob.status == cp.INFEASIBLE
+        assert z.value is None
+
+    def test_scip_partial_boolean_bounds(self) -> None:
+        """Apply binary intersection only to boolean coordinates of a mixed variable.
+
+        Coordinates 0 and 2 are boolean and fixed to 1 and 0 via bounds, while
+        coordinate 1 is continuous on [-5, 5] and must retain its full range.
+        Both the raw solver primal (before CVXPY projection) and the public
+        coupled solve are checked so lost binary bounds cannot be masked.
+        """
+        lb = np.array([1.0, -5.0, 0.0])
+        ub = np.array([1.0, 5.0, 0.0])
+        z = cp.Variable(3, boolean=[(0,), (2,)], bounds=[lb, ub])
+        prob = cp.Problem(
+            cp.Minimize(10 * z[0] - z[1] - 5 * z[2]),
+            [z[1] <= 5 * z[0] - 5 * z[2]],
+        )
+        data, chain, _ = prob.get_problem_data(cp.SCIP)
+        raw = chain.solve_via_data(prob, data)
+        np.testing.assert_allclose(raw["primal"], [1.0, 5.0, 0.0], atol=1e-7)
+        assert raw["value"] == pytest.approx(5.0)
+
+        prob.solve(solver=cp.SCIP)
+        assert prob.status == cp.OPTIMAL
+        assert prob.value == pytest.approx(5.0)
+        np.testing.assert_allclose(z.value, [1.0, 5.0, 0.0], atol=1e-7)
+
+    def test_scip_binary_bounds_incompatible_mip_start(self) -> None:
+        """A warm start violating fixed binary bounds must not override the domain.
+
+        First test a direct solver start (`init_value = [1, 0]`) against fixed
+        bounds `[0, 1]`, then test a parametric upper-bound re-solve where the
+        prior incumbent `[1, 1]` violates the tightened bound `[0, 1]`.
+        """
+        fixed = np.array([0.0, 1.0])
+        z = cp.Variable(2, boolean=True, bounds=[fixed.copy(), fixed.copy()])
+        prob = cp.Problem(cp.Minimize(-10 * z[0] + 5 * z[1]), [cp.sum(z) <= 2])
+        data, chain, _ = prob.get_problem_data(cp.SCIP)
+        data["init_value"] = np.array([1.0, 0.0])
+        raw = chain.solve_via_data(prob, data, warm_start=True)
+        np.testing.assert_allclose(raw["primal"], fixed, atol=1e-7)
+        assert raw["value"] == pytest.approx(5.0)
+
+        ub_p = cp.Parameter(2, value=np.array([1.0, 1.0]))
+        zp = cp.Variable(2, boolean=True, bounds=[None, ub_p])
+        y = cp.Variable(nonneg=True)
+        p_prob = cp.Problem(cp.Minimize(-10 * zp[0] - 5 * zp[1] + y), [y >= 1 - zp[0]])
+        p_prob.solve(solver=cp.SCIP)
+        np.testing.assert_allclose(zp.value, [1.0, 1.0], atol=1e-7)
+
+        ub_p.value = np.array([0.0, 1.0])
+        p_prob.solve(solver=cp.SCIP, warm_start=True)
+        assert p_prob.status == cp.OPTIMAL
+        assert p_prob.value == pytest.approx(-4.0)
+        np.testing.assert_allclose(zp.value, [0.0, 1.0], atol=1e-7)
+        assert y.value == pytest.approx(1.0)
+
+    @pytest.mark.parametrize("column, opposite", [(0, 1), (1, 0)])
+    def test_scip_binary_bounds_contradictory_equality(self, column: int, opposite: int) -> None:
+        """An explicit equality contradicting a fixed binary bound returns infeasible."""
+        fixed = np.array([0.0, 1.0])
+        z = cp.Variable(2, boolean=True, bounds=[fixed.copy(), fixed.copy()])
+        prob = cp.Problem(cp.Minimize(cp.sum(z)), [z[column] == opposite])
+        prob.solve(solver=cp.SCIP)
+        assert prob.status == cp.INFEASIBLE
+        assert z.value is None
+
+    @pytest.mark.skipif("HIGHS" not in INSTALLED_SOLVERS, reason="HiGHS is not installed.")
+    def test_scip_binary_bounds_matches_highs_optimal(self) -> None:
+        """SCIP matches HiGHS status, objective, and primals on feasible bounded binaries."""
+        z1 = cp.Variable(2, boolean=True, bounds=[np.array([1.0, 0.0]), np.array([1.0, 1.0])])
+        z2 = cp.Variable(
+            3,
+            boolean=[(0,), (2,)],
+            bounds=[np.array([1.0, -5.0, 0.0]), np.array([1.0, 5.0, 0.0])],
+        )
+        z3 = cp.Variable(boolean=True, bounds=(0.5, 1.0))
+        problems = [
+            cp.Problem(cp.Minimize(0.5 * z1[0] - z1[1]), [z1[0] + z1[1] <= 1]),
+            cp.Problem(
+                cp.Minimize(10 * z2[0] - z2[1] - 5 * z2[2]),
+                [z2[1] <= 5 * z2[0] - 5 * z2[2]],
+            ),
+            cp.Problem(cp.Minimize(z3)),
+        ]
+        for prob in problems:
+            prob.solve(solver=cp.HIGHS)
+            assert prob.status == cp.OPTIMAL
+            highs_val = prob.value
+            highs_vars = [np.array(v.value) for v in prob.variables()]
+
+            prob.solve(solver=cp.SCIP)
+            assert prob.status == cp.OPTIMAL
+            assert prob.value == pytest.approx(highs_val, abs=1e-6)
+            for v, expected in zip(prob.variables(), highs_vars):
+                np.testing.assert_allclose(v.value, expected, atol=1e-6)
+
+    @pytest.mark.skipif("HIGHS" not in INSTALLED_SOLVERS, reason="HiGHS is not installed.")
+    def test_scip_binary_bounds_matches_highs_infeasible(self) -> None:
+        """SCIP matches HiGHS infeasibility on contradictory and empty binary bounds."""
+        fixed = np.array([0.0, 1.0])
+        z1 = cp.Variable(2, boolean=True, bounds=[fixed.copy(), fixed.copy()])
+        z2 = cp.Variable(boolean=True, bounds=(0.4, 0.6))
+        z3 = cp.Variable(boolean=True, bounds=(2.0, 3.0))
+        problems = [
+            cp.Problem(cp.Minimize(cp.sum(z1)), [z1[0] == 1]),
+            cp.Problem(cp.Minimize(z2)),
+            cp.Problem(cp.Minimize(z3)),
+        ]
+        for prob in problems:
+            prob.solve(solver=cp.HIGHS)
+            assert prob.status == cp.INFEASIBLE
+
+            prob.solve(solver=cp.SCIP)
+            assert prob.status == cp.INFEASIBLE
+            for v in prob.variables():
+                assert v.value is None
 
 
 # We can't inherit from unittest.TestCase since we access some advanced pytest features.
