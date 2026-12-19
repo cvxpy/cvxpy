@@ -9,6 +9,7 @@ import scipy.sparse as sp
 
 import cvxpy as cp
 import cvxpy.settings as s
+from cvxpy.cvxcore.python import canonInterface
 from cvxpy.lin_ops.backends import (
     CooCanonBackend,
     CooTensor,
@@ -66,6 +67,17 @@ def test_tensor_representation():
     assert combined.shape == (2, 2)
     flattened = combined.flatten_tensor(2)
     assert np.all(flattened.toarray() == np.array([[0, 0], [0, 0], [10, 0], [0, 20]]))
+
+
+def test_legacy_tensor_helpers():
+    """Apply a parameterized tensor through the legacy cvxcore import path."""
+    param_vec = canonInterface.get_parameter_vector(
+        2, {1: 0, -1: 2}, {1: 2, -1: 1}, lambda _: np.array([3, 5])
+    )
+    tensor = sp.csc_array([[1, 0, 2], [0, 1, 3]])
+    A, b = canonInterface.get_matrix_from_tensor(tensor, param_vec, 1)
+    np.testing.assert_array_equal(A.toarray(), [[5]])
+    np.testing.assert_array_equal(b, 8)
 
 
 @pytest.mark.parametrize("backend_name", [s.SCIPY_CANON_BACKEND, s.COO_CANON_BACKEND])
