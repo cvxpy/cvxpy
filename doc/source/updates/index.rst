@@ -9,19 +9,74 @@ CVXPY's project maintainers currently provide support for CVXPY 1.9.
 CVXPY 1.10 (unreleased)
 -----------------------
 
+New ways to model problems
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+- ``cp.RSOC(t, u, x)`` expresses the rotated second-order cone
+  :math:`2tu \geq \|x\|_2^2`, with :math:`t, u \geq 0`. For a matrix of
+  vectors, use ``axis=0`` or ``axis=1`` to impose one cone per column or row.
+- ``cp.huber(x, M, t)`` is jointly convex in the residual ``x`` and the
+  scale ``t``. A robust regression model can now estimate the scale along
+  with its coefficients. Omitting ``t`` gives the usual Huber penalty.
+- ``cp.block([[A, B], [C, D]])`` builds a block matrix from nested lists
+  of expressions using NumPy's block layout rules. ``cp.std`` and ``cp.norm``
+  also accept tuple axes, and ``cp.cvar`` accepts ``axis`` and ``keepdims``.
+- :ref:`Disciplined nonlinear programs <dnlp>` can use ``cp.nlp.atan(x)``
+  and ``cp.nlp.atan2(y, x)`` to model angles.
+- Support functions can represent sets defined by power cones. When applying
+  a support function ``h`` to an expression ``y``, pass ``value_solve_kwargs``
+  to ``h(y, ...)`` to choose the solver and options for evaluating its value
+  or gradient. The historical ``SuppFunc.conic_repr_of_set()`` method is
+  deprecated.
+
+Checking solutions and solving related problems
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+After a solve, ``constraint.is_dual_feasible(tolerance=...)`` checks whether
+the returned dual value is feasible to the specified tolerance.
+``constraint.complementarity_violation()`` measures the violation of
+complementary slackness. These checks complement the primal ``violation()``
+on constraints that implement them. They require the corresponding solution
+values; unsupported constraint types may raise ``NotImplementedError``.
+
+Kronecker products such as ``cp.kron(P, X)``, with a matrix parameter ``P``
+and a matrix variable ``X``, now satisfy :ref:`DPP <dpp>`. In a DPP problem,
+changing ``P.value`` no longer requires compiling the problem from scratch.
+For mixed-integer models solved with SCIP, set ``.value`` on some or all
+variables and use ``warm_start=True`` to supply a partial or complete MIP start.
+
 Migrating off the CPP canonicalization backend
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 CVXPY no longer needs the ``_cvxcore`` extension for default canonicalization.
-Eligible parameter-free and non-DPP solves use DIFFENGINE, large DPP problems
-use COO, and the tensor fallback is SCIPY. This changes how CVXPY compiles
-a problem, not which numerical solver you can use.
+Eligible parameter-free, non-DPP, and ``ignore_dpp=True`` solves use DIFFENGINE.
+With automatic selection, parameterized DPP problems generally use SCIPY below
+1,000 scalar parameter entries and COO at or above that threshold. Unsupported
+expressions can require a different backend. The tensor fallback is SCIPY.
+This changes how CVXPY compiles a problem, not which numerical solver you can use.
 
 Remove ``canon_backend="CPP"`` and unset ``CVXPY_DEFAULT_CANON_BACKEND`` to
 use automatic selection. If your application needs a particular tensor backend,
 pass ``canon_backend="SCIPY"`` or ``"COO"``. CPP remains available in standard
 builds during the transition; using it emits a deprecation warning. To build
 from source without the extension, set ``CVXPY_NO_CVXCORE=1`` at build time.
+
+Selected correctness improvements
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+- ``log_sum_exp`` gradients are computed in log space to avoid overflow and
+  underflow for large finite inputs.
+- Sparse ``prod`` evaluation combines duplicate entries before checking for
+  zeros, and sparse ``sum`` preserves reduced dimensions with ``keepdims=True``.
+- Canonicalization fixes include subexpression-cache collisions and repeated
+  solves involving callback parameters and partial optimization problems.
+
+Python compatibility
+~~~~~~~~~~~~~~~~~~~~
+
+The minimum Python version remains 3.11. The wheel builds now include
+CPython 3.15. Free-threaded Python 3.14 wheels are built for Linux and
+macOS, but not Windows.
 
 CVXPY 1.9
 ---------
