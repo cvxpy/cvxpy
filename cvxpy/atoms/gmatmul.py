@@ -20,6 +20,7 @@ import numpy as np
 import cvxpy.utilities as u
 from cvxpy.atoms.atom import Atom
 from cvxpy.expressions import cvxtypes
+from cvxpy.expressions.constants.parameter import is_param_free
 
 
 class gmatmul(Atom):
@@ -135,7 +136,7 @@ class gmatmul(Atom):
             # Parameter)).
             X = self.args[0]
             A = self.A
-            return not (X.parameters() and A.parameters())
+            return not A.parameters() or is_param_free(X)
         else:
             return True
 

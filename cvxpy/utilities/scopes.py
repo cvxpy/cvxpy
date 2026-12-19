@@ -16,8 +16,10 @@ limitations under the License.
 import contextlib
 import threading
 from collections.abc import Generator
+from contextvars import ContextVar
 
 _thread_local = threading.local()
+ignore_variable_bounds = ContextVar("ignore_variable_bounds", default=False)
 
 
 @contextlib.contextmanager
