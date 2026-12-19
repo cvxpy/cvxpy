@@ -14,6 +14,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 """
 
+import numpy as np
+
 from cvxpy.atoms import reshape, vec
 from cvxpy.expressions.constants import Constant
 
@@ -52,11 +54,11 @@ def linearize(expr):
             )
         grad_map = expr.grad
         for var in expr.variables():
-            if grad_map[var] is None:
+            grad = grad_map[var]
+            if grad is None:
                 return None
-            elif var.is_matrix():
-                flattened = Constant(grad_map[var]).T @ vec(var - var.value, order='F')
-                tangent = tangent + reshape(flattened, expr.shape, order='F')
-            else:
-                tangent = tangent + Constant(grad_map[var]).T @ (var - var.value)
+            if np.isscalar(grad):
+                grad = np.atleast_2d(grad)
+            flattened = Constant(grad).T @ vec(var - var.value, order='F')
+            tangent = tangent + reshape(flattened, expr.shape, order='F')
         return tangent
