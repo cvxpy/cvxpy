@@ -645,7 +645,7 @@ class Leaf(expression.Expression):
         if isinstance(val, sp.spmatrix):
             val = sp.coo_array(val)
         elif not isinstance(val, sp.coo_array):
-            if isinstance(val, (np.ndarray)) \
+            if isinstance(val, np.ndarray) and self.sparse_idx is not None \
                     and val.shape == (len(self.sparse_idx[0]),):
                 raise ValueError(
                     'Invalid type for assigning value_sparse.'

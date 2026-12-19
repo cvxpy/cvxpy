@@ -443,6 +443,7 @@ class DictTensorView(TensorView, ABC):
         If 'func' is not a parameter free function, we only need to consider the parameter slice
         that contains the non-parameter constants, due to DPP rules.
         """
+        assert self.tensor is not None
         for variable_id, tensor in self.tensor.items():
             self.tensor[variable_id] = self.apply_to_parameters(func, tensor) if \
                 is_param_free_function else func(tensor[Constant.ID.value])
@@ -623,6 +624,7 @@ class PythonCanonBackend(CanonBackend):
 
         constant_view = self.process_constraint(lin_op, view)
         assert constant_view.variable_ids == {Constant.ID.value}
+        assert constant_view.tensor is not None
         constant_data = constant_view.tensor[Constant.ID.value]
         if target_shape is not None:
             # Reshape from column format to the requested shape.

@@ -210,6 +210,8 @@ def convert_expr(expr, var_dict, n_vars, param_dict=None):
 
     # Base case: parameter lookup
     if isinstance(expr, cp.Parameter):
+        if param_dict is None:
+            raise ValueError("param_dict is required when converting a Parameter.")
         return param_dict[expr.id]
 
     # Base case: a constant leaf or subtree (a parameter with ID -1 in the
