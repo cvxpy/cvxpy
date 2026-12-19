@@ -17,6 +17,7 @@ limitations under the License.
 import abc
 import importlib.machinery
 import importlib.util
+from typing import Literal
 
 from cvxpy import settings as s
 from cvxpy.reductions.cone2cone.approx import APPROX_CONE_CONVERSIONS
@@ -25,8 +26,25 @@ from cvxpy.reductions.reduction import Reduction
 from cvxpy.reductions.solvers.solver_inverse_data import SolverInverseData
 
 
-def expand_cones(cones, supported):
-    """Expand unsupported cones via exact and approximate conversions.
+def _reachable_cones(supported, conversion_maps) -> set[type]:
+    """Return cones in *supported* or able to reach it via *conversion_maps*."""
+    reachable: set[type] = set(supported)
+    changed = True
+    while changed:
+        changed = False
+        for conversions in conversion_maps:
+            for src, tgts in conversions.items():
+                if src not in reachable and tgts <= reachable:
+                    reachable.add(src)
+                    changed = True
+    return reachable
+
+
+def expand_cones(
+    cones: set[type],
+    supported: frozenset[type],
+) -> tuple[set[type], list[tuple[Literal["exact", "approx"], set[type]]]]:
+    """Expand unsupported cones via exact and approximate conversions to a fixed point.
 
     Parameters
     ----------
@@ -37,36 +55,57 @@ def expand_cones(cones, supported):
 
     Returns
     -------
-    (cones, exact_targets, approx_targets) where *cones* is the
-    (mutated) input set and the targets are the cones that were expanded.
+    (cones, steps) where *cones* is the (mutated) input set and *steps* is an
+    ordered list of ``(kind, targets)`` pairs with ``kind`` in
+    ``("exact", "approx")`` and ``targets`` the cones expanded in that step.
     """
-    # Compute which unsupported cones can transitively reach a
-    # supported cone via the EXACT_CONE_CONVERSIONS DAG.
-    reachable = set()
-    changed = True
-    while changed:
-        changed = False
-        for src, tgts in EXACT_CONE_CONVERSIONS.items():
-            if src not in reachable and tgts & (supported | reachable):
-                reachable.add(src)
-                changed = True
+    if cones <= supported:
+        return cones, []
 
-    exact_targets = set()
+    exact_reachable = _reachable_cones(supported, (EXACT_CONE_CONVERSIONS,))
+    reachable = _reachable_cones(
+        supported, (EXACT_CONE_CONVERSIONS, APPROX_CONE_CONVERSIONS)
+    )
+
+    steps: list[tuple[Literal["exact", "approx"], set[type]]] = []
     while True:
-        new_targets = (cones & reachable) - supported
-        if not new_targets:
+        # Approximate unsupported cones that cannot reach *supported* via
+        # exact conversions alone. Running this before exact conversions avoids
+        # running ExactCone2Cone twice when an approximation emits a cone that
+        # still needs an exact conversion (e.g. OpRelEntrConeQuad -> PSD -> SvecPSD).
+        approx_targets = {
+            co for co in (cones - exact_reachable)
+            if co in APPROX_CONE_CONVERSIONS
+            and APPROX_CONE_CONVERSIONS[co] <= reachable
+        }
+        if approx_targets:
+            for co in approx_targets:
+                cones.discard(co)
+                cones.update(APPROX_CONE_CONVERSIONS[co])
+            steps.append(("approx", approx_targets))
+
+        # Exhaust consecutive exact conversions into one ExactCone2Cone step
+        # (ExactCone2Cone converts transitively within a single apply()).
+        exact_targets: set[type] = set()
+        while True:
+            new_exact = {
+                co for co in (cones - supported)
+                if co in EXACT_CONE_CONVERSIONS
+                and EXACT_CONE_CONVERSIONS[co] <= reachable
+            }
+            if not new_exact:
+                break
+            exact_targets |= new_exact
+            for co in new_exact:
+                cones.discard(co)
+                cones.update(EXACT_CONE_CONVERSIONS[co])
+        if exact_targets:
+            steps.append(("exact", exact_targets))
+
+        if not approx_targets and not exact_targets:
             break
-        exact_targets |= new_targets
-        for co in new_targets:
-            cones.discard(co)
-            cones.update(EXACT_CONE_CONVERSIONS[co])
 
-    approx_targets = (cones & APPROX_CONE_CONVERSIONS.keys()) - supported
-    for co in approx_targets:
-        cones.discard(co)
-        cones.update(APPROX_CONE_CONVERSIONS[co])
-
-    return cones, exact_targets, approx_targets
+    return cones, steps
 
 
 def _is_namespace_package(spec) -> bool:
