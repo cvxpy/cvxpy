@@ -2423,3 +2423,17 @@ class TestProblem(BaseTest):
         self.assertTrue(np.all(dv[0] == 0.0))
         self.assertTrue(np.all(dv[1] == 0.0))
 
+    def test_unpack_clears_stale_dual_values(self) -> None:
+        """Unpacking a primal-only solution clears dual values from a prior solve."""
+        from cvxpy.reductions.solution import Solution
+
+        x = cp.Variable(2)
+        con = cp.sum(x) >= 2
+        prob = Problem(cp.Minimize(cp.sum(x)), [con])
+        prob.solve(solver=cp.CLARABEL)
+        self.assertAlmostEqual(con.dual_value, 1.0, places=4)
+
+        primal_only = Solution(s.OPTIMAL, 2.0, {x.id: np.array([1.0, 1.0])}, {}, {})
+        prob.unpack(primal_only)
+        self.assertIsNone(con.dual_value)
+
