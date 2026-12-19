@@ -25,12 +25,7 @@ install CVXPY in editable mode with its test dependencies.
 python -m pip install -e ".[testing]"
 ```
 
-After changing the C++ core or its SWIG interface, install SWIG and run
-`bash rebuild_cvxcore.sh` from the repository root. The script regenerates
-the SWIG bindings and reinstalls the editable package.
-
-[Python and dependency requirements](../pyproject.toml) ·
-[C++ rebuild script](../rebuild_cvxcore.sh)
+[Python and dependency requirements](../pyproject.toml)
 
 ## Code style and license
 

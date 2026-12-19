@@ -12,10 +12,9 @@ or a conda environment.
 
     .. tab:: pip
 
-        (Windows only) `Download <https://visualstudio.microsoft.com/thank-you-downloading-visual-studio/?sku=BuildTools&rel=16>`_ the Visual Studio build tools for Python 3
-        (`instructions <https://docs.google.com/presentation/d/e/2PACX-1vT-p04simYhorAdKstO9F1RK-k6npuyrKWliJ8Wy9uuQoQq_TiFdJA-DK3Kz0irkCEUlmNEH4JScbkwUflXv9c/pub?start=false&loop=false&delayms=3000&resourcekey=0-HEezB2NFstz1GjKDkroJSQ&slide=id.p1>`_).
-
-        (macOS only) Install the Xcode command line tools.
+        CVXPY itself ships a pure Python wheel. Its numerical dependencies and
+        optional solvers may require build tools if wheels are unavailable for
+        your platform.
 
         (optional) Create and activate a virtual environment.
 
@@ -35,8 +34,6 @@ or a conda environment.
     .. tab:: conda
 
         `conda`_ is a system for package and environment management.
-
-        (Windows only) Download the `Visual Studio build tools for Python 3 <https://visualstudio.microsoft.com/thank-you-downloading-visual-studio/?sku=BuildTools&rel=16>`_.
 
         1. Install `conda`_.
 

@@ -193,7 +193,7 @@ class TestKronLeftVar(TestKron):
 
 class TestKronDPP:
     @pytest.mark.parametrize("backend", [
-        cp.CPP_CANON_BACKEND, cp.SCIPY_CANON_BACKEND, cp.COO_CANON_BACKEND,
+        cp.SCIPY_CANON_BACKEND, cp.COO_CANON_BACKEND,
     ])
     @pytest.mark.parametrize("parameter_left", [True, False], ids=["left", "right"])
     def test_parameter_coefficients(self, backend, parameter_left):

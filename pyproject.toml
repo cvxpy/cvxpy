@@ -62,20 +62,8 @@ markers = [
 ]
 
 [build-system]
-requires = [
-    "numpy >= 2.0.0",
-    "scipy >= 1.13.0",
-    # 68.1.0 Promoted pyproject.toml's [tool.setuptools] out of beta.
-    "setuptools >= 68.1.0",
-    "setuptools-scm >= 8",
-    "wheel",
-    "pybind11"
-]
-
-# We need access to the 'setup' package at build time.
-# Hence we declare a custom build backend.
-build-backend = "setup.build_meta"  # just re-exports setuptools.build_meta definitions
-backend-path = ["."]
+requires = ["setuptools >= 68.1.0", "setuptools-scm >= 8"]
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "cvxpy"
@@ -152,6 +140,13 @@ content-type = "text/markdown"
 
 [tool.setuptools]
 include-package-data = false
+
+[tool.setuptools.packages.find]
+include = ["cvxpy", "cvxpy.*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+cvxpy = ["py.typed"]
 
 [dependency-groups]
 # Dev-only tooling deps, installed by `uv sync`. pyright type-checks the

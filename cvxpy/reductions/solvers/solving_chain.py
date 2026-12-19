@@ -177,7 +177,7 @@ def _build_solving_chain(
     ignore_dpp : bool
         When True, treat DPP problems as non-DPP.
     canon_backend : str, optional
-        Canonicalization backend ('CPP', 'SCIPY', 'COO', or 'DIFFENGINE').
+        Canonicalization backend ('SCIPY', 'COO', or 'DIFFENGINE').
         'DIFFENGINE' keeps parameters symbolic and re-evaluates them on each
         solve. When neither this nor ``CVXPY_DEFAULT_CANON_BACKEND`` is set,
         non-DPP and ``ignore_dpp`` solves use 'DIFFENGINE' where it applies.
@@ -243,8 +243,7 @@ def _build_solving_chain(
     is_dpp = problem.is_dpp(dpp_context, quad_form_dpp=quad_form_dpp)
 
     if canon_backend == DIFFENGINE_CANON_BACKEND and problem._max_ndim() > 2:
-        # Mirror the explicit-CPP treatment of N-D problems: the diff engine
-        # represents all expressions as 2-D matrices.
+        # The diff engine represents expressions as 2-D matrices.
         raise ValueError(
             f"The {DIFFENGINE_CANON_BACKEND} backend cannot be used with "
             "problems that have expressions of dimension greater than 2.")
@@ -482,7 +481,7 @@ def resolve_and_build_chain(
     ignore_dpp : bool
         When True, treat DPP problems as non-DPP.
     canon_backend : str or None
-        Canonicalization backend (``'CPP'``, ``'SCIPY'``, or ``'COO'``).
+        Canonicalization backend (``'SCIPY'``, ``'COO'``, or ``'DIFFENGINE'``).
     solver_opts : dict or None
         Solver-specific options.
     use_param_free_diffengine : bool

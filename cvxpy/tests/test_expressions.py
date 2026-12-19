@@ -1824,49 +1824,6 @@ class TestExpressions(BaseTest):
         expr = hermitian_wrap(U)
         assert expr.is_hermitian()
 
-    def test_expr_does_not_support_cpp_warning(self):
-        from cvxpy.atoms.affine.sum import Sum
-
-        class SumNotSupportedInCPP(Sum):
-            def _supports_cpp(self):
-                return False
-
-            def _supports_diffengine(self):
-                # Converters are looked up by type name, so an out-of-tree
-                # subclass has none either; without this the default backend
-                # for a parameter-free problem would be DIFFENGINE.
-                return False
-
-        x = Variable(2)
-        prob = Problem(Minimize(0), [SumNotSupportedInCPP(x) == 1])
-
-        with pytest.warns(
-            UserWarning,
-            match="The problem includes expressions that don't support "
-            "CPP backend. Defaulting to the SCIPY backend "
-            "for canonicalization.",
-        ):
-            prob.solve()
-
-
-    def test_expr_does_not_support_cpp_error(self):
-        from cvxpy.atoms.affine.sum import Sum
-
-        class SumNotSupportedInCPP(Sum):
-            def _supports_cpp(self):
-                return False
-
-        x = Variable(2)
-        prob = Problem(Minimize(0), [SumNotSupportedInCPP(x) == 1])
-
-        with pytest.raises(
-            ValueError,
-            match="The CPP backend cannot be used with problems "
-            "that have expressions which do not support it",
-        ):
-            prob.solve(canon_backend=cp.CPP_CANON_BACKEND)
-
-
 class TestND_Expressions():
 
     @pytest.fixture(autouse=True)
@@ -1879,20 +1836,6 @@ class TestND_Expressions():
         prob = cp.Problem(self.obj, [self.x == self.target])
         prob.solve(canon_backend=cp.SCIPY_CANON_BACKEND)
         assert np.allclose(self.x.value, self.target)
-
-    def test_nd_variable_warning(self) -> None:
-        prob = cp.Problem(self.obj, [self.x == self.target])
-        warning_str = "The problem has an expression with dimension greater than 2. " \
-                    "Defaulting to the SCIPY backend for canonicalization."
-        with pytest.warns(UserWarning, match=warning_str):
-            prob.solve()
-
-    def test_nd_variable_value_error(self) -> None:
-        prob = cp.Problem(self.obj, [self.x == self.target])
-        error_str = "Only the COO and SCIPY backends are supported " \
-                    "for problems with expressions of dimension greater than 2."
-        with pytest.raises(ValueError, match=error_str):
-            prob.solve(canon_backend=cp.CPP_CANON_BACKEND)
 
     def test_nd_mul_elem(self) -> None:
         expr = cp.multiply(self.x, 3)
@@ -2079,43 +2022,6 @@ class TestND_Expressions():
             compiled_programs.append(actual["param_prob"])
 
         assert compiled_programs[0] is compiled_programs[1]
-
-    @pytest.mark.parametrize("shape", [(2, 2), (2, 3), (1, 3), (3, 1)])
-    @pytest.mark.parametrize("axes", [(0, 1), (-2, -1), [0, -1], (1, 0), None])
-    def test_matrix_transpose_cpp_matches_scipy(self, shape, axes) -> None:
-        # CPP used to reorder variable entries even for an identity permutation.
-        # Fix x to known data and compare the recovered y across stuffing paths.
-        # This backend comparison can be removed when CPP is retired.
-        target = np.arange(1, np.prod(shape) + 1, dtype=float).reshape(shape)
-
-        def solve(backend):
-            x = cp.Variable(shape)
-            expr = cp.transpose(x, axes=axes)
-            y = cp.Variable(expr.shape)
-            problem = cp.Problem(cp.Minimize(0), [x == target, y == expr])
-            problem.solve(solver=cp.CLARABEL, canon_backend=backend)
-            assert problem.status == cp.OPTIMAL
-            return y.value
-
-        cpp_value = solve(cp.CPP_CANON_BACKEND)
-        scipy_value = solve(cp.SCIPY_CANON_BACKEND)
-        np.testing.assert_allclose(cpp_value, scipy_value, atol=1e-7)
-
-    def test_identity_transpose_parameter_resolve(self) -> None:
-        # The same CPP bug affected the parameter on the right-hand side.
-        # Solve the same DPP problem with two parameter values to check that
-        # each value reaches the solver in the original order.
-        # This parameter-stuffing regression can be removed when CPP is retired.
-        p = cp.Parameter((2, 3))
-        y = cp.Variable(p.shape)
-        problem = cp.Problem(cp.Minimize(0), [y == cp.transpose(p, axes=(0, 1))])
-        assert problem.is_dpp()
-
-        for offset in [0, 10]:
-            p.value = np.arange(1, 7, dtype=float).reshape(p.shape) + offset
-            problem.solve(solver=cp.CLARABEL, canon_backend=cp.CPP_CANON_BACKEND, enforce_dpp=True)
-            assert problem.status == cp.OPTIMAL
-            np.testing.assert_allclose(y.value, p.value, atol=1e-7)
 
     @pytest.mark.parametrize("axes", [(0, 2, 1), (2, 0, 1), (1, 2, 0), (1, 0, 2), (-1, 0, 1)])
     def test_nd_transpose_axes(self, axes) -> None:

@@ -22,7 +22,6 @@ import scipy.sparse as sp
 
 import cvxpy.settings as s
 from cvxpy.lin_ops.backends import get_backend
-from cvxpy.utilities.warn import CvxpyDeprecationWarning, warn
 
 
 def get_default_canon_backend() -> str:
@@ -31,6 +30,12 @@ def get_default_canon_backend() -> str:
     environment variable.
     """
     return os.environ.get('CVXPY_DEFAULT_CANON_BACKEND', s.DEFAULT_CANON_BACKEND)
+
+
+def reject_removed_backend(backend: str | None) -> None:
+    if (backend if backend is not None else get_default_canon_backend()) == s.CPP_CANON_BACKEND:
+        raise ValueError("The CPP canonicalization backend has been removed. Omit canon_backend "
+                         "and unset CVXPY_DEFAULT_CANON_BACKEND, or select SCIPY.")
 
 
 def get_problem_matrix(linOps,
@@ -68,15 +73,8 @@ def get_problem_matrix(linOps,
     default_canon_backend = get_default_canon_backend()
     canon_backend = default_canon_backend if not canon_backend else canon_backend
 
-    if canon_backend == s.CPP_CANON_BACKEND:
-        warn("The CPP canonicalization backend is deprecated. Omit canon_backend "
-             "and unset CVXPY_DEFAULT_CANON_BACKEND for automatic selection, or "
-             "select SCIPY to keep using a tensor backend.", CvxpyDeprecationWarning)
-        from cvxpy.cvxcore.python.cppbackend import build_matrix
-        return build_matrix(id_to_col, param_to_size, param_to_col,
-                            var_length, constr_length, linOps)
-
-    elif canon_backend in {s.SCIPY_CANON_BACKEND, s.RUST_CANON_BACKEND, s.COO_CANON_BACKEND}:
+    reject_removed_backend(canon_backend)
+    if canon_backend in {s.SCIPY_CANON_BACKEND, s.RUST_CANON_BACKEND, s.COO_CANON_BACKEND}:
         param_size_plus_one = sum(param_to_size.values())
         output_shape = (np.int64(constr_length)*np.int64(var_length+1),
                    param_size_plus_one)

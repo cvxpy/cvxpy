@@ -43,9 +43,6 @@ class Concatenate(AffAtom):
             self.axis = None
         super().__init__(*args)
 
-    def _supports_cpp(self) -> bool:
-        return False
-
     def _supports_diffengine(self) -> bool:
         return False
 

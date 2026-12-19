@@ -45,9 +45,6 @@ class broadcast_to(AffAtom):
     def is_nsd(self) -> bool:
         return self._preserves_matrix_axes() and self.args[0].is_nsd()
 
-    def _supports_cpp(self) -> bool:
-        return False
-
     def is_atom_log_log_convex(self) -> bool:
         return True
 

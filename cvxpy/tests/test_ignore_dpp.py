@@ -144,10 +144,10 @@ class TestIgnoreDppSelection(BaseTest):
                           [cp.norm2(x) <= 3, cp.sum(x) == 0.5])
         self.assertTrue(prob.is_dpp())
         data_de, _, _ = prob.get_problem_data(SOLVER, ignore_dpp=True)
-        data_cpp, _, _ = prob.get_problem_data(
-            SOLVER, canon_backend=s.CPP_CANON_BACKEND)
-        for key in data_cpp:
-            expected = data_cpp[key]
+        data_tensor, _, _ = prob.get_problem_data(
+            SOLVER, canon_backend=s.SCIPY_CANON_BACKEND)
+        for key in data_tensor:
+            expected = data_tensor[key]
             if sp.issparse(expected):
                 self.assertItemsAlmostEqual(
                     data_de[key].toarray(), expected.toarray(), places=10)
@@ -159,7 +159,7 @@ class TestIgnoreDppSelection(BaseTest):
         p = cp.Parameter()
         x = cp.Variable()
         prob = cp.Problem(cp.Minimize(cp.square(x - p * p)))
-        for backend in (s.CPP_CANON_BACKEND, s.SCIPY_CANON_BACKEND):
+        for backend in (s.COO_CANON_BACKEND, s.SCIPY_CANON_BACKEND):
             for val in (2.0, -3.0):
                 p.value = val
                 prob.solve(solver=SOLVER, ignore_dpp=True, canon_backend=backend)
