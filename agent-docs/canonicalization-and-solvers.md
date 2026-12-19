@@ -116,5 +116,5 @@ CPP is deprecated but still available when explicitly selected.
 
 [Chain selection](../cvxpy/reductions/solvers/solving_chain.py) ·
 [Stuffing compatibility checks](../cvxpy/reductions/solvers/solving_chain_utils.py) ·
-[Backend dispatch](../cvxpy/cvxcore/python/canonInterface.py) ·
+[Backend dispatch](../cvxpy/lin_ops/backend_dispatch.py) ·
 [Defaults](../cvxpy/settings.py)

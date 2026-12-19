@@ -21,9 +21,9 @@ import scipy.sparse as sp
 
 from cvxpy.atoms.affine.promote import Promote
 from cvxpy.atoms.affine.vec import vec as vec_atom
-from cvxpy.cvxcore.python import canonInterface
 from cvxpy.expressions.constants.constant import Constant
 from cvxpy.expressions.expression import Expression
+from cvxpy.lin_ops import backend_dispatch
 from cvxpy.reductions.reduction import Reduction
 
 
@@ -200,7 +200,7 @@ def extract_bounds_tensor(
 
     # Build the problem matrix with x_length=0 (no variable columns,
     # only the constant/parameter mapping).
-    tensor = canonInterface.get_problem_matrix(
+    tensor = backend_dispatch.get_problem_matrix(
         op_list,
         var_length=0,
         id_to_col={},

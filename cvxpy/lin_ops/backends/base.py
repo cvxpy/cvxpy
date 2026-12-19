@@ -306,7 +306,7 @@ class CanonBackend(ABC):
         self, lin_ops: list[LinOp], order: str = 'F'
     ) -> sp.csc_array:
         """
-        Main function called from canonInterface.
+        Main function called by the canonicalization backend dispatcher.
         Given a list of LinOp trees, each representing a constraint (or the objective), get the
         [A b] Tensor for each, stack them and return the result reshaped as a 2D sparse array
         of shape (total_rows * (var_length + 1)), param_size_plus_one)

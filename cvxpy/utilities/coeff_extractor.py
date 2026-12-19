@@ -21,7 +21,7 @@ import operator
 import numpy as np
 import scipy.sparse as sp
 
-from cvxpy.cvxcore.python import canonInterface
+from cvxpy.lin_ops import backend_dispatch
 from cvxpy.lin_ops.canon_backend import TensorRepresentation
 from cvxpy.lin_ops.lin_op import NO_OP, LinOp
 from cvxpy.reductions.inverse_data import InverseData
@@ -48,7 +48,7 @@ class CoeffExtractor:
         A*x + b.
 
         Applying the tensor to a flattened parameter vector and reshaping
-        will recover A and b (see the helpers in canonInterface).
+        will recover A and b (see the tensor helpers).
 
         Parameters
         ----------
@@ -68,7 +68,7 @@ class CoeffExtractor:
         assert all([e.is_dpp() for e in expr_list])
         num_rows = sum([e.size for e in expr_list])
         op_list = [e.canonical_form[0] for e in expr_list]
-        return canonInterface.get_problem_matrix(op_list,
+        return backend_dispatch.get_problem_matrix(op_list,
                                                  self.x_length,
                                                  self.id_map,
                                                  self.param_to_size,
@@ -97,7 +97,7 @@ class CoeffExtractor:
         affine_id_map, affine_offsets, x_length, affine_var_shapes = \
             InverseData.get_var_offsets(affine_expr.variables())
         op_list = [affine_expr.canonical_form[0]]
-        param_coeffs = canonInterface.get_problem_matrix(op_list,
+        param_coeffs = backend_dispatch.get_problem_matrix(op_list,
                                                          x_length,
                                                          affine_offsets,
                                                          self.param_to_size,
@@ -164,7 +164,7 @@ class CoeffExtractor:
                 if P_is_parametric:
                     # PARAMETRIC P PATH - P depends on parameters.
                     # Since P has no numeric value, we extract P's own affine
-                    # decomposition via canonInterface and scale it by the
+                    # decomposition via the backend and scale it by the
                     # constant multiplier from the affine head.
                     # Handles bare Parameter, scalar*Parameter, sums of Parameters, etc.
                     # Each supported parametric quadratic term here produces a scalar
@@ -197,7 +197,7 @@ class CoeffExtractor:
                         # The vectorization order here matches param_id_map and the
                         # canonicalization backend: column-major / Fortran order.
                         op_list = [P_expr.canonical_form[0]]
-                        P_coeffs = canonInterface.get_problem_matrix(
+                        P_coeffs = backend_dispatch.get_problem_matrix(
                             op_list,
                             0,
                             {},

@@ -15,15 +15,16 @@ Copyright 2017 Steven Diamond
 """
 from __future__ import annotations
 
-import os
-
 import numpy as np
 import scipy.sparse as sp
 
-import cvxpy.settings as s
 from cvxpy.lin_ops import lin_op as lo
-from cvxpy.lin_ops.backends import get_backend
-from cvxpy.utilities.warn import CvxpyDeprecationWarning, warn
+from cvxpy.lin_ops.backend_dispatch import (
+    get_default_canon_backend as get_default_canon_backend,
+)
+from cvxpy.lin_ops.backend_dispatch import (
+    get_problem_matrix as get_problem_matrix,
+)
 
 
 def get_parameter_vector(param_size,
@@ -248,72 +249,3 @@ def get_matrix_from_tensor(problem_data_tensor, param_vec,
                                     shape=A.shape)
 
     return (A, b)
-
-
-def get_default_canon_backend() -> str:
-    """
-    Returns the default canonicalization backend, which can be set globally using an
-    environment variable.
-    """
-    return os.environ.get('CVXPY_DEFAULT_CANON_BACKEND', s.DEFAULT_CANON_BACKEND)
-
-
-def get_problem_matrix(linOps,
-                       var_length,
-                       id_to_col,
-                       param_to_size,
-                       param_to_col,
-                       constr_length,
-                       canon_backend: str | None = None
-                       ):
-    """
-    Builds a sparse representation of the problem data.
-
-    Parameters
-    ----------
-        linOps: A list of python linOp trees representing an affine expression
-        var_length: The total length of the variables.
-        id_to_col: A map from variable id to column offset.
-        param_to_size: A map from parameter id to parameter size.
-        param_to_col: A map from parameter id to column in tensor.
-        constr_length: Summed sizes of constraints input.
-        canon_backend :
-            Tensor backend; defaults to SCIPY unless overridden.
-            Specifies which backend to use for canonicalization, which can affect
-            compilation time. Defaults to None, i.e., selecting the default backend.
-
-    Returns
-    -------
-        A sparse (CSC) matrix with constr_length * (var_length + 1) rows and
-        param_size + 1 columns (where param_size is the length of the
-        parameter vector).
-    """
-
-    # Allow to switch default backends through an environment variable for CI
-    default_canon_backend = get_default_canon_backend()
-    canon_backend = default_canon_backend if not canon_backend else canon_backend
-
-    if canon_backend == s.CPP_CANON_BACKEND:
-        warn("The CPP canonicalization backend is deprecated. Omit canon_backend "
-             "and unset CVXPY_DEFAULT_CANON_BACKEND for automatic selection, or "
-             "select SCIPY to keep using a tensor backend.", CvxpyDeprecationWarning)
-        from cvxpy.cvxcore.python.cppbackend import build_matrix
-        return build_matrix(id_to_col, param_to_size, param_to_col,
-                            var_length, constr_length, linOps)
-
-    elif canon_backend in {s.SCIPY_CANON_BACKEND, s.RUST_CANON_BACKEND, s.COO_CANON_BACKEND}:
-        param_size_plus_one = sum(param_to_size.values())
-        output_shape = (np.int64(constr_length)*np.int64(var_length+1),
-                   param_size_plus_one)
-        if len(linOps) > 0:
-            backend = get_backend(canon_backend, id_to_col,
-                                  param_to_size, param_to_col,
-                                  param_size_plus_one, var_length)
-            A_py = backend.build_matrix(linOps)
-        else:
-            A_py = sp.csc_array(((), ((), ())), output_shape)
-        assert A_py.shape == output_shape
-        return A_py
-    else:
-        raise ValueError(f'Unknown backend: {canon_backend}')
-
