@@ -60,11 +60,14 @@ or a conda environment.
         CVXPY has the following dependencies:
 
         * Python >= 3.11
-        * `OSQP`_ >= 0.6.2
-        * `CLARABEL`_ >= 0.6.0
+        * `OSQP`_ >= 1.0.0
+        * `CLARABEL`_ >= 0.5.0
         * `SCS`_ >= 3.2.4.post1
         * `NumPy`_ >= 2.0.0
         * `SciPy`_ >= 1.13.0
+        * ``highspy`` >= 1.14.0
+        * ``qdldl`` >= 0.1.7.post0
+        * ``sparsediffpy`` >= 0.10.0, < 0.11.0
 
         All required packages are installed automatically alongside CVXPY.
 
