@@ -3151,14 +3151,13 @@ class TestSCIP(unittest.TestCase):
             (zero == 0, cp.OPTIMAL),
             (zero <= 1, cp.OPTIMAL),
         ):
-            with self.subTest(row=str(row)):
-                prob = cp.Problem(cp.Minimize(cp.sum(x)), [cp.sum(x) == 1, row])
-                prob.solve(solver=cp.SCIP, warm_start=False)
-                assert prob.status == expected
-                if expected == cp.INFEASIBLE:
-                    assert x.value is None
-                else:
-                    assert prob.value == pytest.approx(1)
+            prob = cp.Problem(cp.Minimize(cp.sum(x)), [cp.sum(x) == 1, row])
+            prob.solve(solver=cp.SCIP, warm_start=False)
+            assert prob.status == expected, f"row={row}"
+            if expected == cp.INFEASIBLE:
+                assert x.value is None
+            else:
+                assert prob.value == pytest.approx(1)
 
     def test_scip_zero_parameter_row(self) -> None:
         """Removing a stored zero must not make a contradictory row feasible on re-solve."""
@@ -3167,24 +3166,22 @@ class TestSCIP(unittest.TestCase):
         for row in (a * x == 1, a * x >= 1):
             prob = cp.Problem(cp.Minimize(x), [row])
             for value in (0, 1, 0):
-                with self.subTest(row=str(row), value=value):
-                    a.value = value
-                    prob.solve(solver=cp.SCIP, warm_start=False)
-                    if value == 0:
-                        assert prob.status == cp.INFEASIBLE
-                        assert x.value is None
-                    else:
-                        assert prob.status == cp.OPTIMAL
-                        assert prob.value == pytest.approx(1)
+                a.value = value
+                prob.solve(solver=cp.SCIP, warm_start=False)
+                if value == 0:
+                    assert prob.status == cp.INFEASIBLE, f"row={row}, value={value}"
+                    assert x.value is None
+                else:
+                    assert prob.status == cp.OPTIMAL, f"row={row}, value={value}"
+                    assert prob.value == pytest.approx(1)
 
     def test_scip_constant_row_tolerance(self) -> None:
         """SCIP's feasibility tolerance decides whether a small constant residual is allowed."""
         x = cp.Variable(boolean=True)
         prob = cp.Problem(cp.Minimize(x), [cp.Parameter(value=0.0) * x == -1e-5])
         for tol, expected in ((1e-4, cp.OPTIMAL), (1e-6, cp.INFEASIBLE)):
-            with self.subTest(tol=tol):
-                prob.solve(solver=cp.SCIP, scip_params={"numerics/feastol": tol}, warm_start=False)
-                assert prob.status == expected
+            prob.solve(solver=cp.SCIP, scip_params={"numerics/feastol": tol}, warm_start=False)
+            assert prob.status == expected, f"tol={tol}"
 
     def test_scip_empty_row_dual_position(self) -> None:
         """An empty middle row keeps its zero multiplier between two distinct LP duals."""
