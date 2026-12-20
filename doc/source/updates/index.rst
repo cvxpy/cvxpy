@@ -4,10 +4,12 @@ Changes to CVXPY
 ================
 
 This page details changes made to CVXPY over time, in reverse chronological order.
-CVXPY's project maintainers currently provide support for CVXPY 1.9.
+CVXPY's project maintainers currently provide support for CVXPY 1.10.
 
-CVXPY 1.10 (unreleased)
------------------------
+.. _release-1-10:
+
+CVXPY 1.10
+----------
 
 Modeling highlights
 ~~~~~~~~~~~~~~~~~~~
