@@ -111,10 +111,9 @@ guide </contributing/index>` and join us `on Discord <https://discord.gg/4urRQeG
 
 **News.**
 
-CVXPY 1.10 adds rotated second-order cone constraints and a Huber loss with
-an adjustable scale. Default canonicalization no longer requires the C++
-backend. See the :ref:`1.10 release notes <release-1-10>` for highlights and
-migration advice.
+CVXPY 1.10 automatically chooses a backend to compile your problem for the
+solver, without relying on the C++ backend. If you explicitly select CPP,
+see the :ref:`1.10 release notes <release-1-10>` for migration advice.
 
 .. _Clarabel: https://github.com/oxfordcontrol/Clarabel.rs
 .. _OSQP: https://osqp.org/

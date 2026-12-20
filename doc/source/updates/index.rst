@@ -11,17 +11,8 @@ CVXPY's project maintainers currently provide support for CVXPY 1.10.
 CVXPY 1.10
 ----------
 
-Modeling highlights
-~~~~~~~~~~~~~~~~~~~
-
-- Use ``cp.RSOC(t, u, x)`` to model a rotated second-order cone directly.
-- Use ``cp.huber(x, M, t)`` to estimate the residual scale ``t`` along with
-  the coefficients in robust regression.
-- Kronecker products such as ``cp.kron(P, X)`` now support :ref:`DPP <dpp>`
-  when ``P`` is a matrix parameter and ``X`` is a matrix variable.
-
-Migrating off the CPP canonicalization backend
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Automatic backend selection replaces CPP as the default
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Default canonicalization no longer requires ``_cvxcore``. CVXPY uses DIFFENGINE
 for eligible parameter-free problems, non-DPP problems, and solves with
@@ -31,6 +22,15 @@ below 1,000 total scalar parameter entries and COO at or above that threshold.
 CPP is deprecated but still available in standard builds. To use automatic
 selection, omit ``canon_backend`` and leave ``CVXPY_DEFAULT_CANON_BACKEND``
 unset. See :ref:`canonicalization-backends` for explicit alternatives.
+
+Modeling highlights
+~~~~~~~~~~~~~~~~~~~
+
+- Use ``cp.RSOC(t, u, x)`` to model a rotated second-order cone directly.
+- Use ``cp.huber(x, M, t)`` to estimate the residual scale ``t`` along with
+  the coefficients in robust regression.
+- Kronecker products such as ``cp.kron(P, X)`` now support :ref:`DPP <dpp>`
+  when ``P`` is a matrix parameter and ``X`` is a matrix variable.
 
 CVXPY 1.9
 ---------
