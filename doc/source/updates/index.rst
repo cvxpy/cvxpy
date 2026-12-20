@@ -4,24 +4,33 @@ Changes to CVXPY
 ================
 
 This page details changes made to CVXPY over time, in reverse chronological order.
-CVXPY's project maintainers currently provide support for CVXPY 1.9.
+CVXPY's project maintainers currently provide support for CVXPY 1.10.
 
-CVXPY 1.10 (unreleased)
------------------------
+.. _release-1-10:
 
-Migrating off the CPP canonicalization backend
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+CVXPY 1.10
+----------
 
-CVXPY no longer needs the ``_cvxcore`` extension for default canonicalization.
-Eligible parameter-free and non-DPP solves use DIFFENGINE, large DPP problems
-use COO, and the tensor fallback is SCIPY. This changes how CVXPY compiles
-a problem, not which numerical solver you can use.
+cvxcore is no longer the default
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Remove ``canon_backend="CPP"`` and unset ``CVXPY_DEFAULT_CANON_BACKEND`` to
-use automatic selection. If your application needs a particular tensor backend,
-pass ``canon_backend="SCIPY"`` or ``"COO"``. CPP remains available in standard
-builds during the transition; using it emits a deprecation warning. To build
-from source without the extension, set ``CVXPY_NO_CVXCORE=1`` at build time.
+Default canonicalization no longer requires ``_cvxcore``. CVXPY uses DIFFENGINE
+for eligible parameter-free problems, non-DPP problems, and solves with
+``ignore_dpp=True``. For parameterized :ref:`DPP <dpp>` problems, it uses SCIPY
+below 1,000 total scalar parameter entries and COO at or above that threshold.
+
+CPP is deprecated but still available in standard builds. To use automatic
+selection, omit ``canon_backend`` and leave ``CVXPY_DEFAULT_CANON_BACKEND``
+unset. See :ref:`canonicalization-backends` for explicit alternatives.
+
+Modeling highlights
+~~~~~~~~~~~~~~~~~~~
+
+- Use ``cp.RSOC(t, u, x)`` to model a rotated second-order cone directly.
+- Use ``cp.huber(x, M, t)`` to estimate the residual scale ``t`` along with
+  the coefficients in robust regression.
+- Kronecker products such as ``cp.kron(P, X)`` now support :ref:`DPP <dpp>`
+  when ``P`` is a matrix parameter and ``X`` is a matrix variable.
 
 CVXPY 1.9
 ---------
