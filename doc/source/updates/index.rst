@@ -21,11 +21,14 @@ Modeling highlights
 Migrating off the CPP canonicalization backend
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The CPP backend is deprecated but still available in standard builds. If you
-select it explicitly, remove ``canon_backend="CPP"`` or unset
-``CVXPY_DEFAULT_CANON_BACKEND`` to let CVXPY choose a backend automatically.
-Default canonicalization no longer requires the ``_cvxcore`` extension.
-See :ref:`canonicalization-backends` for the available alternatives.
+Default canonicalization no longer requires ``_cvxcore``. CVXPY uses DIFFENGINE
+for eligible parameter-free problems, non-DPP problems, and solves with
+``ignore_dpp=True``. For parameterized :ref:`DPP <dpp>` problems, it uses SCIPY
+below 1,000 total scalar parameter entries and COO at or above that threshold.
+
+CPP is deprecated but still available in standard builds. To use automatic
+selection, omit ``canon_backend`` and leave ``CVXPY_DEFAULT_CANON_BACKEND``
+unset. See :ref:`canonicalization-backends` for explicit alternatives.
 
 CVXPY 1.9
 ---------
