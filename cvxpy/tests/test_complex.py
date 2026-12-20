@@ -798,6 +798,144 @@ class TestComplex(BaseTest):
         # Strong duality: optimal value equals Re(<Y, A>).
         self.assertAlmostEqual(prob.value, np.real(np.trace(Y.conj().T @ A)))
 
+    def test_hermitian_psd_dual_kkt(self) -> None:
+        """End-to-end KKT checks for Hermitian PSD dual recovery.
+
+        Because the real dilation Y = [[A, -B], [B, A]] admits block-asymmetric
+        dual solutions D = [[D11, D12], [D21, D22]] (D11 != D22 or D21 != -D12),
+        solvers may return asymmetric real duals on these problems; deterministic
+        asymmetry coverage is in test_complex2real_invert_psd_asymmetric_dual.
+        """
+        # 1. Zero imaginary part in a complex expression: real dilation is block-diagonal
+        #    diag(X - I, X - I) >> 0, so D11 and D22 may split I unevenly while D11 + D22 == I.
+        X = Variable((2, 2), symmetric=True)
+        con_zero_im = cp.hermitian_wrap(X + 0j * np.eye(2)) >> np.eye(2)
+        prob_zero_im = Problem(cp.Minimize(cp.trace(X)), [con_zero_im])
+        prob_zero_im.solve(solver=cp.CLARABEL)
+        self.assertEqual(prob_zero_im.status, cp.OPTIMAL)
+        Z0 = con_zero_im.dual_value
+        self.assertItemsAlmostEqual(Z0, Z0.conj().T, places=6)
+        self.assertItemsAlmostEqual(Z0, np.eye(2), places=6)
+
+        # 2. Real-parameterized Hermitian LMI QP (both unscaled and congruence-scaled):
+        #    verify Hermitian symmetry, PSD-ness, complementarity, and KKT stationarity.
+        rng = np.random.default_rng(0)
+        n, d = 5, 3
+        M = rng.standard_normal((n, n))
+        H = M.T @ M + 0.1 * np.eye(n)
+        g = rng.standard_normal(n)
+        A_mats = []
+        for _ in range(n):
+            raw = rng.standard_normal((d, d)) + 1j * rng.standard_normal((d, d))
+            A_mats.append(0.5 * (raw + raw.conj().T))
+        dirs = np.column_stack([mat.reshape(-1) for mat in A_mats])
+        X0 = 0.05 * np.eye(d, dtype=complex)
+        T = np.eye(d) + 0.5 * (rng.standard_normal((d, d)) + 1j * rng.standard_normal((d, d)))
+
+        for scale_T in (None, T):
+            u = Variable(n)
+            if scale_T is None:
+                c0, d_cur = X0, dirs
+            else:
+                scaled_x0 = scale_T @ X0 @ scale_T.conj().T
+                c0 = 0.5 * (scaled_x0 + scaled_x0.conj().T)
+                d_cur = np.kron(scale_T, scale_T.conj()) @ dirs
+            expr = c0 + cp.reshape(d_cur @ u, (d, d), order="C")
+            con = cp.hermitian_wrap(expr) >> 0
+            prob = Problem(cp.Minimize(g @ u + 0.5 * cp.quad_form(u, cp.psd_wrap(H))), [con])
+            prob.solve(solver=cp.CLARABEL)
+            self.assertEqual(prob.status, cp.OPTIMAL)
+            Z = con.dual_value
+            assert Z is not None
+            # Hermitian and PSD
+            self.assertLess(np.max(np.abs(Z - Z.conj().T)), 1e-10)
+            self.assertGreater(np.linalg.eigvalsh(0.5 * (Z + Z.conj().T)).min(), -1e-7)
+            # Map back if congruence-scaled
+            Z_orig = Z if scale_T is None else scale_T.conj().T @ Z @ scale_T
+            X_star = X0 + (dirs @ u.value).reshape(d, d)
+            grad_star = g + H @ u.value
+            adj_Z = np.real(dirs.conj().T @ Z_orig.reshape(-1))
+            self.assertLess(np.linalg.norm(grad_star - adj_Z, ord=np.inf), 1e-7)
+            self.assertLess(abs(np.real(np.trace(X_star @ Z_orig))), 1e-7)
+
+    def test_complex2real_invert_psd_asymmetric_dual(self) -> None:
+        """Deterministic unit test of Complex2Real.invert on a block-asymmetric PSD dual.
+
+        For Y = [[A, -B], [B, A]] >> 0 and any real symmetric dual
+        D = [[D11, D12], [D21, D22]] >> 0, the exact adjoint is
+        Z = (D11 + D22) + 1j * (D21 - D12), even when D11 != D22 and D21 != -D12.
+        """
+        rng = np.random.default_rng(0)
+        H_var = Variable((3, 3), hermitian=True)
+        con_h = H_var >> 0
+        prob_h = Problem(cp.Minimize(cp.real(cp.trace(H_var))), [con_h])
+        c2r = Complex2Real()
+        real_prob, inv_data = c2r.apply(prob_h)
+        real_primal = {v.id: np.zeros(v.shape) for v in real_prob.variables()}
+        V = rng.standard_normal((6, 2))
+        D_asym = V @ V.T
+        # Explicitly verify that D_asym violates both block-symmetry assumptions.
+        self.assertGreater(np.max(np.abs(D_asym[:3, :3] - D_asym[3:, 3:])), 0.1)
+        self.assertGreater(np.max(np.abs(D_asym[3:, :3] + D_asym[:3, 3:])), 0.1)
+
+        sol_asym = c2r.invert(
+            Solution(cp.OPTIMAL, 0.0, real_primal, {con_h.id: D_asym}, {}),
+            inv_data,
+        )
+        Z_asym = sol_asym.dual_vars[con_h.id]
+        Z_expected = (D_asym[:3, :3] + D_asym[3:, 3:]) + 1j * (D_asym[3:, :3] - D_asym[:3, 3:])
+        self.assertItemsAlmostEqual(Z_asym, Z_expected, places=12)
+        self.assertLess(np.max(np.abs(Z_asym - Z_asym.conj().T)), 1e-12)
+        self.assertGreater(np.linalg.eigvalsh(0.5 * (Z_asym + Z_asym.conj().T)).min(), -1e-12)
+        # Verify adjoint identity <D, Y> == Re(<Z, X>) on a random Hermitian X = A + iB.
+        raw_x = rng.standard_normal((3, 3)) + 1j * rng.standard_normal((3, 3))
+        X_test = 0.5 * (raw_x + raw_x.conj().T)
+        Y_test = np.block([[X_test.real, -X_test.imag], [X_test.imag, X_test.real]])
+        self.assertAlmostEqual(
+            float(np.sum(D_asym * Y_test)),
+            float(np.real(np.trace(Z_asym.conj().T @ X_test))),
+            places=12,
+        )
+
+        # Undilated (n, n) dual and None dual should pass through unchanged.
+        D_real = np.eye(3)
+        sol_undilated = c2r.invert(
+            Solution(cp.OPTIMAL, 0.0, real_primal, {con_h.id: D_real}, {}),
+            inv_data,
+        )
+        self.assertItemsAlmostEqual(sol_undilated.dual_vars[con_h.id], D_real, places=12)
+        sol_none = c2r.invert(
+            Solution(cp.OPTIMAL, 0.0, real_primal, {con_h.id: None}, {}),
+            inv_data,
+        )
+        self.assertIsNone(sol_none.dual_vars[con_h.id])
+
+    def test_hermitian_psd_dual_purely_imaginary(self) -> None:
+        """Test PSD dual recovery when the constrained Hermitian matrix is purely imaginary."""
+        B = Variable((2, 2))
+        target = np.array([[0.0, 1.0], [0.0, 0.0]])
+        for con in (
+            cp.PSD(1j * cp.skew_symmetric_wrap(B - B.T)),
+            cp.hermitian_wrap(1j * (B - B.T)) >> 0,
+        ):
+            prob = Problem(cp.Minimize(0.5 * cp.sum_squares(B - target)), [con])
+            prob.solve(solver=cp.CLARABEL)
+            self.assertEqual(prob.status, cp.OPTIMAL)
+            Z = con.dual_value
+            assert Z is not None
+            self.assertEqual(Z.shape, (2, 2))
+            self.assertLess(np.max(np.abs(Z - Z.conj().T)), 1e-10)
+            self.assertGreater(np.linalg.eigvalsh(0.5 * (Z + Z.conj().T)).min(), -1e-7)
+            # For Hermitian Z = R + i*I (I^T = -I),
+            # Re(<Z, i*(B - B^T)>) = tr(I^T * (B - B^T)) = tr((I^T - I) * B) = 2 * tr(I^T * B),
+            # so KKT stationarity of 0.5*||B - target||_F^2 - Re(<Z, i*(B - B^T)>) gives
+            # B - target == 2 * Im(Z).
+            grad_B = B.value - target
+            adj_B = 2.0 * Z.imag
+            self.assertLess(np.linalg.norm(grad_B - adj_B, ord=np.inf), 1e-6)
+            X_star = 1j * (B.value - B.value.T)
+            self.assertLess(abs(np.real(np.trace(X_star @ Z))), 1e-7)
+
     def test_promote(self) -> None:
         """Test promotion of complex variables.
         """

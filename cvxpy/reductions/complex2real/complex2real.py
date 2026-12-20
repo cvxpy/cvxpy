@@ -349,14 +349,45 @@ class Complex2Real(Reduction):
                 for cid, cons in inverse_data.id2cons.items():
                     if cons.is_real():
                         dvars[cid] = solution.dual_vars[cid]
+                    elif isinstance(cons, PSD):
+                        # Suppose we have a constraint con_x = (X >> 0) where X = A + iB is
+                        # Hermitian (A symmetric, B skew-symmetric).
+                        #
+                        # When imag(X) is present, psd_canon maps X to the real symmetric
+                        # dilation:
+                        #     Y := [A, -B]
+                        #          [B,  A]
+                        # and the constraint con_y = (Y >> 0) stored under cid (even if
+                        # cons.is_imag() is True).
+                        #
+                        # For any real symmetric dual D = [[D11, D12], [D21, D22]] >> 0 of
+                        # con_y (D12 = D21^T; in general D11 != D22 and D21 != -D12), the
+                        # inner product is:
+                        #     <D, Y> = tr((D11 + D22) A) + tr((D12 - D21) B)
+                        #            = Re(<(D11 + D22) + i*(D21 - D12), A + i*B>).
+                        # The exact adjoint is therefore:
+                        #     Z = (D11 + D22) + 1j*(D21 - D12),
+                        # which is guaranteed Hermitian and PSD whenever D is real symmetric
+                        # PSD (Z = W^H D W with W = [I; -i*I]).
+                        #
+                        # If the imaginary part canonicalized to None, complex_psd_matrix
+                        # returned the undilated n x n real matrix directly.
+                        n = cons.args[0].shape[0]
+                        dual = solution.dual_vars[cid]
+                        if dual is None or dual.shape == (n, n):
+                            dvars[cid] = dual
+                        else:
+                            dvars[cid] = (
+                                (dual[:n, :n] + dual[n:, n:])
+                                + 1j * (dual[n:, :n] - dual[:n, n:])
+                            )
                     elif cons.is_imag():
                         imag_id = inverse_data.real2imag[cid]
                         dvars[cid] = 1j*solution.dual_vars[imag_id]
                     # All cases that follow are for complex-valued constraints:
                     #   1. check equality constraints.
-                    #   2. check PSD constraints.
-                    #   3. check if a constraint is known to lack a complex dual implementation
-                    #   4. raise an error
+                    #   2. check if a constraint is known to lack a complex dual implementation
+                    #   3. raise an error
                     elif isinstance(cons, (Equality, Zero)):
                         imag_id = inverse_data.real2imag[cid]
                         if imag_id in solution.dual_vars:
@@ -364,21 +395,6 @@ class Complex2Real(Reduction):
                                 1j*solution.dual_vars[imag_id]
                         else:
                             dvars[cid] = solution.dual_vars[cid]
-                    elif isinstance(cons, PSD):
-                        # Suppose we have a constraint con_x = X >> 0 where X is Hermitian.
-                        #
-                        # Define the matrix
-                        #     Y := [re(X) , im(X)]
-                        #          [-im(X), re(X)]
-                        # and the constraint con_y = Y >> 0.
-                        #
-                        # If D is the dual variable for con_y, then the dual variable
-                        # for con_x is 2*(D[:n, :n] + 1j*D[n:, :n]). The factor of 2
-                        # accounts for the dilation doubling the inner product:
-                        # <D, Y> = 2*Re(<D[:n, :n] + 1j*D[n:, :n], X>).
-                        n = cons.args[0].shape[0]
-                        dual = solution.dual_vars[cid]
-                        dvars[cid] = 2*(dual[:n, :n] + 1j*dual[n:, :n])
                     elif isinstance(cons, self.UNIMPLEMENTED_COMPLEX_DUALS):
                         # TODO: implement dual variable recovery
                         pass
