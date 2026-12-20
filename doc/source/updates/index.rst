@@ -11,8 +11,8 @@ CVXPY's project maintainers currently provide support for CVXPY 1.10.
 CVXPY 1.10
 ----------
 
-Automatic backend selection replaces CPP as the default
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+cvxcore is no longer the default
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Default canonicalization no longer requires ``_cvxcore``. CVXPY uses DIFFENGINE
 for eligible parameter-free problems, non-DPP problems, and solves with

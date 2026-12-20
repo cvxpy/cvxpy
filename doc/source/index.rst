@@ -111,9 +111,10 @@ guide </contributing/index>` and join us `on Discord <https://discord.gg/4urRQeG
 
 **News.**
 
-CVXPY 1.10 automatically chooses a backend to compile your problem for the
-solver, without relying on the C++ backend. If you explicitly select CPP,
-see the :ref:`1.10 release notes <release-1-10>` for migration advice.
+CVXPY 1.10 no longer uses cvxcore, its C++ canonicalization backend, by
+default. You can still select CPP explicitly, but that option is deprecated.
+See the :ref:`1.10 release notes <release-1-10>` for the new defaults and
+migration advice.
 
 .. _Clarabel: https://github.com/oxfordcontrol/Clarabel.rs
 .. _OSQP: https://osqp.org/
