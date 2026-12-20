@@ -38,6 +38,8 @@ class UNO(NLPsolver):
         # Limit cases
         "ITERATION_LIMIT": s.USER_LIMIT,
         "TIME_LIMIT": s.USER_LIMIT,
+        "USER_TERMINATION": s.USER_LIMIT,
+        "USER_INTERRUPTION": s.USER_LIMIT,
 
         # Error cases
         "EVALUATION_ERROR": s.SOLVER_ERROR,
@@ -102,8 +104,8 @@ class UNO(NLPsolver):
             status = s.SOLVER_ERROR
 
         attr[s.NUM_ITERS] = solution.get('iterations', 0)
-        if 'cpu_time' in solution:
-            attr[s.SOLVE_TIME] = solution['cpu_time']
+        if 'solve_time' in solution:
+            attr[s.SOLVE_TIME] = solution['solve_time']
 
         if status in s.SOLUTION_PRESENT:
             primal_val = solution['obj_val']
@@ -114,7 +116,7 @@ class UNO(NLPsolver):
                 shape = inverse_data.var_shapes[id]
                 size = np.prod(shape, dtype=int)
                 primal_vars[id] = np.reshape(x_opt[offset:offset+size], shape, order='F')
-            # Older unopy releases do not expose the multipliers.
+            # unopy exposes constraint multipliers in the result.
             dual_vars = ({} if 'constraint_dual' not in solution else
                          self.recover_duals(solution['constraint_dual'], inverse_data))
             return Solution(status, opt_val, primal_vars, dual_vars, attr)
@@ -181,29 +183,26 @@ class UNO(NLPsolver):
         n = len(x0)  # number of variables
         m = len(cl)  # number of constraints
 
-        # Create the Uno model using unopy constants
-        # Model(problem_type, number_variables, variables_lower_bounds,
-        #       variables_upper_bounds, base_indexing)
+        # Python models in unopy use zero-based indexing.
         model = unopy.Model(
             unopy.PROBLEM_NONLINEAR,
             n,
             lb,
-            ub,
-            unopy.ZERO_BASED_INDEXING
+            ub
         )
 
-        # Define callbacks. unopy catches possible exceptions
+        # Define callbacks. Each callback receives its evaluation context.
 
         # Define objective function callback
-        # Signature: objective(x) -> double
+        # Signature: objective(x, context) -> double
         # Must return result
-        def objective_callback(x):
+        def objective_callback(x, context):
             return oracles.objective(x)
 
         # Define objective gradient callback
-        # Signature: gradient(x, gradient) -> void
+        # Signature: gradient(x, gradient, context) -> void
         # Must write result to gradient array
-        def gradient_callback(x, gradient):
+        def gradient_callback(x, gradient, context):
             gradient[:] = oracles.gradient(x)
 
         # Set objective (minimization)
@@ -212,8 +211,8 @@ class UNO(NLPsolver):
         # Set constraints if there are any
         if m > 0:
             # Define constraints callback
-            # Signature: constraints(x, constraint_values) -> void
-            def constraints_callback(x, constraint_values):
+            # Signature: constraints(x, constraint_values, context) -> void
+            def constraints_callback(x, constraint_values, context):
                 constraint_values[:] = oracles.constraints(x)
 
             # Get Jacobian sparsity structure
@@ -221,8 +220,8 @@ class UNO(NLPsolver):
             nnz_jacobian = len(jac_rows)
 
             # Define Jacobian callback
-            # Signature: jacobian(x, jacobian_values) -> void
-            def jacobian_callback(x, jacobian_values):
+            # Signature: jacobian(x, jacobian_values, context) -> void
+            def jacobian_callback(x, jacobian_values, context):
                 jacobian_values[:] = oracles.jacobian(x)
 
             # set_constraints(number_constraints, constraint_functions,
@@ -246,8 +245,8 @@ class UNO(NLPsolver):
         nnz_hessian = len(hess_rows)
 
         # Define Lagrangian Hessian callback
-        # Signature: hessian(x, objective_multiplier, multipliers, hessian_values)
-        def hessian_callback(x, objective_multiplier, multipliers, hessian_values):
+        # Signature: hessian(x, objective_multiplier, multipliers, hessian_values, context)
+        def hessian_callback(x, objective_multiplier, multipliers, hessian_values, context):
             hessian_values[:] = oracles.hessian(x, multipliers, objective_multiplier)
 
         # set_lagrangian_hessian(number_hessian_nonzeros, hessian_triangular_part,
@@ -300,7 +299,7 @@ class UNO(NLPsolver):
             'obj_val': result.solution_objective,
             'x': result.primal_solution,
             'iterations': result.number_iterations,
-            'cpu_time': result.cpu_time,
+            'solve_time': result.solve_time,
             'primal_feasibility': result.solution_primal_feasibility,
             'stationarity': result.solution_stationarity,
             'complementarity': result.solution_complementarity,

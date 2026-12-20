@@ -657,3 +657,85 @@ class TestIgnoreDppCacheHygiene(BaseTest):
         prob_de.solve(solver=SOLVER, ignore_dpp=True, canon_backend=DIFFENGINE)
         self.assertAlmostEqual(x.value, -3.0)
         self.assertAlmostEqual(y.value, -6.0)
+
+    def test_folded_psd_matrix_atoms_and_resolve(self) -> None:
+        """Folding a non-affine PSD parametric matrix keeps its PSD/symmetric
+        attributes through CallbackParamFold and CvxAttr2Constr, and refreshes
+        on cached re-solves (von_neumann_entr, quantum_rel_entr, quantum_cond_entr)."""
+        p = cp.Parameter(pos=True, value=2.0)
+        S = cp.Parameter((2, 2), PSD=True, value=np.array([[2.0, 0.3], [0.3, 1.5]]))
+        X = cp.Variable((2, 2), PSD=True)
+
+        prob_vn = cp.Problem(cp.Maximize(cp.von_neumann_entr(X + p * S)), [cp.trace(X) <= 3])
+        prob_qre = cp.Problem(cp.Minimize(cp.quantum_rel_entr(X, p * S)), [cp.trace(X) == 1])
+        prob_qce = cp.Problem(
+            cp.Maximize(cp.quantum_cond_entr(X + p * S, [2, 1])), [cp.trace(X) <= 3]
+        )
+
+        for val in (2.0, 0.5):
+            p.value = val
+            for prob in (prob_vn, prob_qre, prob_qce):
+                v_de = prob.solve(solver=SOLVER, ignore_dpp=True, canon_backend=DIFFENGINE)
+                self.assertEqual(_stuffing_backend(prob._cache.solving_chain), DIFFENGINE)
+                ref = cp.Problem(prob.objective, prob.constraints)
+                v_sp = ref.solve(
+                    solver=SOLVER, ignore_dpp=True, canon_backend=s.SCIPY_CANON_BACKEND
+                )
+                self.assertAlmostEqual(v_de, v_sp, places=4)
+
+    def test_callback_param_with_dim_reducing_attrs(self) -> None:
+        """A CallbackParam with PSD/symmetric/diag attributes works through
+        CvxAttr2Constr on both initial solves and cached re-solves."""
+        scale = [1.0]
+        base = np.array([[2.0, 0.3], [0.3, 1.5]])
+        cb_psd = cp.CallbackParam(lambda: scale[0] * base, shape=(2, 2), PSD=True)
+        X = cp.Variable((2, 2), PSD=True)
+        prob = cp.Problem(cp.Minimize(cp.trace(X)), [X >> cb_psd])
+
+        prob.solve(solver=SOLVER)
+        self.assertAlmostEqual(prob.value, 3.5, places=4)
+        scale[0] = 3.0
+        prob.solve(solver=SOLVER)
+        self.assertAlmostEqual(prob.value, 10.5, places=4)
+
+        scale_d = [1.0]
+        cb_diag = cp.CallbackParam(
+            lambda: np.diag([scale_d[0], 2.0 * scale_d[0]]), shape=(2, 2), diag=True
+        )
+        Y = cp.Variable((2, 2))
+        prob_d = cp.Problem(cp.Minimize(cp.sum_squares(Y - cb_diag)))
+        prob_d.solve(solver=SOLVER)
+        self.assertItemsAlmostEqual(Y.value, np.diag([1.0, 2.0]), places=4)
+        scale_d[0] = 4.0
+        prob_d.solve(solver=SOLVER)
+        self.assertItemsAlmostEqual(Y.value, np.diag([4.0, 8.0]), places=4)
+
+    def test_indicator_with_variable_free_param_constraint(self) -> None:
+        """An indicator containing a variable-free non-affine parametric
+        constraint folds the inner expression rather than crashing or turning
+        an infeasible indicator into an optimal +inf objective."""
+        p = cp.Parameter(nonneg=True, value=2.0)
+        x = cp.Variable()
+
+        mixed = cp.Problem(
+            cp.Minimize(x + cp.transforms.indicator([x >= 1, cp.power(p, 2) <= 10]))
+        )
+        var_free = cp.Problem(
+            cp.Minimize(x + cp.transforms.indicator([cp.power(p, 2) <= 10])),
+            [x >= 1],
+        )
+
+        for prob in (mixed, var_free):
+            p.value = 2.0
+            prob.solve(solver=SOLVER, ignore_dpp=True, canon_backend=DIFFENGINE)
+            self.assertEqual(prob.status, cp.OPTIMAL)
+            self.assertAlmostEqual(prob.value, 1.0, places=4)
+
+            p.value = 5.0
+            prob.solve(solver=SOLVER, ignore_dpp=True, canon_backend=DIFFENGINE)
+            self.assertEqual(prob.status, cp.INFEASIBLE)
+
+            p.value = 3.0
+            prob.solve(solver=SOLVER, ignore_dpp=True, canon_backend=DIFFENGINE)
+            self.assertEqual(prob.status, cp.OPTIMAL)
+            self.assertAlmostEqual(prob.value, 1.0, places=4)

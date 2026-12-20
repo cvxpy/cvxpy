@@ -14,9 +14,69 @@ See the License for the specific language governing permissions and
 limitations under the License.
 """
 from cvxpy import problems
+from cvxpy.constraints.constraint import Constraint
+from cvxpy.expressions import cvxtypes
 from cvxpy.expressions.constants.callback_param import CallbackParam
 from cvxpy.reductions.reduction import Reduction
 from cvxpy.utilities import scopes
+
+
+def _make_callback_param(expr) -> CallbackParam:
+    """Wrap a variable-free parametric subtree in a CallbackParam.
+
+    Preserves sign, complex/imag, and matrix symmetry/definiteness attributes
+    so downstream atoms and canonicalizers keep seeing them.
+    """
+    kwargs: dict[str, bool] = {}
+    if expr.is_imag():
+        kwargs["imag"] = True
+    elif expr.is_complex():
+        kwargs["complex"] = True
+    else:
+        kwargs["nonneg"] = expr.is_nonneg()
+        kwargs["nonpos"] = expr.is_nonpos()
+    if expr.ndim == 2 and expr.shape[0] == expr.shape[1]:
+        # Leaf allows at most one of PSD, NSD, symmetric, hermitian.
+        if expr.is_psd():
+            kwargs["PSD"] = True
+        elif expr.is_nsd():
+            kwargs["NSD"] = True
+        elif expr.is_symmetric():
+            kwargs["symmetric"] = True
+        elif expr.is_hermitian():
+            kwargs["hermitian"] = True
+    return CallbackParam(
+        callback=lambda e=expr: e.value,
+        shape=expr.shape,
+        **kwargs,
+    )
+
+
+def _fold_constraint(c: Constraint) -> Constraint:
+    """Fold non-affine variable-free parametric subtrees inside a constraint."""
+    args = [_fold_expr(arg) for arg in c.args]
+    if all(new is old for new, old in zip(args, c.args)):
+        return c
+    # get_data() carries the constraint id, so duals map back.
+    return c._copy_label(type(c)(*args, *(c.get_data() or [])))
+
+
+def _fold_problem(problem):
+    """Fold non-affine variable-free parametric subtrees inside a Problem."""
+    if problem.objective.parameters():
+        folded_obj_expr = _fold_expr(problem.objective.expr)
+        if folded_obj_expr is problem.objective.expr:
+            objective = problem.objective
+        else:
+            objective = type(problem.objective)(folded_obj_expr)
+    else:
+        objective = problem.objective
+
+    constraints = [_fold_constraint(c) for c in problem.constraints]
+    if (objective is problem.objective
+            and all(new is old for new, old in zip(constraints, problem.constraints))):
+        return problem
+    return problems.problem.Problem(objective, constraints)
 
 
 def _fold_expr(expr):
@@ -28,16 +88,26 @@ def _fold_expr(expr):
     """
     if not expr.parameters():
         return expr
+    # indicator.args holds Constraint objects rather than Expressions, and a
+    # variable-free indicator can evaluate to +inf when infeasible -- fold
+    # inside its constraints instead of collapsing the indicator itself.
+    if isinstance(expr, cvxtypes.indicator()):
+        new_constrs = [_fold_constraint(c) for c in expr.args]
+        if all(new is old for new, old in zip(new_constrs, expr.args)):
+            return expr
+        return expr.copy(new_constrs)
+    # PartialProblem.args holds an inner Problem whose args are
+    # [objective, constraints_list]; recurse via _fold_problem.
+    if isinstance(expr, cvxtypes.partial_problem()):
+        inner = _fold_problem(expr.args[0])
+        if inner is expr.args[0]:
+            return expr
+        return expr.copy([inner])
     if not expr.variables():
         with scopes.dpp_scope():
             if expr.is_affine():
                 return expr
-        return CallbackParam(
-            callback=lambda e=expr: e.value,
-            shape=expr.shape,
-            nonneg=expr.is_nonneg(),
-            nonpos=expr.is_nonpos(),
-        )
+        return _make_callback_param(expr)
     new_args = [_fold_expr(arg) for arg in expr.args]
     if all(new is old for new, old in zip(new_args, expr.args)):
         return expr
@@ -58,20 +128,7 @@ class CallbackParamFold(Reduction):
         return True
 
     def apply(self, problem):
-        if problem.objective.parameters():
-            objective = type(problem.objective)(_fold_expr(problem.objective.expr))
-        else:
-            objective = problem.objective
-
-        constraints = []
-        for c in problem.constraints:
-            args = [_fold_expr(arg) for arg in c.args]
-            if all(new is old for new, old in zip(args, c.args)):
-                constraints.append(c)
-            else:
-                # get_data() carries the constraint id, so duals map back.
-                constraints.append(type(c)(*args, *(c.get_data() or [])))
-        return problems.problem.Problem(objective, constraints), []
+        return _fold_problem(problem), []
 
     def invert(self, solution, inverse_data):
         return solution

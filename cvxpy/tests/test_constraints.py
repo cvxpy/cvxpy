@@ -366,6 +366,22 @@ class TestConstraints(BaseTest):
         prob.solve()
         self.assertAlmostEqual(np.sqrt(dist.value), resid, places=4)
 
+    def test_soc_dual_value_shape_vector(self) -> None:
+        """The dual of a vector X in SOC(t, X) has X's shape (n,), not (n, 1)."""
+        x = cp.Variable(3)
+        t = cp.Variable()
+        c = np.array([1.0, -2.0, 0.5])
+        constr = SOC(t, x)
+        prob = cp.Problem(cp.Minimize(cp.sum_squares(x - 3 * c) + t), [constr])
+        prob.solve(solver=cp.CLARABEL)
+
+        t_dual, x_dual = constr.dual_value
+        self.assertEqual(t_dual.shape, constr.args[0].shape)
+        self.assertEqual(x_dual.shape, x.shape)
+        # Stationarity in x: the dual of X is 2 (x - 3c), and the dual of t is 1.
+        self.assertItemsAlmostEqual(x_dual, 2 * (x.value - 3 * c), places=5)
+        self.assertItemsAlmostEqual(t_dual, [1.0], places=5)
+
     def test_pow3d_constraint(self) -> None:
         n = 3
         np.random.seed(0)

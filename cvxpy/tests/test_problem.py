@@ -2419,7 +2419,7 @@ class TestProblem(BaseTest):
         self.assertIsInstance(dv, list)
         self.assertEqual(len(dv), 2)
         self.assertEqual(dv[0].shape, (1,))
-        self.assertEqual(dv[1].shape, (2, 1))
+        self.assertEqual(dv[1].shape, (2,))
         self.assertTrue(np.all(dv[0] == 0.0))
         self.assertTrue(np.all(dv[1] == 0.0))
 
