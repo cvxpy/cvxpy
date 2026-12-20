@@ -1,13 +1,9 @@
 name: build
 
 on:
-    pull_request:
     push:
         branches:
-            - master
-            - 'release/**'
-        tags:
-          - 'v*'
+            - recovery/1.10.0-base
 
 # https://docs.github.com/en/actions/using-jobs/using-concurrency#example-using-a-fallback-value
 # Only cancels-in-progress on PRs (head_ref only defined in PR, fallback run_id always unique)
@@ -111,9 +107,7 @@ jobs:
           pytest --pyargs cvxpy.tests.test_conic_solvers -k 'TestCPLEX'
 
   build_wheels:
-    # Wheels and the sdist are only built, checked and uploaded on pushes.
-    if: github.event_name == 'push'
-    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/recovery/1.10.0-base'
 
     runs-on: ${{ matrix.os }}
     strategy:
@@ -121,7 +115,7 @@ jobs:
       matrix:
         os: [ ubuntu-22.04, macos-26, windows-2022 ]
         python-version: [ "3.11", "3.12", "3.13", "3.14", "3.14t", "3.15" ]
-        build-cvxpy-base: [ true, false ]  # whether to build cvxpy-base (true) or regular cvxpy (false)
+        build-cvxpy-base: [ true ]
         # exluding this version because it is failing
         exclude:
           - os: windows-2022
@@ -134,10 +128,12 @@ jobs:
       PYPI_USER: ${{ secrets.PYPI_USER }}
       PYPI_PASSWORD: ${{ matrix.build-cvxpy-base && secrets.PYPI_BASE_PASSWORD || secrets.PYPI_PASSWORD }}
       CVXPY_BASE_SUFFIX: ${{ matrix.build-cvxpy-base && 'base-' || '' }}
+      RELEASE_VERSION: '1.10.0'
 
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: 2f5d07a86711602da08388a75c13ef1fb8c8e814
           fetch-depth: 0  # setuptools-scm needs tags to compute the version
       - uses: actions/setup-python@v7
         with:
@@ -148,7 +144,9 @@ jobs:
         shell: bash
         run: |
           echo "PYTHON_SUBVERSION=$(echo $PYTHON_VERSION | cut -c 3-)" >> $GITHUB_ENV
-          echo "DEPLOY=$( [[ $GITHUB_REF == 'refs/tags/v'* ]] && echo 'True' || echo 'False' )" >> $GITHUB_ENV
+          test "$(git rev-parse HEAD)" = "$(git rev-parse 'v1.10.0^{commit}')"
+          git show "$GITHUB_SHA:tools/check_release_metadata.py" > "$RUNNER_TEMP/check_release_metadata.py"
+          echo "DEPLOY=True" >> "$GITHUB_ENV"
 
       - name: Convert to cvxpy-base
         if: ${{matrix.build-cvxpy-base}}
@@ -156,7 +154,7 @@ jobs:
         run: |
           if [[ $DEPLOY == True ]]; then
             # Conversion dirties the tagged checkout before setuptools-scm runs.
-            echo "SETUPTOOLS_SCM_PRETEND_VERSION_FOR_CVXPY_BASE=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+            echo "SETUPTOOLS_SCM_PRETEND_VERSION_FOR_CVXPY_BASE=$RELEASE_VERSION" >> "$GITHUB_ENV"
             echo "CIBW_ENVIRONMENT_PASS_LINUX=SETUPTOOLS_SCM_PRETEND_VERSION_FOR_CVXPY_BASE" >> "$GITHUB_ENV"
           fi
           bash continuous_integration/convert_to_cvxpy_base.sh
@@ -192,7 +190,7 @@ jobs:
         shell: bash
         env:
           DISTRIBUTION: ${{ matrix.build-cvxpy-base && 'cvxpy-base' || 'cvxpy' }}
-        run: python tools/check_release_metadata.py "$DISTRIBUTION" "${GITHUB_REF_NAME#v}" wheelhouse/*
+        run: python "$RUNNER_TEMP/check_release_metadata.py" "$DISTRIBUTION" "$RELEASE_VERSION" wheelhouse/*
 
       - name: Release to pypi
         if: ${{env.DEPLOY == 'True'}}
