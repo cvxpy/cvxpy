@@ -798,15 +798,16 @@ class TestComplex(BaseTest):
         # Strong duality: optimal value equals Re(<Y, A>).
         self.assertAlmostEqual(prob.value, np.real(np.trace(Y.conj().T @ A)))
 
-    def test_hermitian_psd_dual_asymmetric_dilation(self) -> None:
-        """Test Hermitian PSD dual recovery when the real dilation dual is block-asymmetric.
+    def test_hermitian_psd_dual_kkt(self) -> None:
+        """End-to-end KKT checks for Hermitian PSD dual recovery.
 
-        For Y = [[A, -B], [B, A]] >> 0, a solver's real symmetric dual
-        D = [[D11, D12], [D21, D22]] need not satisfy D11 == D22 or D21 == -D12.
-        The exact adjoint is Z = (D11 + D22) + 1j * (D21 - D12), not 2 * (D11 + 1j * D21).
+        Because the real dilation Y = [[A, -B], [B, A]] admits block-asymmetric
+        dual solutions D = [[D11, D12], [D21, D22]] (D11 != D22 or D21 != -D12),
+        solvers may return asymmetric real duals on these problems; deterministic
+        asymmetry coverage is in test_complex2real_invert_psd_asymmetric_dual.
         """
         # 1. Zero imaginary part in a complex expression: real dilation is block-diagonal
-        #    diag(X - I, X - I) >> 0, so D11 and D22 can split I unevenly while D11 + D22 == I.
+        #    diag(X - I, X - I) >> 0, so D11 and D22 may split I unevenly while D11 + D22 == I.
         X = Variable((2, 2), symmetric=True)
         con_zero_im = cp.hermitian_wrap(X + 0j * np.eye(2)) >> np.eye(2)
         prob_zero_im = Problem(cp.Minimize(cp.trace(X)), [con_zero_im])
@@ -857,8 +858,14 @@ class TestComplex(BaseTest):
             self.assertLess(np.linalg.norm(grad_star - adj_Z, ord=np.inf), 1e-7)
             self.assertLess(abs(np.real(np.trace(X_star @ Z_orig))), 1e-7)
 
-        # 3. Direct unit check of Complex2Real.invert on an explicitly block-asymmetric
-        #    real PSD dual, an undilated (n, n) dual, and a None dual.
+    def test_complex2real_invert_psd_asymmetric_dual(self) -> None:
+        """Deterministic unit test of Complex2Real.invert on a block-asymmetric PSD dual.
+
+        For Y = [[A, -B], [B, A]] >> 0 and any real symmetric dual
+        D = [[D11, D12], [D21, D22]] >> 0, the exact adjoint is
+        Z = (D11 + D22) + 1j * (D21 - D12), even when D11 != D22 and D21 != -D12.
+        """
+        rng = np.random.default_rng(0)
         H_var = Variable((3, 3), hermitian=True)
         con_h = H_var >> 0
         prob_h = Problem(cp.Minimize(cp.real(cp.trace(H_var))), [con_h])
@@ -867,6 +874,10 @@ class TestComplex(BaseTest):
         real_primal = {v.id: np.zeros(v.shape) for v in real_prob.variables()}
         V = rng.standard_normal((6, 2))
         D_asym = V @ V.T
+        # Explicitly verify that D_asym violates both block-symmetry assumptions.
+        self.assertGreater(np.max(np.abs(D_asym[:3, :3] - D_asym[3:, 3:])), 0.1)
+        self.assertGreater(np.max(np.abs(D_asym[3:, :3] + D_asym[:3, 3:])), 0.1)
+
         sol_asym = c2r.invert(
             Solution(cp.OPTIMAL, 0.0, real_primal, {con_h.id: D_asym}, {}),
             inv_data,
