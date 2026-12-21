@@ -574,40 +574,28 @@ class TestDiagonalQuadTensor:
         np.testing.assert_array_almost_equal(sorted_data, diag_vals)
 
 
-def test_q_is_sparse_with_multiple_params(coeff_extractor):
-    """Verify q coefficients stay sparse when num_params > 1.
+@pytest.mark.parametrize("backend", [cp.SCIPY_CANON_BACKEND, cp.COO_CANON_BACKEND])
+def test_quadratic_coefficients_stay_sparse(monkeypatch, backend):
+    """Compile a weighted sum of squares without densifying its coefficient map.
 
-    This is the primary behavioral guarantee of the sparse-c optimization:
-    when there are parameters, extract_quadratic_coeffs should keep q sparse
-    rather than densifying it.
+    Each square has one weight, so the map has n entries across n rows
+    and n + 1 columns (including the constant column). Guard the conversion
+    in SciPy to catch the quadratic allocation on a small problem, even if
+    the final solver data are sparse. The Hessian should be twice diag(p).
     """
-    x1 = cp.Variable(2, var_id=1)
-    x14 = cp.Variable((1, 1), var_id=14)
-    x16 = cp.Variable(var_id=16)
+    n = 4
+    x = cp.Variable(n)
+    p = cp.Parameter(n, nonneg=True, value=[1., 3., 0., 2.])
+    problem = cp.Problem(cp.Minimize(p @ cp.square(x)))
+    toarray = sp.csc_array.toarray
 
-    p2 = cp.Parameter(value=1.0, nonneg=True, id=2)
-    p3 = cp.Parameter(value=0.0, nonneg=True, id=3)
+    def guard_toarray(matrix, *args, **kwargs):
+        assert matrix.shape != (n, n + 1), "Densified the quadratic coefficient map"
+        return toarray(matrix, *args, **kwargs)
 
-    affine_expr = p2 * x14 + p3 * x16
-
-    quad_forms = {
-        x14.id: (
-            p2 * x14, 1,
-            SymbolicQuadForm(x1, cp.Constant(np.eye(2)), cp.quad_form(x1, np.eye(2))),
-        ),
-        x16.id: (
-            p3 * x16, 1,
-            SymbolicQuadForm(x1, cp.Constant(np.eye(2)), cp.quad_over_lin(x1, 1.0)),
-        ),
-    }
-    coeffs, constant = coeff_extractor.extract_quadratic_coeffs(affine_expr, quad_forms)
-
-    # With num_params > 1 (3 in this fixture: 2 params + 1 constant column),
-    # q must stay sparse.
-    q = coeffs[1]["q"]
-    assert sp.issparse(q), f"q should be sparse but is {type(q)}"
-    # Values should still be correct.
-    np.testing.assert_array_almost_equal(q.toarray(), np.zeros((2, 3)))
+    monkeypatch.setattr(sp.csc_array, "toarray", guard_toarray)
+    data, _, _ = problem.get_problem_data(cp.CLARABEL, canon_backend=backend, enforce_dpp=True)
+    np.testing.assert_array_equal(data["P"].toarray(), 2 * np.diag(p.value))
 
 
 class TestSparseBlockPathEndToEnd:
@@ -673,7 +661,6 @@ class TestSparseBlockPathEndToEnd:
         prob = cp.Problem(obj, [X >= 1, cp.sum(X) <= 10])
         data, _, _ = prob.get_problem_data(solver=cp.CLARABEL)
 
-        # With a parameter, q should be sparse (the point of this PR).
         param_prob = data["param_prob"]
         assert sp.issparse(param_prob.P), f"P should be sparse but is {type(param_prob.P)}"
         assert sp.issparse(param_prob.q), f"q should be sparse but is {type(param_prob.q)}"

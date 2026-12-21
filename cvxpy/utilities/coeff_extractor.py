@@ -110,12 +110,13 @@ class CoeffExtractor:
         # These are then combined into matrices [P1.flatten(), P2.flatten(), ...]
         # and [q1, q2, ...]
         constant = param_coeffs[[-1], :]
+        # The last column is the constant term. Only the parameter-free
+        # case uses a dense column throughout extraction.
         num_params = param_coeffs.shape[1]
         if num_params == 1:
             c = param_coeffs[:-1, :].toarray()
         else:
-            # param_coeffs is already CSC from canonInterface; slicing
-            # preserves the format, so no conversion needed.
+            # Slicing the CSC array preserves its format.
             c = param_coeffs[:-1, :]
 
         # coeffs stores the P and q for each quad_form,
@@ -188,16 +189,13 @@ class CoeffExtractor:
                     if coef_val == 0:
                         P_tup = TensorRepresentation.empty_with_shape((n, n))
                     else:
-                        if sp.issparse(c_part):
-                            assert c_part[0, :-1].nnz == 0, (
-                                "Bug: parametric quad_form has parameter-dependent "
-                                "affine head"
-                            )
-                        else:
-                            assert not np.any(c_part[0, :-1]), (
-                                "Bug: parametric quad_form has parameter-dependent "
-                                "affine head"
-                            )
+                        # Keep the slice 2-D for SciPy versions without 1-D
+                        # sparse slicing. Explicitly stored zeros are harmless.
+                        head = c_part[:, :-1]
+                        assert not np.any(head.data if sp.issparse(head) else head), (
+                            "Bug: parametric quad_form has parameter-dependent "
+                            "affine head"
+                        )
 
                         # Extract the affine dependence of vec(P_expr) on parameters.
                         # P_expr has no CVXPY variables, only parameters and constants.
@@ -303,8 +301,8 @@ class CoeffExtractor:
             # columns and values directly from the CSC structure.
             nz_cols = np.where(np.diff(c_part.indptr) > 0)[0]
             nz_vals = c_part.data
-            # Dense outer product of the nonzero values only (nnz(P) x nnz(c)),
-            # not the full sparse dimensions — this is intentionally dense.
+            # The dense outer product contains one value per output tensor
+            # entry, pairing only the stored entries of P and c_part.
             data = P.data[:, None] * nz_vals[None, :]
             param_idxs = nz_cols
         else:
@@ -351,9 +349,7 @@ class CoeffExtractor:
         diag_vals = np.zeros(P.shape[0])
         diag_vals[P.row] = P.data
         if sp.issparse(c_part):
-            # .multiply() is element-wise and preserves sparsity (unlike @).
-            # Result is COO; read .row/.col/.data directly instead of
-            # converting format for fancy indexing.
+            # Row scaling preserves sparsity. Read the COO entries directly.
             scaled_coo = c_part.multiply(diag_vals[:, None])
             scaled_coo.eliminate_zeros()
             paramx_idx_row = scaled_coo.row
