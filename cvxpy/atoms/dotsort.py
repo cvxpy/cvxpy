@@ -50,7 +50,7 @@ class dotsort(Atom):
         if not self.args[1].is_constant():
             raise ValueError("The W argument must be constant.")
         if self.args[0].size < self.args[1].size:
-            raise ValueError("The size of of W must be less or equal to the size of X.")
+            raise ValueError("The size of W must be less or equal to the size of X.")
 
         super(dotsort, self).validate_arguments()
 
@@ -140,7 +140,8 @@ class dotsort(Atom):
     @staticmethod
     def _get_args_from_values(values: list[np.ndarray]) \
             -> tuple[np.ndarray, np.ndarray]:
-        x = values[0].flatten()
+        # Column-major order, so the indices used by _grad match CVXPY's vectorization.
+        x = values[0].flatten(order='F')
         w = values[1].flatten()
 
         w_padded = np.zeros_like(x)  # pad in case size(W) < size(X)

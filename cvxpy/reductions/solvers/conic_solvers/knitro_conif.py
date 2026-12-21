@@ -14,14 +14,12 @@ See the License for the specific language governing permissions and
 limitations under the License.
 """
 
-import importlib.util
-
 import numpy as np
 import scipy.sparse as sp
 
 import cvxpy.settings as s
 from cvxpy.constraints import PSD, SOC, ExpCone, PowCone3D
-from cvxpy.reductions.dcp2cone.cone_matrix_stuffing import ParamConeProg
+from cvxpy.reductions.dcp2cone.cone_matrix_stuffing import ConeProg
 from cvxpy.reductions.solution import Solution, failure_solution
 from cvxpy.reductions.solvers import utilities
 from cvxpy.reductions.solvers.conic_solvers.conic_solver import ConicSolver, dims_to_solver_dict
@@ -215,6 +213,7 @@ class KNITRO(ConicSolver):
     BOUNDED_VARIABLES = True
     SUPPORTED_CONSTRAINTS = ConicSolver.SUPPORTED_CONSTRAINTS + [SOC, ExpCone, PowCone3D, PSD]
     MI_SUPPORTED_CONSTRAINTS = SUPPORTED_CONSTRAINTS
+    REQUIRED_MODULES = ("knitro",)
 
     # Keys:
     CONTEXT_KEY = "context"
@@ -299,16 +298,6 @@ class KNITRO(ConicSolver):
         """The name of the solver."""
         return s.KNITRO
 
-    def is_installed(self) -> bool:
-        """Checks for the ``knitro`` package without importing it.
-
-        Importing ``knitro`` loads the native KNITRO runtime (and, on macOS,
-        a bundled OpenMP library). Doing that eagerly from ``import cvxpy``
-        can crash other solvers that load their own OpenMP runtime, so
-        installation is detected via the import machinery instead.
-        """
-        return importlib.util.find_spec("knitro") is not None
-
     def import_solver(self) -> None:
         """Imports the solver."""
         warn_if_omp_conflict("knitro")
@@ -320,7 +309,7 @@ class KNITRO(ConicSolver):
     def accepts(self, problem) -> bool:
         return super(KNITRO, self).accepts(problem)
 
-    def apply(self, problem: ParamConeProg):
+    def apply(self, problem: ConeProg):
         """Returns a new problem and data for inverting the new solution.
 
         Returns

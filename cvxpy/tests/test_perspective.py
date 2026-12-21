@@ -40,6 +40,52 @@ def test_monotonicity():
     assert not p.is_decr(1)
 
 
+def test_perspective_distinct_functions():
+    """Minimize the sum of two perspectives of different functions on the same (x, s).
+
+    Solve with Clarabel at x == 2, s == 1 so x^2 / s = 4 and s * exp(x / s) = e^2
+    (total 4 + e^2); a cache collision collapses both terms to the first perspective.
+    """
+    x, s = cp.Variable(), cp.Variable(nonneg=True)
+    first = perspective(cp.square(x), s)
+    second = perspective(cp.exp(x), s)
+    problem = cp.Problem(cp.Minimize(first + second), [x == 2, s == 1])
+    problem.solve(solver=SOLVER)
+    np.testing.assert_allclose(problem.value, 4.0 + np.exp(2.0), atol=1e-4)
+
+
+def test_perspective_copy():
+    """Copy a perspective with variable and affine replacements and solve with Clarabel.
+
+    Verify expression evaluation on copied instances and solve a problem over the
+    affine replacement at y == -6, t == 2 (value 2 * (|-6 / 2| + 1) = 8) while the
+    original variable x remains untouched.
+    """
+    x, s = cp.Variable(), cp.Variable(nonneg=True)
+    y, t = cp.Variable(), cp.Variable(nonneg=True)
+    expr = perspective(cp.abs(x) + 1, s, f_recession=cp.abs(x))
+    shallow = expr.copy()
+    assert shallow.f is expr.f
+    assert shallow.f_recession is expr.f_recession
+    assert shallow.args[0] is s
+
+    y.value, t.value = -6, 2
+    affine = expr.copy(args=[t, 2 * y + 6])
+    for copied in (expr.copy(args=[t, y]), expr.tree_copy({id(s): t, id(x): y}), affine):
+        assert copied.args[0] is t
+        assert copied.f is expr.f
+        assert copied.f_recession is expr.f_recession
+        np.testing.assert_allclose(copied.value, 8)
+        assert x.value is None
+
+    y.value = None
+    t.value = None
+    problem = cp.Problem(cp.Minimize(affine), [y == -6, t == 2])
+    problem.solve(solver=SOLVER)
+    np.testing.assert_allclose(problem.value, 8.0, atol=1e-4)
+    assert x.value is None
+
+
 @pytest.fixture(params=[2, 3, 4, -2, 0])
 def quad_example(request):
     # Reference expected output
@@ -339,7 +385,7 @@ def test_psd_mf_persp(n):
     obj = cp.matrix_frac(ref_x, ref_P)
     constraints = [ref_x == 5, ref_P == np.eye(n)]
     ref_prob = cp.Problem(cp.Minimize(obj), constraints)
-    ref_prob.solve(solver=cp.SCS)
+    ref_prob.solve(solver=cp.CLARABEL)
 
     # perspective problem
     x = cp.Variable(n)
@@ -350,7 +396,7 @@ def test_psd_mf_persp(n):
     obj = cp.perspective(f, s)
     constraints = [x == 5, P == np.eye(n), s == 1, ]
     prob = cp.Problem(cp.Minimize(obj), constraints)
-    prob.solve(solver=cp.SCS)
+    prob.solve(solver=cp.CLARABEL)
 
     assert prob.status == cp.OPTIMAL
     assert np.isclose(prob.value, ref_prob.value, atol=1e-2)

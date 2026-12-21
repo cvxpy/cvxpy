@@ -15,7 +15,8 @@ limitations under the License.
 """
 from __future__ import annotations
 
-from typing import Literal, overload
+import abc
+from typing import Literal, NamedTuple, TypedDict, overload
 
 import numpy as np
 import scipy.sparse as sp
@@ -55,6 +56,26 @@ from cvxpy.reductions.utilities import (
     lower_ineq_to_nonneg,
 )
 from cvxpy.utilities.coeff_extractor import CoeffExtractor
+
+
+class DirectConeExtras(TypedDict, total=False):
+    psd_k: int
+    alpha: float
+    alphas: list[float]
+    dim2: int
+
+
+class DirectCone(NamedTuple):
+    """A cone on a subvector of x, with its original constraint's dual ID.
+
+    PSD indices address unscaled upper-triangle entries in column-major
+    order. Solvers recover duals in the removed constraint's svec scaling.
+    """
+
+    kind: Literal['nonneg', 'soc', 'psd_triangle', 'exp', 'power', 'gen_power']
+    indices: list[int]
+    constr_id: int
+    extras: DirectConeExtras
 
 
 class ConeDims:
@@ -145,49 +166,48 @@ class ConeDims:
             raise KeyError(key)
 
 
-# TODO(akshayka): unit tests
-class ParamConeProg(ParamProb):
-    """Represents a parameterized cone program
+def order_cone_constraints(constraints):
+    """Sort lowered constraints into CVXPY's standard cone order.
+
+    Zero, NonNeg, SOC, PSD, SvecPSD, ExpCone, PowCone3D, PowConeND.
+    """
+    constr_map = group_constraints(constraints)
+    return constr_map[Zero] + constr_map[NonNeg] + \
+        constr_map[SOC] + constr_map.get(PSD, []) + \
+        constr_map.get(SvecPSD, []) + constr_map[ExpCone] + \
+        constr_map[PowCone3D] + constr_map[PowConeND]
+
+
+class ConeProg(ParamProb):
+    """The structure of a stuffed cone program, without its data.
 
     minimize   q'x  + d + [(1/2)x'Px]
     subject to cone_constr1(A_1*x + b_1, ...)
                ...
                cone_constrK(A_i*x + b_i, ...)
 
-
-    The constant offsets d and b are the last column of c and A.
+    This is the surface every conic and QP solver interface consumes: the
+    stuffed variable, the cone constraints and their dimensions, and the
+    variable/parameter index maps. How ``(q, d, A, b, P)`` are obtained is left
+    to the subclass -- :class:`ParamConeProg` multiplies DPP parameter tensors,
+    while the DIFFENGINE backend's program re-evaluates the expression trees.
     """
-    def __init__(self, q, x, A,
+
+    def __init__(self, x,
                  variables,
                  var_id_to_col,
                  constraints,
                  parameters,
                  param_id_to_col,
-                 P=None,
                  formatted: bool = False,
                  lower_bounds: np.ndarray | None = None,
                  upper_bounds: np.ndarray | None = None,
-                 lb_tensor=None,
-                 ub_tensor=None,
                  ) -> None:
-        # The problem data tensors; q is for the objective, and A for
-        # the problem data matrix
-        self.q = q
-        self.A = A
-        self.P = P
         # The variable
         self.x = x
         # Lower and upper bounds for the variable, if present.
         self.lower_bounds = lower_bounds
         self.upper_bounds = upper_bounds
-        # Sparse tensors for parametric bounds (param_vec -> bounds_vec).
-        self.lb_tensor = lb_tensor
-        self.ub_tensor = ub_tensor
-
-        # Form a reduced representation of A and P, for faster application
-        # of parameters.
-        self.reduced_A = ReducedMat(self.A, self.x.size)
-        self.reduced_P = ReducedMat(self.P, self.x.size, quad_form=True)
 
         self.constraints = constraints
         self.constr_size = sum([c.size for c in constraints])
@@ -204,13 +224,154 @@ class ParamConeProg(ParamProb):
         self.var_id_to_col = var_id_to_col
         self.id_to_var = {v.id: v for v in self.variables}
 
-        # whether this param cone prog has been formatted for a solver
+        # whether this cone prog has been formatted for a solver
         self.formatted = formatted
+        # Constraints routed to a solver's direct-cone API. Only
+        # ExtractDirectCones fills these, on a ParamConeProg.
+        self.dir_cones: list[DirectCone] = []
 
     def is_mixed_integer(self) -> bool:
         """Is the problem mixed-integer?"""
         return self.x.attributes['boolean'] or \
             self.x.attributes['integer']
+
+    @property
+    @abc.abstractmethod
+    def has_quad_obj(self) -> bool:
+        """Does the objective have a quadratic term?"""
+        raise NotImplementedError()
+
+    @abc.abstractmethod
+    def with_row_layout(self, perm):
+        """Return this program with a signed row permutation applied.
+
+        ``perm`` is ``(new_row, sign)`` as returned by
+        :func:`~cvxpy.reductions.cone_format.restruct_permutation`, indexed by
+        the *old* row: row ``i`` becomes row ``new_row[i]``, scaled by
+        ``sign[i]``. ``None`` means there are no constraints, so there is
+        nothing to apply.
+
+        The layout is derived by the ``ConeFormat`` reduction, which is
+        structural; applying it lands here, because how a program stores its
+        constraint data is its own business -- a program that owns a
+        re-extractable form can restructure itself rather than be rebuilt as
+        an ordinary one.
+        """
+        raise NotImplementedError()
+
+    def split_solution(self, sltn, active_vars=None):
+        """Splits the solution into individual variables.
+        """
+        if active_vars is None:
+            active_vars = [v.id for v in self.variables]
+        sltn_dict = {}
+        for var_id, col in self.var_id_to_col.items():
+            if var_id in active_vars:
+                var = self.id_to_var[var_id]
+                value = sltn[col:var.size+col]
+                sltn_dict[var_id] = np.reshape(value, var.shape, order='F')
+        return sltn_dict
+
+    def split_adjoint(self, del_vars=None):
+        """Adjoint of split_solution.
+        """
+        var_vec = np.zeros(self.x.size)
+        for var_id, delta in del_vars.items():
+            var = self.id_to_var[var_id]
+            col = self.var_id_to_col[var_id]
+            var_vec[col:col + var.size] = delta.flatten(order='F')
+        return var_vec
+
+
+def _permute_rows(A, new_row, sign):
+    """Apply a signed row permutation to a stuffed parameter tensor.
+
+    The tensor stacks the ``x.size + 1`` columns of ``[A | b]`` vertically, so
+    tensor row ``i + m*j`` holds concrete row ``i`` of column ``j``: scattering
+    row ``i`` to ``new_row[i]`` shifts every one of its stored values by the
+    same amount. Returns ``A`` untouched when there is nothing to apply.
+    """
+    m = new_row.shape[0]
+    shift = new_row - np.arange(m)
+    moves = shift.any()
+    if not moves and (sign > 0).all():
+        return A
+    A = A.tocsc(copy=True)
+    row = A.indices % m
+    if moves:
+        # Shifting, rather than recomputing new_row[i] + m*j, keeps the
+        # arithmetic in the index dtype, which scipy requires to match indptr.
+        A.indices = A.indices + shift.astype(A.indices.dtype)[row]
+        # Shifting rows leaves each column's indices out of ascending order.
+        A.sort_indices()
+    A.data = A.data * sign[row]
+    return A
+
+
+# TODO(akshayka): unit tests
+class ParamConeProg(ConeProg):
+    """A cone program whose data is a linear map of the parameter vector.
+
+    The parameter-to-data tensors q, A and P are produced by DPP
+    canonicalization; ``apply_parameters`` multiplies them by the current
+    parameter vector. The constant offsets d and b are the last column of
+    q and A.
+    """
+    def __init__(self, q, x, A,
+                 variables,
+                 var_id_to_col,
+                 constraints,
+                 parameters,
+                 param_id_to_col,
+                 P=None,
+                 formatted: bool = False,
+                 lower_bounds: np.ndarray | None = None,
+                 upper_bounds: np.ndarray | None = None,
+                 lb_tensor=None,
+                 ub_tensor=None,
+                 dir_cones: list[DirectCone] | None = None,
+                 ) -> None:
+        super().__init__(x, variables, var_id_to_col, constraints,
+                         parameters, param_id_to_col, formatted=formatted,
+                         lower_bounds=lower_bounds, upper_bounds=upper_bounds)
+        # The problem data tensors; q is for the objective, and A for
+        # the problem data matrix.
+        self.q = q
+        self.A = A
+        self.P = P
+        # Form a reduced representation of A and P, for faster application
+        # of parameters.
+        self.reduced_A = ReducedMat(self.A, self.x.size)
+        self.reduced_P = ReducedMat(self.P, self.x.size, quad_form=True)
+        # Sparse tensors for parametric bounds (param_vec -> bounds_vec).
+        self.lb_tensor = lb_tensor
+        self.ub_tensor = ub_tensor
+
+        self.dir_cones: list[DirectCone] = dir_cones if dir_cones is not None else []
+
+    def with_row_layout(self, perm):
+        return ParamConeProg(
+            self.q,
+            self.x,
+            self.A if perm is None else _permute_rows(self.A, *perm),
+            self.variables,
+            self.var_id_to_col,
+            self.constraints,
+            self.parameters,
+            self.param_id_to_col,
+            P=self.P,
+            formatted=True,
+            lower_bounds=self.lower_bounds,
+            upper_bounds=self.upper_bounds,
+            lb_tensor=self.lb_tensor,
+            ub_tensor=self.ub_tensor,
+            dir_cones=self.dir_cones,
+        )
+
+    @property
+    def has_quad_obj(self) -> bool:
+        """Does the objective have a quadratic term?"""
+        return self.P is not None
 
     # Returns (q, d, A, b): objective vector, offset, constraint matrix, rhs.
     @overload
@@ -286,7 +447,7 @@ class ParamConeProg(ParamProb):
         Returns:
             A dictionary param.id -> dparam
         """
-        if self.P is not None:
+        if self.has_quad_obj:
             raise ValueError("Can't apply Jacobian with a quadratic objective.")
 
         if active_params is None:
@@ -318,29 +479,6 @@ class ParamConeProg(ParamProb):
                 param_id_to_delta_param[param_id] = np.reshape(
                     delta, param.shape, order='F')
         return param_id_to_delta_param
-
-    def split_solution(self, sltn, active_vars=None):
-        """Splits the solution into individual variables.
-        """
-        if active_vars is None:
-            active_vars = [v.id for v in self.variables]
-        sltn_dict = {}
-        for var_id, col in self.var_id_to_col.items():
-            if var_id in active_vars:
-                var = self.id_to_var[var_id]
-                value = sltn[col:var.size+col]
-                sltn_dict[var_id] = np.reshape(value, var.shape, order='F')
-        return sltn_dict
-
-    def split_adjoint(self, del_vars=None):
-        """Adjoint of split_solution.
-        """
-        var_vec = np.zeros(self.x.size)
-        for var_id, delta in del_vars.items():
-            var = self.id_to_var[var_id]
-            col = self.var_id_to_col[var_id]
-            var_vec[col:col + var.size] = delta.flatten(order='F')
-        return var_vec
 
 
 class ConeMatrixStuffing(MatrixStuffing):
@@ -414,6 +552,15 @@ class ConeMatrixStuffing(MatrixStuffing):
                 con = ExpCone(x.flatten(order='F'), y.flatten(order='F'), z.flatten(order='F'),
                               constr_id=con.constr_id)
             cons.append(con)
+        if self.canon_backend == s.DIFFENGINE_CANON_BACKEND:
+            # Local import: cone_program imports ConeProg from this module.
+            from cvxpy.reductions.solvers.nlp_solvers.diff_engine.cone_program import (
+                stuff_cone_program,
+            )
+            new_prob, inverse_data = stuff_cone_program(
+                problem, cons, inverse_data, self.quad_obj)
+            self._cons_id_map = inverse_data.cons_id_map
+            return new_prob, inverse_data
         # Need to check that intended canonicalization backend still works.
         lowered_con_problem = problem.copy([problem.objective, cons])
         canon_backend = get_canon_backend(lowered_con_problem, self.canon_backend)
@@ -421,12 +568,7 @@ class ConeMatrixStuffing(MatrixStuffing):
         extractor = CoeffExtractor(inverse_data, canon_backend)
         params_to_P, params_to_c, flattened_variable = self.stuffed_objective(
             problem, extractor)
-        # Reorder constraints to Zero, NonNeg, SOC, PSD, EXP, PowCone3D, PowConeND
-        constr_map = group_constraints(cons)
-        ordered_cons = constr_map[Zero] + constr_map[NonNeg] + \
-            constr_map[SOC] + constr_map.get(PSD, []) + \
-            constr_map.get(SvecPSD, []) + constr_map[ExpCone] + \
-            constr_map[PowCone3D] + constr_map[PowConeND]
+        ordered_cons = order_cone_constraints(cons)
         inverse_data.cons_id_map = {con.id: con.id for con in ordered_cons}
         self._cons_id_map = inverse_data.cons_id_map
 

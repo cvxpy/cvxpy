@@ -30,7 +30,7 @@ def hstack(arg_list) -> "Hstack":
     arg_list : list of Expression
         The Expressions to concatenate.
     """
-    arg_list = [AffAtom.cast_to_const(arg) for arg in arg_list]
+    arg_list = [AffAtom.cast(arg) for arg in arg_list]
     for idx, arg in enumerate(arg_list):
         if arg.ndim == 0:
             arg_list[idx] = arg.flatten(order='F')
@@ -46,8 +46,15 @@ class Hstack(AffAtom):
         return True
 
     # Returns the hstack of the values.
+    @AffAtom.numpy_numeric
     def numeric(self, values):
         return np.hstack(values)
+
+    def is_incr(self, idx) -> bool:
+        return True
+
+    def is_decr(self, idx) -> bool:
+        return False
 
     # The shape is the common width and the sum of the heights.
     def shape_from_args(self) -> tuple[int, ...]:
@@ -81,4 +88,9 @@ class Hstack(AffAtom):
         tuple
             (LinOp for objective, list of constraints)
         """
+        if self.ndim >= 3:
+            # NumPy's hstack concatenates along axis 1 when ndim >= 3.
+            # The HSTACK LinOp only implements column-wise concatenation
+            # for 2D arrays, so use CONCATENATE for higher dimensions.
+            return (lu.concatenate(arg_objs, shape, axis=1), [])
         return (lu.hstack(arg_objs, shape), [])

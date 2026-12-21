@@ -42,7 +42,7 @@ def diag(expr, k: int = 0) -> "diag_mat" | "diag_vec":
     Expression
         An Expression representing the diagonal vector/matrix.
     """
-    expr = AffAtom.cast_to_const(expr)
+    expr = AffAtom.cast(expr)
     if expr.is_vector():
         return diag_vec(vec(expr, order='F'), k)
     elif expr.ndim == 2 and expr.shape[0] == expr.shape[1]:
@@ -61,6 +61,10 @@ class diag_vec(AffAtom):
 
     def get_data(self) -> list[int]:
         return [self.k]
+
+    def _supports_diffengine(self) -> bool:
+        # The engine's make_diag_vec binding only builds the main diagonal.
+        return self.k == 0
 
     def validate_arguments(self) -> None:
         """Checks that the argument is a vector.
@@ -84,6 +88,12 @@ class diag_vec(AffAtom):
         """Convert the vector constant into a diagonal matrix.
         """
         return np.diag(values[0], k=self.k)
+
+    def is_incr(self, idx) -> bool:
+        return True
+
+    def is_decr(self, idx) -> bool:
+        return False
 
     def shape_from_args(self) -> tuple[int, int]:
         """A square matrix.
@@ -144,6 +154,10 @@ class diag_mat(AffAtom):
     def get_data(self) -> list[int]:
         return [self.k]
 
+    def _supports_diffengine(self) -> bool:
+        # The engine's make_diag_mat binding only extracts the main diagonal.
+        return self.k == 0
+
     def validate_arguments(self) -> None:
         """Checks that the argument is a square matrix.
         """
@@ -166,6 +180,12 @@ class diag_mat(AffAtom):
     def numeric(self, values) -> np.ndarray:
         """Extract the diagonal from a square matrix constant."""
         return np.diag(values[0], k=self.k)
+
+    def is_incr(self, idx) -> bool:
+        return True
+
+    def is_decr(self, idx) -> bool:
+        return False
 
     def shape_from_args(self) -> tuple[int]:
         """A column vector."""

@@ -14,6 +14,8 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 """
+from unittest import mock
+
 import numpy as np
 import pytest
 import scipy.sparse as sp
@@ -501,6 +503,83 @@ def test_parametric(solver):
         np.testing.assert_allclose(obj_param[i], obj_full[i], atol=1e-5)
 
 
+# Attributes whose variables CvxAttr2Constr substitutes with affine (non-Variable)
+# expressions. Quadratic objectives over such variables used to be silently
+# dropped (an all-zero P was sent to the solver). See quad_form_canon.py.
+DIM_REDUCING_ATTRS = [
+    {"symmetric": True},
+    {"PSD": True},
+    {"diag": True},
+    {"sparsity": [(0, 1), (0, 1)]},
+]
+
+
+@pytest.mark.parametrize("solver", [cp.CLARABEL, cp.OSQP])
+@pytest.mark.parametrize("attr", DIM_REDUCING_ATTRS, ids=lambda a: next(iter(a)))
+def test_quad_obj_dim_reducing_attr(solver, attr):
+    """Quadratic objective over a variable with a dim-reducing attribute."""
+    if "PSD" in attr and solver == cp.OSQP:
+        pytest.skip("OSQP does not support the PSD cone")
+    X = cp.Variable((2, 2), **attr)
+    con = cp.trace(X) >= 2
+    p = cp.Problem(cp.Minimize(cp.sum_squares(X)), [con])
+    p.solve(solver=solver)
+    # Optimum is X = I with value 2 and dual 2.
+    np.testing.assert_allclose(p.value, 2.0, atol=1e-5)
+    np.testing.assert_allclose(con.dual_value, 2.0, atol=1e-4)
+
+
+def test_quad_obj_nsd_attr():
+    """NSD is also dim-reducing; needs a sign-compatible constraint."""
+    X = cp.Variable((2, 2), NSD=True)
+    con = cp.trace(X) <= -2
+    p = cp.Problem(cp.Minimize(cp.sum_squares(X)), [con])
+    p.solve(solver=cp.CLARABEL)
+    # Optimum is X = -I with value 2 and dual 2.
+    np.testing.assert_allclose(p.value, 2.0, atol=1e-5)
+    np.testing.assert_allclose(con.dual_value, 2.0, atol=1e-4)
+
+
+@pytest.mark.parametrize("solver", [cp.CLARABEL, cp.OSQP])
+def test_quad_obj_attr_power_canon(solver):
+    """sum(square(X)) lowers through power_canon rather than quad_over_lin_canon."""
+    X = cp.Variable((2, 2), symmetric=True)
+    con = cp.trace(X) >= 2
+    p = cp.Problem(cp.Minimize(cp.sum(cp.square(X))), [con])
+    p.solve(solver=solver)
+    np.testing.assert_allclose(p.value, 2.0, atol=1e-5)
+    np.testing.assert_allclose(con.dual_value, 2.0, atol=1e-4)
+
+
+@pytest.mark.parametrize("solver", [cp.CLARABEL, cp.OSQP])
+def test_quad_obj_attr_quad_form_canon(solver):
+    """An explicit quad_form over a sparsity-constrained vector hits quad_form_canon."""
+    x = cp.Variable(4, sparsity=[(0, 2)])
+    con = cp.sum(x) >= 2
+    p = cp.Problem(cp.Minimize(cp.quad_form(x, np.eye(4))), [con])
+    p.solve(solver=solver)
+    # Support is {0, 2}: optimum x0 = x2 = 1 with value 2 and dual 2.
+    np.testing.assert_allclose(p.value, 2.0, atol=1e-5)
+    np.testing.assert_allclose(con.dual_value, 2.0, atol=1e-4)
+
+
+@pytest.mark.parametrize("solver", [cp.CLARABEL, cp.OSQP])
+def test_quad_obj_symmetric_mixed_dpp(solver):
+    """DPP quad objective mixing a symmetric variable with a plain variable."""
+    gamma = cp.Parameter(nonneg=True)
+    X = cp.Variable((2, 2), symmetric=True)
+    y = cp.Variable(2)
+    con = cp.trace(X) + cp.sum(y) >= 4
+    prob = cp.Problem(cp.Minimize(gamma * cp.sum_squares(X) + cp.sum_squares(y)), [con])
+    assert prob.is_dpp()
+    for gv in (1.0, 4.0):
+        gamma.value = gv
+        prob.solve(solver=solver)
+        # Analytic optimum: value 8g/(1+g), dual 4g/(1+g).
+        np.testing.assert_allclose(prob.value, 8 * gv / (1 + gv), atol=1e-5)
+        np.testing.assert_allclose(con.dual_value, 4 * gv / (1 + gv), atol=1e-4)
+
+
 # --- Solver-specific tests --- #
 
 @pytest.mark.parametrize(
@@ -679,6 +758,22 @@ def test_gurobi_environment():
         with pytest.raises(Exception) as exc_info:
             prob.solve(solver=cp.GUROBI, TimeLimit=0)
         assert str(exc_info.value) == f"The solver {cp.GUROBI} is not installed."
+
+
+@pytest.mark.skipif(cp.GUROBI not in INSTALLED_SOLVERS, reason="GUROBI is not installed")
+def test_gurobi_error_message():
+    """An error raised by Gurobi itself (e.g. a size-limited license) must show
+    up in the SolverError instead of the generic failure message.
+    """
+    import gurobipy
+
+    x = cp.Variable(2)
+    prob = cp.Problem(cp.Minimize(cp.sum(x)), [x >= 0])
+    error = gurobipy.GurobiError(10010, "Model too large for size-limited license")
+    with mock.patch.object(gurobipy.Model, "optimize", side_effect=error):
+        with pytest.raises(SolverError, match="Model too large") as exc_info:
+            prob.solve(solver=cp.GUROBI)
+    assert exc_info.value.__cause__ is error
 
 
 _INFEAS_QP_SOLVERS = [
@@ -893,11 +988,69 @@ def test_piqp_unknown_setting():
         prob.solve(solver=cp.PIQP, not_a_real_setting=1.0)
 
 
+# --- CPLEX interface tests --- #
+
+cplex_skip = pytest.mark.skipif(
+    'CPLEX' not in INSTALLED_SOLVERS, reason='CPLEX is not installed.'
+)
+
+
+@cplex_skip
+def test_cplex_error_message():
+    """An error raised by CPLEX itself (e.g. a size-limited edition) must show
+    up in the SolverError instead of the generic failure message.
+    """
+    import cplex
+
+    x = cp.Variable(2)
+    prob = cp.Problem(cp.Minimize(cp.sum_squares(x - 1)), [x >= 0])
+    error = cplex.exceptions.CplexSolverError("Problem size limits exceeded", None, 1016)
+    with mock.patch.object(cplex.Cplex, "solve", side_effect=error):
+        with pytest.raises(SolverError, match="Problem size limits") as exc_info:
+            prob.solve(solver=cp.CPLEX)
+    assert exc_info.value.__cause__ is error
+
+
+@cplex_skip
+def test_cplex_error_keeps_solution():
+    """A solution found before the error is still returned."""
+    import cplex
+
+    solve = cplex.Cplex.solve
+
+    def solve_then_fail(model):
+        solve(model)
+        raise cplex.exceptions.CplexSolverError("Failed after solving", None, 1)
+
+    x = cp.Variable(2)
+    prob = cp.Problem(cp.Minimize(cp.sum_squares(x - 1)), [x >= 0])
+    with mock.patch.object(cplex.Cplex, "solve", solve_then_fail):
+        prob.solve(solver=cp.CPLEX)
+    assert prob.status == cp.OPTIMAL
+    np.testing.assert_allclose(x.value, [1., 1.], atol=1e-4)
+
+
 # --- COPT interface tests --- #
 
 copt_skip = pytest.mark.skipif(
     'COPT' not in INSTALLED_SOLVERS, reason='COPT is not installed.'
 )
+
+
+@copt_skip
+def test_copt_error_message():
+    """An error raised by COPT itself (e.g. a size-limited license) must show
+    up in the SolverError instead of the generic failure message.
+    """
+    import coptpy
+
+    x = cp.Variable(2)
+    prob = cp.Problem(cp.Minimize(cp.sum_squares(x - 1)), [x >= 0])
+    error = coptpy.CoptError(4, "(LICENSE) Fail to solve problem")
+    with mock.patch.object(coptpy.Model, "solve", side_effect=error):
+        with pytest.raises(SolverError, match="Fail to solve") as exc_info:
+            prob.solve(solver=cp.COPT)
+    assert exc_info.value.__cause__ is error
 
 
 @copt_skip

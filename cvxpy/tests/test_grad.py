@@ -632,7 +632,7 @@ SINGLE_VAR_ATOM_CONFIGS = [
                    "unrestricted"),
 
     # === Other atoms ===
-    AtomTestConfig("dotsort", lambda x: cp.dotsort(x, [3, 2, 1]), [(3,)],
+    AtomTestConfig("dotsort", lambda x: cp.dotsort(x, [3, 2, 1]), [(3,), (2, 3)],
                    "unrestricted"),
     AtomTestConfig("ptp", lambda x: cp.ptp(x), [(3,)], "unrestricted"),
     AtomTestConfig("sum_largest", lambda x: cp.sum_largest(x, 2), [(5,)],
@@ -686,6 +686,12 @@ MULTI_VAR_ATOM_CONFIGS = [
                        [("unrestricted", (3,)), ("unrestricted", (3,))]),
     MultiVarAtomConfig("multiply_broadcast", lambda x, y: cp.multiply(x, y),
                        [("unrestricted", (3, 1)), ("unrestricted", (1, 3))]),
+    MultiVarAtomConfig("divide", lambda x, y: x / y,
+                       [("unrestricted", (3,)), ("positive", (3,))]),
+    MultiVarAtomConfig("divide_broadcast", lambda x, y: x / y,
+                       [("unrestricted", (2, 3)), ("positive", (1,))]),
+    MultiVarAtomConfig("diff_pos", lambda x, y: cp.diff_pos(x + 3, y),
+                       [("positive", (3,)), ("positive", (3,))]),
 
     # === Matrix operations ===
     MultiVarAtomConfig("matmul", lambda x, y: x @ y,
@@ -750,6 +756,20 @@ class TestSingleVarAtomGradients:
 
 class TestMultiVarAtomGradients:
     """Systematic gradient tests for multi-variable atoms."""
+
+    @pytest.mark.parametrize("atom", [cp.maximum, cp.minimum, cp.rel_entr, cp.kl_div])
+    @pytest.mark.parametrize("scalar_index", [0, 1])
+    @pytest.mark.parametrize("shape", [(4,), (2, 2)])
+    def test_scalar_promotion(self, atom, scalar_index, shape):
+        """Promoted scalars contribute to every output and to their sum."""
+        values = [np.array(2.5), np.arange(1.0, 5.0).reshape(shape)]
+        if scalar_index == 1:
+            values.reverse()
+        shapes = [value.shape for value in values]
+
+        for factory in [atom, lambda x, y: cp.sum(atom(x, y))]:
+            passed, message = expression_gradcheck_multi(factory, shapes, values)
+            assert passed, message
 
     @pytest.mark.parametrize(
         "config",
@@ -866,6 +886,25 @@ class TestCompositeExpressions:
 class TestSpecialCases:
     """Tests that require specific expected values or special handling."""
 
+    @pytest.mark.parametrize("shift", [709.5, 1000.0, -1000.0])
+    def test_log_sum_exp_grad_shift_invariance(self, shift):
+        """Shifting all entries leaves log_sum_exp's softmax gradient finite and unchanged."""
+        x = cp.Variable(2)
+        base = np.array([0.0, 1.0])
+        x.value = base + shift
+        expected = np.exp(base) / np.sum(np.exp(base))
+        grad = cp.log_sum_exp(x).grad[x].toarray().ravel()
+        np.testing.assert_allclose(grad, expected)
+
+    def test_log_sum_exp_grad_extreme_axes(self):
+        """Column-wise log_sum_exp produces finite softmax gradients at extreme magnitudes."""
+        x = cp.Variable((2, 2))
+        x.value = np.array([[1000.0, -1000.0], [1000.0, -999.0]])
+        grad = cp.log_sum_exp(x, axis=0).grad[x].toarray()
+        p0 = np.exp([0.0, 1.0]) / np.sum(np.exp([0.0, 1.0]))
+        expected = np.array([[0.5, 0.0], [0.5, 0.0], [0.0, p0[0]], [0.0, p0[1]]])
+        np.testing.assert_allclose(grad, expected)
+
     def test_linearize(self):
         """Test linearize method."""
         x = cp.Variable(2)
@@ -956,6 +995,14 @@ class TestSpecialCases:
             expr = partial_optimize(prob, opt_vars=[x, a], solver=cp.CLARABEL)
             grad = expr.grad
             assert grad == {}
+
+    def test_partial_problem_scalar_constraints(self):
+        """At x = -3, the active scalar constraint t >= -x gives |x| a derivative of -1."""
+        x, t = cp.Variable(), cp.Variable()
+        prob = Problem(Minimize(t), [t >= x, t >= -x])
+        expr = partial_optimize(prob, opt_vars=[t], solver=cp.CLARABEL)
+        x.value = -3
+        np.testing.assert_allclose(expr.grad[x], -1, atol=1e-6)
 
     def test_quad_form_issue_1260(self):
         """Test quad_form gradient access after solving (issue 1260)."""

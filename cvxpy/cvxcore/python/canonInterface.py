@@ -23,6 +23,7 @@ import scipy.sparse as sp
 import cvxpy.settings as s
 from cvxpy.lin_ops import lin_op as lo
 from cvxpy.lin_ops.backends import get_backend
+from cvxpy.utilities.warn import CvxpyDeprecationWarning, warn
 
 
 def get_parameter_vector(param_size,
@@ -105,7 +106,7 @@ def reduce_problem_data_tensor(A, var_length, quad_form: bool = False):
 
     Returns
     -------
-        reduced_A: A CSR sparse matrix with redundant rows removed
+        reduced_A: A CSR sparse array with redundant rows removed
         indices: CSC indices for the problem data matrix
         indptr: CSC indptr for the problem data matrix
         shape: the shape of the problem data matrix
@@ -118,7 +119,7 @@ def reduce_problem_data_tensor(A, var_length, quad_form: bool = False):
     reduced_A_shape = (unique_old_row.size, A_coo.shape[1])
 
     # remap the rows
-    reduced_A = sp.coo_matrix(
+    reduced_A = sp.coo_array(
         (A_coo.data, (reduced_row, A_coo.col)), shape=reduced_A_shape)
 
     # convert reduced_A to csr
@@ -277,7 +278,7 @@ def get_problem_matrix(linOps,
         param_to_col: A map from parameter id to column in tensor.
         constr_length: Summed sizes of constraints input.
         canon_backend :
-            'CPP' (default) | 'SCIPY'
+            Tensor backend; defaults to SCIPY unless overridden.
             Specifies which backend to use for canonicalization, which can affect
             compilation time. Defaults to None, i.e., selecting the default backend.
 
@@ -293,8 +294,12 @@ def get_problem_matrix(linOps,
     canon_backend = default_canon_backend if not canon_backend else canon_backend
 
     if canon_backend == s.CPP_CANON_BACKEND:
+        warn("The CPP canonicalization backend is deprecated. Omit canon_backend "
+             "and unset CVXPY_DEFAULT_CANON_BACKEND for automatic selection, or "
+             "select SCIPY to keep using a tensor backend.", CvxpyDeprecationWarning)
         from cvxpy.cvxcore.python.cppbackend import build_matrix
-        return build_matrix(id_to_col, param_to_size, param_to_col, var_length, constr_length, linOps)
+        return build_matrix(id_to_col, param_to_size, param_to_col,
+                            var_length, constr_length, linOps)
 
     elif canon_backend in {s.SCIPY_CANON_BACKEND, s.RUST_CANON_BACKEND, s.COO_CANON_BACKEND}:
         param_size_plus_one = sum(param_to_size.values())

@@ -14,8 +14,6 @@ See the License for the specific language governing permissions and
 limitations under the License.
 """
 
-import importlib.util
-
 import numpy as np
 
 import cvxpy.settings as s
@@ -29,6 +27,8 @@ class IPOPT(NLPsolver):
     """
     NLP interface for the IPOPT solver
     """
+    REQUIRED_MODULES = ("cyipopt",)
+
     # Map between IPOPT status and CVXPY status
     # taken from https://github.com/jump-dev/Ipopt.jl/blob/master/src/C_wrapper.jl#L485-L511
     STATUS_MAP = {
@@ -69,17 +69,6 @@ class IPOPT(NLPsolver):
         """
         return 'IPOPT'
 
-    def is_installed(self) -> bool:
-        """Checks for the ``cyipopt`` package without importing it.
-
-        Importing ``cyipopt`` loads the native IPOPT runtime (and a bundled
-        OpenMP library on macOS). Detecting installation via the import
-        machinery keeps ``import cvxpy`` from loading it, so it does not
-        share a process -- and an OpenMP runtime -- with other solvers
-        unless an IPOPT solve actually runs.
-        """
-        return importlib.util.find_spec("cyipopt") is not None
-
     def import_solver(self):
         """
         Imports the solver.
@@ -114,7 +103,8 @@ class IPOPT(NLPsolver):
                 shape = inverse_data.var_shapes[id]
                 size = np.prod(shape, dtype=int)
                 primal_vars[id] = np.reshape(x_opt[offset:offset+size], shape, order='F')
-            return Solution(status, opt_val, primal_vars, {}, attr)
+            dual_vars = self.recover_duals(solution['mult_g'], inverse_data)
+            return Solution(status, opt_val, primal_vars, dual_vars, attr)
         else:
             return failure_solution(status, attr)
 

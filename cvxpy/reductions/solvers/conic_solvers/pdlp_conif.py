@@ -23,7 +23,7 @@ from scipy.sparse import csr_array
 import cvxpy.settings as s
 from cvxpy import Zero
 from cvxpy.constraints import NonNeg
-from cvxpy.reductions.dcp2cone.cone_matrix_stuffing import ParamConeProg
+from cvxpy.reductions.dcp2cone.cone_matrix_stuffing import ConeProg
 from cvxpy.reductions.solution import Solution, failure_solution
 from cvxpy.reductions.solvers import utilities
 from cvxpy.reductions.solvers.conic_solvers.conic_solver import ConicSolver
@@ -39,6 +39,7 @@ class PDLP(ConicSolver):
 
     SUPPORTED_CONSTRAINTS = ConicSolver.SUPPORTED_CONSTRAINTS
     BOUNDED_VARIABLES = True
+    REQUIRED_MODULES = ("ortools",)
 
     # The key that maps to the pdlp.QuadraticProgram in the data returned by
     # apply().
@@ -62,15 +63,13 @@ class PDLP(ConicSolver):
                 'Please open a feature request on cvxpy if you encounter issues.'
             )
 
-    def apply(self, problem: ParamConeProg) -> tuple[dict, dict]:
+    def apply(self, problem: ConeProg) -> tuple[dict, dict]:
         """Returns a new problem and data for inverting the new solution."""
         from ortools.pdlp.python import pdlp
 
         # Create data and inv_data objects
         data = {}
         inv_data = {self.VAR_ID: problem.x.id}
-        if not problem.formatted:
-            problem = self.format_constraints(problem, None)
         data[s.PARAM_PROB] = problem
         data[self.DIMS] = problem.cone_dims
 
@@ -141,7 +140,7 @@ class PDLP(ConicSolver):
             warm_start: bool,
             verbose: bool,
             solver_opts: dict[str, Any],
-            solver_cache: dict = None,
+            solver_cache: dict | None = None,
     ) -> Solution:
         """Returns the result of the call to the solver."""
         from ortools.pdlp import solvers_pb2

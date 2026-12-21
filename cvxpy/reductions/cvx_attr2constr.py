@@ -96,7 +96,7 @@ def recover_value_for_leaf(variable, lowered_value, project: bool = True):
         value[variable.sparse_idx] = lowered_value
         return value
     elif project:
-        return variable.project(lowered_value)
+        return variable.project(lowered_value, strict=False)
     else:
         return lowered_value
 
@@ -120,10 +120,15 @@ def lower_value(variable, value=None) -> np.ndarray:
         be extracted at the sparse indices.
     """
     # Track whether the caller supplied a full-size value.  When value is None
-    # we read _value, which for sparse leaves is already in reduced form.
+    # we read _value for sparse leaves (already in reduced form) and fall back
+    # to .value otherwise (needed for CallbackParam, which leaves _value None).
     full_size = value is not None
     if value is None:
-        value = variable._value
+        if variable.attributes['sparsity'] and variable._value is not None:
+            value = variable._value
+        else:
+            value = variable.value
+            full_size = True
     if attributes_present([variable], SYMMETRIC_ATTRIBUTES):
         n = variable.shape[-1]
         idxs = np.triu_indices(n)
@@ -132,7 +137,8 @@ def lower_value(variable, value=None) -> np.ndarray:
         return value.diagonal() if sp.issparse(value) else np.diag(value)
     elif variable.attributes['sparsity']:
         if full_size:
-            return np.asarray(value)[variable.sparse_idx]
+            arr = value.toarray() if sp.issparse(value) else np.asarray(value)
+            return arr[variable.sparse_idx]
         else:
             # _value already stores only the nonzero data (see Leaf.save_value).
             return np.asarray(value)
@@ -281,8 +287,7 @@ class CvxAttr2Constr(Reduction):
                         new_attr[key] = None if key == 'bounds' else False
                 reduced_param = Parameter(n, name=param.name(), **new_attr)
                 self._parameters[param] = reduced_param
-                if param.value is not None:
-                    reduced_param.value = lower_value(param)
+                self._update_reduced_param(param, reduced_param)
                 obj = build_dim_reduced_expression(param, reduced_param)
                 id2new_obj[id(param)] = obj
 
@@ -304,11 +309,19 @@ class CvxAttr2Constr(Reduction):
     def param_id_map(self):
         return {orig.id: [new.id] for orig, new in self._parameters.items()}
 
+    @staticmethod
+    def _update_reduced_param(param: Parameter, reduced_param: Parameter) -> None:
+        if param.attributes['sparsity'] and param._value is not None:
+            reduced_param.value = lower_value(param)
+        else:
+            val = param.value
+            if val is not None:
+                reduced_param.value = lower_value(param, val)
+
     def update_parameters(self, problem) -> None:
         """Update reduced parameter values from original parameters."""
         for param, reduced_param in self._parameters.items():
-            if param.value is not None:
-                reduced_param.value = lower_value(param)
+            self._update_reduced_param(param, reduced_param)
 
     def var_backward(self, del_vars):
         """Transform variable gradients from outer (original) to inner (reduced)."""

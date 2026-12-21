@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -20,7 +21,9 @@ from cvxpy.reductions.chain import Chain
 from cvxpy.reductions.complex2real import complex2real
 from cvxpy.reductions.cone2cone.approx import ApproxCone2Cone
 from cvxpy.reductions.cone2cone.exact import ExactCone2Cone
+from cvxpy.reductions.cone2cone.extract_direct_cones import ExtractDirectCones
 from cvxpy.reductions.cone2cone.soc_dim3 import SOCDim3
+from cvxpy.reductions.cone_format import ConeFormat
 from cvxpy.reductions.cvx_attr2constr import CvxAttr2Constr
 from cvxpy.reductions.dcp2cone.cone_matrix_stuffing import ConeMatrixStuffing
 from cvxpy.reductions.dcp2cone.dcp2cone import Dcp2Cone
@@ -31,11 +34,18 @@ from cvxpy.reductions.discrete2mixedint.valinvec2mixedint import (
 from cvxpy.reductions.eliminate_zero_sized import EliminateZeroSized
 from cvxpy.reductions.eval_params import EvalParams
 from cvxpy.reductions.flip_objective import FlipObjective
+from cvxpy.reductions.fold_callback_params import CallbackParamFold
+from cvxpy.reductions.matrix_stuffing import _has_parametric_bounds
+from cvxpy.reductions.reduction import Reduction
 from cvxpy.reductions.solvers import defines as slv_def
 from cvxpy.reductions.solvers.constant_solver import ConstantSolver
 from cvxpy.reductions.solvers.qp_solvers.qp_solver import QpSolver
 from cvxpy.reductions.solvers.solver import Solver, expand_cones
-from cvxpy.settings import COO_CANON_BACKEND, DPP_PARAM_THRESHOLD
+from cvxpy.settings import (
+    COO_CANON_BACKEND,
+    DIFFENGINE_CANON_BACKEND,
+    DPP_PARAM_THRESHOLD,
+)
 from cvxpy.utilities.solver_context import SolverInfo
 from cvxpy.utilities.warn import warn
 
@@ -102,6 +112,30 @@ def _fallback_solver(problem_form: ProblemForm) -> Solver:
     )
 
 
+def _diffengine_eligible(problem, gp: bool, solver_instance) -> bool:
+    """Whether the DIFFENGINE backend can canonicalize this problem at all.
+
+    * ``gp``: ``Dgp2Dcp`` introduces parameters after ``EvalParams`` has run.
+    * ndim > 2: the engine represents every expression as a 2-D matrix.
+    * parametric bounds: ``EvalParams`` does not substitute variable bounds.
+    * complex: ``CallbackParamFold`` cannot fold a complex-valued subtree into
+      a (real) ``CallbackParam``.
+    * ``DIR_CONE_KINDS``: ``ExtractDirectCones`` only acts on a
+      ``ParamConeProg``, so the solver would lose its direct cones.
+    * ``REQUIRES_PARAM_TENSORS``: diffcp reads the parameter tensors, which a
+      re-extracted program lacks.
+    * ``_supports_diffengine``: an atom has no converter, or its canonicalizer
+      consumes parameter values.
+    """
+    return (not gp
+            and not complex2real.accepts(problem)
+            and problem._max_ndim() <= 2
+            and not _has_parametric_bounds(problem.variables())
+            and not solver_instance.DIR_CONE_KINDS
+            and not solver_instance.REQUIRES_PARAM_TENSORS
+            and problem._supports_diffengine())
+
+
 def _build_solving_chain(
     problem: Problem,
     solver_instance: Solver,
@@ -111,6 +145,8 @@ def _build_solving_chain(
     ignore_dpp: bool = False,
     canon_backend: str | None = None,
     solver_opts: dict | None = None,
+    *,
+    use_param_free_diffengine: bool = False,
 ) -> "SolvingChain":
     """Build a reduction chain for a specific solver.
 
@@ -141,9 +177,16 @@ def _build_solving_chain(
     ignore_dpp : bool
         When True, treat DPP problems as non-DPP.
     canon_backend : str, optional
-        Canonicalization backend ('CPP', 'SCIPY', or 'COO').
+        Canonicalization backend ('CPP', 'SCIPY', 'COO', or 'DIFFENGINE').
+        'DIFFENGINE' keeps parameters symbolic and re-evaluates them on each
+        solve. When neither this nor ``CVXPY_DEFAULT_CANON_BACKEND`` is set,
+        non-DPP and ``ignore_dpp`` solves use 'DIFFENGINE' where it applies.
+        Naming a tensor backend instead bakes the parameter values in with
+        ``EvalParams``.
     solver_opts : dict, optional
         Solver-specific options.
+    use_param_free_diffengine : bool
+        Select DIFFENGINE automatically for eligible parameter-free solves.
 
     Returns
     -------
@@ -166,12 +209,14 @@ def _build_solving_chain(
     else:
         supported = frozenset(solver_instance.SUPPORTED_CONSTRAINTS)
 
+    dir_cone_kinds = solver_instance.DIR_CONE_KINDS
     solver_context = SolverInfo(
         solver=solver_instance.name(),
         supported_constraints=supported,
         supports_bounds=solver_instance.BOUNDED_VARIABLES,
         psd_triangle_kind=solver_instance.PSD_TRIANGLE_KIND,
         psd_sqrt2_scaling=solver_instance.PSD_SQRT2_SCALING,
+        dir_cone_kinds=dir_cone_kinds,
     )
 
     # --- Pre-canonicalization reductions (problem + gp only) ---
@@ -196,17 +241,46 @@ def _build_solving_chain(
     # so parametric P in constraints is NOT DPP-safe for the QP path.
     quad_form_dpp = 'qp' if solver_instance.supports_quad_obj() else None
     is_dpp = problem.is_dpp(dpp_context, quad_form_dpp=quad_form_dpp)
+
+    if canon_backend == DIFFENGINE_CANON_BACKEND and problem._max_ndim() > 2:
+        # Mirror the explicit-CPP treatment of N-D problems: the diff engine
+        # represents all expressions as 2-D matrices.
+        raise ValueError(
+            f"The {DIFFENGINE_CANON_BACKEND} backend cannot be used with "
+            "problems that have expressions of dimension greater than 2.")
+
+    # A backend named here or through CVXPY_DEFAULT_CANON_BACKEND opts out of
+    # the automatic DIFFENGINE selection below.
+    requested_backend = (canon_backend if canon_backend is not None
+                         else os.environ.get('CVXPY_DEFAULT_CANON_BACKEND'))
+
     if ignore_dpp or not is_dpp:
         if not ignore_dpp and enforce_dpp:
             raise DPPError(DPP_ERROR_MSG)
         if not ignore_dpp:
             warn(DPP_ERROR_MSG)
-        reductions = [EvalParams()] + reductions
-    else:
-        if canon_backend is None:
-            total_param_size = sum(p.size for p in problem.parameters())
-            if total_param_size >= DPP_PARAM_THRESHOLD:
-                canon_backend = COO_CANON_BACKEND
+        params = problem.parameters()
+        use_engine = requested_backend in (None, DIFFENGINE_CANON_BACKEND)
+        if requested_backend is None and any(
+            p.sparse_idx is not None or sp.issparse(p.value) for p in params
+        ):
+            # Symbolic engine parameters need dense storage. EvalParams can
+            # substitute a sparse constant without allocating that dense block.
+            use_engine = False
+        if use_engine and _diffengine_eligible(problem, gp, solver_instance):
+            canon_backend = DIFFENGINE_CANON_BACKEND
+            reductions.insert(0, CallbackParamFold() if params else EvalParams())
+        else:
+            reductions.insert(0, EvalParams())
+    elif canon_backend is None:
+        params = problem.parameters()
+        if (use_param_free_diffengine and not params and requested_backend is None
+                and _diffengine_eligible(problem, gp, solver_instance)):
+            canon_backend = DIFFENGINE_CANON_BACKEND
+        elif sum(p.size for p in params) >= DPP_PARAM_THRESHOLD:
+            canon_backend = COO_CANON_BACKEND
+        elif params and requested_backend is None:
+            canon_backend = s.SCIPY_CANON_BACKEND
 
     # --- Canonicalization reductions (problem_form + solver_context) ---
     use_quad = True if solver_opts is None else solver_opts.get('use_quad_obj', True)
@@ -216,29 +290,55 @@ def _build_solving_chain(
     is_qp_solver = isinstance(solver_instance, QpSolver)
     quad_obj = (use_quad and solver_instance.supports_quad_obj()
                 and (is_qp_solver or problem_form.has_quadratic_objective()))
+    reductions.extend(_cone_matrix_stuffing_reductions(
+        problem_form,
+        solver_context,
+        quad_obj=quad_obj,
+        reduce_bounds=not solver_instance.BOUNDED_VARIABLES,
+        canon_backend=canon_backend,
+        soc_dim3_only=solver_instance.SOC_DIM3_ONLY,
+    ))
+    if dir_cone_kinds:
+        reductions.append(ExtractDirectCones(solver_context=solver_context))
+    if not is_qp_solver:
+        # Reorder the stuffed constraint rows into the layout the solver's
+        # cone API expects, once, as a chain step rather than as a convention
+        # each interface has to remember. A no-op when the program is already
+        # formatted, which is what ExtractDirectCones leaves behind.
+        reductions.append(ConeFormat(solver_instance))
+    reductions.append(solver_instance)
+    return SolvingChain(reductions=reductions, solver_context=solver_context)
+
+
+def _cone_matrix_stuffing_reductions(
+    problem_form: ProblemForm,
+    solver_context: SolverInfo,
+    *,
+    quad_obj: bool,
+    reduce_bounds: bool,
+    canon_backend: str | None = None,
+    soc_dim3_only: bool = False,
+) -> list[Reduction]:
+    """Build the cone reductions through matrix stuffing."""
     cones = problem_form.cones(quad_obj=quad_obj).copy()
-    cones, exact_targets, approx_targets = expand_cones(cones, supported)
+    cones, exact_targets, approx_targets = expand_cones(
+        cones, solver_context.solver_supported_constraints)
 
-    reductions.append(Dcp2Cone(quad_obj=quad_obj, solver_context=solver_context))
-
-    reductions.append(
-        CvxAttr2Constr(reduce_bounds=not solver_instance.BOUNDED_VARIABLES))
-
+    reductions: list[Reduction] = [
+        Dcp2Cone(quad_obj=quad_obj, solver_context=solver_context),
+        CvxAttr2Constr(reduce_bounds=reduce_bounds),
+    ]
     if exact_targets:
-        reductions.append(ExactCone2Cone(target_cones=exact_targets,
-                                         solver_context=solver_context))
+        reductions.append(ExactCone2Cone(
+            target_cones=exact_targets, solver_context=solver_context))
     if approx_targets:
         reductions.append(ApproxCone2Cone(target_cones=approx_targets))
     reductions.append(EliminateZeroSized())
-
-    if solver_instance.SOC_DIM3_ONLY and SOC in cones:
+    if soc_dim3_only and SOC in cones:
         reductions.append(SOCDim3())
-
-    reductions += [
-        ConeMatrixStuffing(quad_obj=quad_obj, canon_backend=canon_backend),
-        solver_instance,
-    ]
-    return SolvingChain(reductions=reductions, solver_context=solver_context)
+    reductions.append(ConeMatrixStuffing(
+        quad_obj=quad_obj, canon_backend=canon_backend))
+    return reductions
 
 
 def _resolve_solver(
@@ -357,6 +457,8 @@ def resolve_and_build_chain(
     ignore_dpp: bool = False,
     canon_backend: str | None = None,
     solver_opts: dict | None = None,
+    *,
+    use_param_free_diffengine: bool = False,
 ) -> "SolvingChain":
     """Resolve a solver argument and build a solving chain.
 
@@ -383,6 +485,8 @@ def resolve_and_build_chain(
         Canonicalization backend (``'CPP'``, ``'SCIPY'``, or ``'COO'``).
     solver_opts : dict or None
         Solver-specific options.
+    use_param_free_diffengine : bool
+        Select DIFFENGINE automatically for eligible parameter-free solves.
 
     Returns
     -------
@@ -406,6 +510,7 @@ def resolve_and_build_chain(
         ignore_dpp=ignore_dpp,
         canon_backend=canon_backend,
         solver_opts=solver_opts,
+        use_param_free_diffengine=use_param_free_diffengine,
     )
 
 

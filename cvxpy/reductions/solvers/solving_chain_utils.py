@@ -18,7 +18,7 @@ def get_canon_backend(problem, canon_backend: str) -> str:
     problem : Problem
         The problem for which to build a chain.
     canon_backend : str
-        'CPP' (default) | 'SCIPY'
+        An explicit backend, or None for automatic selection.
         Specifies which backend to use for canonicalization, which can affect
         compilation time. Defaults to None, i.e., selecting the default
         backend.

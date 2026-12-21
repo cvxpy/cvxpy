@@ -71,6 +71,12 @@ class QuadForm(Atom):
         x, P = self.args[0], self.args[1]
         return is_param_free(x) and is_param_affine(P)
 
+    def _supports_diffengine(self) -> bool:
+        # The cone quad_form canon factorizes P.value with decomp_quad, so P
+        # has to be a real constant -- the same thing is_atom_convex asks for
+        # outside quad_form_dpp_scope.
+        return not self.args[1].parameters()
+
     def is_atom_convex(self) -> bool:
         """Is the atom convex?
 
@@ -302,7 +308,7 @@ def quad_form(x, P, assume_PSD: bool = False) -> Expression:
     quadratic objectives, ``quad_form(x, P)`` can participate in a DPP solve,
     so repeated solves can reuse cached compilation data.
     """
-    x, P = map(Expression.cast_to_const, (x, P))
+    x, P = map(Expression.cast, (x, P))
     # Check dimensions.
     if not P.ndim == 2 or P.shape[0] != P.shape[1] or max(x.shape, (1,))[0] != P.shape[0]:
         raise Exception("Invalid dimensions for arguments to quad_form.")

@@ -15,6 +15,7 @@ limitations under the License.
 """
 
 import numpy as np
+import scipy.sparse as sp
 
 from cvxpy import problems
 from cvxpy import settings as s
@@ -28,6 +29,7 @@ from cvxpy.constraints import (
 )
 from cvxpy.constraints.constraint import Constraint
 from cvxpy.expressions import cvxtypes
+from cvxpy.expressions.variable import Variable
 from cvxpy.lin_ops import lin_utils as lu
 from cvxpy.reductions import InverseData, Solution
 from cvxpy.reductions.complex2real.canonicalizers import (
@@ -35,6 +37,10 @@ from cvxpy.reductions.complex2real.canonicalizers import (
 )
 from cvxpy.reductions.complex2real.canonicalizers import (
     Complex2RealCanonMethods,
+    assign_param_part,
+)
+from cvxpy.reductions.complex2real.canonicalizers.psd_canon import (
+    complex_psd_matrix,
 )
 from cvxpy.reductions.reduction import Reduction
 
@@ -103,7 +109,8 @@ class Complex2Real(Reduction):
 
         For Hermitian parameters, the imaginary part uses a compact
         representation (strict upper triangle only), so we extract those
-        elements from the skew-symmetric imaginary part.
+        elements from the skew-symmetric imaginary part. Sparse parameters
+        pass on only their stored entries.
         """
         if self.canon_methods is None:
             return
@@ -111,7 +118,7 @@ class Complex2Real(Reduction):
             if param in self.canon_methods._parameters:
                 real_param, imag_param = self.canon_methods._parameters[param]
                 if real_param is not None:
-                    real_param.value = np.real(param.value)
+                    assign_param_part(real_param, param, imag=False)
                 if imag_param is not None:
                     if param.is_hermitian():
                         # Hermitian: extract strict upper triangle of imaginary part
@@ -119,7 +126,7 @@ class Complex2Real(Reduction):
                         imag_full = np.imag(param.value)
                         imag_param.value = imag_full[np.triu_indices(n, k=1)]
                     else:
-                        imag_param.value = np.imag(param.value)
+                        assign_param_part(imag_param, param, imag=True)
 
     def var_backward(self, del_vars):
         """Split complex gradients into real/imag gradients for backward diff.
@@ -207,7 +214,8 @@ class Complex2Real(Reduction):
                     grad = grad + 1j * full_imag_grad
                 else:
                     grad = grad + 1j * imag_grad
-            if isinstance(grad, np.ndarray) or grad != 0.0:
+            # Parts with a diag attribute have SciPy sparse gradients.
+            if isinstance(grad, np.ndarray) or sp.issparse(grad) or grad != 0.0:
                 result[param.id] = grad
         return result
 
@@ -275,6 +283,30 @@ class Complex2Real(Reduction):
             elif isinstance(imag_constrs, Constraint):
                 constrs.append(imag_constrs)
 
+        for orig_expr, canon_expr in leaf_map.items():
+            if not isinstance(orig_expr, Variable):
+                continue
+
+            if not orig_expr.is_complex():
+                continue
+
+            attrs = orig_expr.attributes
+
+            if not (attrs.get("PSD") or attrs.get("NSD")):
+                continue
+
+            real_part, imag_part = canon_expr
+
+            if real_part is None or imag_part is None:
+                continue
+
+            block_mat = complex_psd_matrix(real_part, imag_part)
+
+            if attrs.get("PSD"):
+                constrs.append(PSD(block_mat))
+            elif attrs.get("NSD"):
+                constrs.append(PSD(-block_mat))
+
         new_problem = problems.problem.Problem(real_obj,
                                                constrs)
         return new_problem, inverse_data
@@ -317,14 +349,45 @@ class Complex2Real(Reduction):
                 for cid, cons in inverse_data.id2cons.items():
                     if cons.is_real():
                         dvars[cid] = solution.dual_vars[cid]
+                    elif isinstance(cons, PSD):
+                        # Suppose we have a constraint con_x = (X >> 0) where X = A + iB is
+                        # Hermitian (A symmetric, B skew-symmetric).
+                        #
+                        # When imag(X) is present, psd_canon maps X to the real symmetric
+                        # dilation:
+                        #     Y := [A, -B]
+                        #          [B,  A]
+                        # and the constraint con_y = (Y >> 0) stored under cid (even if
+                        # cons.is_imag() is True).
+                        #
+                        # For any real symmetric dual D = [[D11, D12], [D21, D22]] >> 0 of
+                        # con_y (D12 = D21^T; in general D11 != D22 and D21 != -D12), the
+                        # inner product is:
+                        #     <D, Y> = tr((D11 + D22) A) + tr((D12 - D21) B)
+                        #            = Re(<(D11 + D22) + i*(D21 - D12), A + i*B>).
+                        # The exact adjoint is therefore:
+                        #     Z = (D11 + D22) + 1j*(D21 - D12),
+                        # which is guaranteed Hermitian and PSD whenever D is real symmetric
+                        # PSD (Z = W^H D W with W = [I; -i*I]).
+                        #
+                        # If the imaginary part canonicalized to None, complex_psd_matrix
+                        # returned the undilated n x n real matrix directly.
+                        n = cons.args[0].shape[0]
+                        dual = solution.dual_vars[cid]
+                        if dual is None or dual.shape == (n, n):
+                            dvars[cid] = dual
+                        else:
+                            dvars[cid] = (
+                                (dual[:n, :n] + dual[n:, n:])
+                                + 1j * (dual[n:, :n] - dual[:n, n:])
+                            )
                     elif cons.is_imag():
                         imag_id = inverse_data.real2imag[cid]
                         dvars[cid] = 1j*solution.dual_vars[imag_id]
                     # All cases that follow are for complex-valued constraints:
                     #   1. check equality constraints.
-                    #   2. check PSD constraints.
-                    #   3. check if a constraint is known to lack a complex dual implementation
-                    #   4. raise an error
+                    #   2. check if a constraint is known to lack a complex dual implementation
+                    #   3. raise an error
                     elif isinstance(cons, (Equality, Zero)):
                         imag_id = inverse_data.real2imag[cid]
                         if imag_id in solution.dual_vars:
@@ -332,21 +395,6 @@ class Complex2Real(Reduction):
                                 1j*solution.dual_vars[imag_id]
                         else:
                             dvars[cid] = solution.dual_vars[cid]
-                    elif isinstance(cons, PSD):
-                        # Suppose we have a constraint con_x = X >> 0 where X is Hermitian.
-                        #
-                        # Define the matrix
-                        #     Y := [re(X) , im(X)]
-                        #          [-im(X), re(X)]
-                        # and the constraint con_y = Y >> 0.
-                        #
-                        # If D is the dual variable for con_y, then the dual variable
-                        # for con_x is 2*(D[:n, :n] + 1j*D[n:, :n]). The factor of 2
-                        # accounts for the dilation doubling the inner product:
-                        # <D, Y> = 2*Re(<D[:n, :n] + 1j*D[n:, :n], X>).
-                        n = cons.args[0].shape[0]
-                        dual = solution.dual_vars[cid]
-                        dvars[cid] = 2*(dual[:n, :n] + 1j*dual[n:, :n])
                     elif isinstance(cons, self.UNIMPLEMENTED_COMPLEX_DUALS):
                         # TODO: implement dual variable recovery
                         pass

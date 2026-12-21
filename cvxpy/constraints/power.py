@@ -41,13 +41,13 @@ class PowCone3D(Cone):
 
     def __init__(self, x, y, z, alpha, constr_id=None) -> None:
         Expression = cvxtypes.expression()
-        self.x = Expression.cast_to_const(x)
-        self.y = Expression.cast_to_const(y)
-        self.z = Expression.cast_to_const(z)
+        self.x = Expression.cast(x)
+        self.y = Expression.cast(y)
+        self.z = Expression.cast(z)
         for val in [self.x, self.y, self.z]:
             if not (val.is_affine() and val.is_real()):
                 raise ValueError('All arguments must be affine and real.')
-        alpha = Expression.cast_to_const(alpha)
+        alpha = Expression.cast(alpha)
         alpha_promoted_to_vec = False
         if alpha.is_scalar():
             if self.x.shape:
@@ -192,11 +192,11 @@ class PowConeND(Cone):
 
     def __init__(self, W, z, alpha, axis: int = 0, constr_id=None) -> None:
         Expression = cvxtypes.expression()
-        W = Expression.cast_to_const(W)
+        W = Expression.cast(W)
         if not (W.is_real() and W.is_affine()):
             msg = "Invalid first argument; W must be affine and real."
             raise ValueError(msg)
-        z = Expression.cast_to_const(z)
+        z = Expression.cast(z)
         if z.ndim > 1 or not (z.is_real() and z.is_affine()):
             msg = ("Invalid second argument. z must be affine, real, "
                    "and have at most one z.ndim <= 1.")
@@ -211,7 +211,7 @@ class PowConeND(Cone):
         if W.ndim == 2 and W.shape[axis] <= 1:
             msg = "PowConeND requires left-hand-side to have at least two terms."
             raise ValueError(msg)
-        alpha = Expression.cast_to_const(alpha)
+        alpha = Expression.cast(alpha)
         if alpha.shape != W.shape:
             raise ValueError("Argument dimensions %s and %s are not equal."
                              % (W.shape, alpha.shape))
@@ -302,16 +302,12 @@ class PowConeND(Cone):
         # Value has shape (n+1, k) from ConeMatrixStuffing (constraint.shape).
         # First n rows are W duals, last row is z duals.
         dW = value[:-1, :]  # Shape (n, k)
-        dz = value[-1, :]   # Shape (k,)
         if self.axis == 1:
             dW = dW.T
-        if dW.shape[-1] == 1:
-            # NOTE: Targetting problems where duals have the shape
-            # (n, 1) --- dropping the extra dimension is crucial for
-            # the `_dual_cone` and `dual_residual` methods to work properly
-            dW = np.squeeze(dW)
-        self.dual_variables[0].save_value(dW)
-        self.dual_variables[1].save_value(dz)
+        self.dual_variables[0].save_value(
+            np.reshape(dW, self.args[0].shape, order='F'))
+        self.dual_variables[1].save_value(
+            np.reshape(value[-1, :], self.args[1].shape, order='F'))
 
     def _dual_cone(self, *args):
         """Implements the dual cone of PowConeND See Pg 85
@@ -325,5 +321,6 @@ class PowConeND(Cone):
             instance_args_shapes = [arg.shape for arg in self.args]
             assert len(args) == len(self.args)
             assert args_shapes == instance_args_shapes
-            assert args[0].value.shape == self.alpha.value.shape
+            # Compare shapes directly, as in PowCone3D; symbolic arguments may lack values.
+            assert args[0].shape == self.alpha.shape
             return PowConeND(args[0]/self.alpha, args[1], self.alpha, axis=self.axis)

@@ -14,8 +14,6 @@ See the License for the specific language governing permissions and
 limitations under the License.
 """
 
-import importlib.util
-
 import numpy as np
 
 import cvxpy.settings as s
@@ -29,6 +27,7 @@ class KNITRO(NLPsolver):
     """
     NLP interface for the KNITRO solver
     """
+    REQUIRED_MODULES = ("knitro",)
 
     # Keys:
     CONTEXT_KEY = "context"
@@ -110,16 +109,6 @@ class KNITRO(NLPsolver):
         """
         return 'KNITRO'
 
-    def is_installed(self) -> bool:
-        """Checks for the ``knitro`` package without importing it.
-
-        Importing ``knitro`` loads the native KNITRO runtime (and, on macOS,
-        a bundled OpenMP library). Doing that eagerly from ``import cvxpy``
-        can crash other solvers that load their own OpenMP runtime, so
-        installation is detected via the import machinery instead.
-        """
-        return importlib.util.find_spec("knitro") is not None
-
     def import_solver(self):
         """
         Imports the solver.
@@ -145,7 +134,10 @@ class KNITRO(NLPsolver):
                 shape = inverse_data.var_shapes[id]
                 size = np.prod(shape, dtype=int)
                 primal_vars[id] = np.reshape(x_opt[offset:offset+size], shape, order='F')
-            return Solution(status, opt_val, primal_vars, {}, attr)
+            # KN_get_solution lists the m constraint multipliers first, then
+            # the n variable-bound ones; recover_duals reads only the first m.
+            dual_vars = self.recover_duals(solution['lambda'], inverse_data)
+            return Solution(status, opt_val, primal_vars, dual_vars, attr)
         else:
             return failure_solution(status, attr)
 

@@ -5,7 +5,9 @@ import pytest
 
 import cvxpy as cp
 import cvxpy.error as error
+import cvxpy.settings as s
 from cvxpy.tests.base_test import BaseTest
+from cvxpy.transforms.partial_optimize import partial_optimize
 
 SOLVER = cp.CLARABEL
 
@@ -142,17 +144,17 @@ class TestDcp(BaseTest):
         x.value = 3
         self.assertAlmostEqual(problem.solve(cp.SCS), 6)
 
-    def test_chain_data_for_non_dpp_problem_evals_params(self) -> None:
+    def test_tensor_non_dpp(self) -> None:
+        """A tensor backend must evaluate a parameter product before matrix stuffing."""
         x = cp.Parameter()
         x.value = 5
         y = cp.Variable()
         problem = cp.Problem(cp.Minimize(x * x), [x == y])
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            _, chain, _ = problem.get_problem_data(cp.SCS)
+            _, chain, _ = problem.get_problem_data(cp.SCS, canon_backend=s.SCIPY_CANON_BACKEND)
         self.assertFalse(problem.is_dpp())
-        self.assertTrue(cp.reductions.eval_params.EvalParams in
-                        [type(r) for r in chain.reductions])
+        self.assertIn(cp.reductions.EvalParams, [type(r) for r in chain.reductions])
 
     def test_chain_data_for_dpp_problem_does_not_eval_params(self) -> None:
         x = cp.Parameter()
@@ -370,31 +372,128 @@ class TestDcp(BaseTest):
         self.assertEqual(solver_name, cp.SCS)
 
     def test_log_det_with_parameter_ignore_dpp(self) -> None:
-        """Test log_det with parameter works with ignore_dpp=True.
-
-        With ignore_dpp=True, EvalParams runs first and evaluates log_det(P)
-        to a constant, so the problem becomes a true QP that OSQP can handle.
-        """
+        """With ignore_dpp=True, a conic and a QP solver both solve a problem
+        with a log_det(P) term, and re-solving after changing P.value gives the
+        optimum for the new value rather than one frozen at compile time."""
         n = 2
         x = cp.Variable(n, nonneg=True)
         y = cp.Variable(n, nonneg=True)
         P = cp.Parameter((n, n))
-        P.value = np.eye(n)
+        problem = cp.Problem(
+            cp.Minimize(cp.sum_squares(x + y) - 2 * cp.log_det(P)))
+        for solver in (cp.CLARABEL, cp.OSQP):
+            with self.subTest(solver=solver):
+                P.value = np.eye(n)
+                problem.solve(solver=solver, ignore_dpp=True)
+                self.assertEqual(problem.status, cp.OPTIMAL)
+                self.assertAlmostEqual(problem.value, 0.0, places=4)
+                P.value = 2 * np.eye(n)
+                problem.solve(solver=solver, ignore_dpp=True)
+                self.assertAlmostEqual(problem.value, -2 * np.log(4.0), places=4)
 
-        objective = cp.sum_squares(x + y) - 2 * cp.log_det(P)
-        problem = cp.Problem(cp.Minimize(objective))
+    def test_cumsum_of_parameter(self) -> None:
+        """cumsum of a parameter-only expression must stay parameter-affine.
 
-        # With ignore_dpp=True, should route to QP solver (EvalParams runs first)
-        problem.solve(solver=cp.OSQP, ignore_dpp=True)
-        self.assertEqual(problem.status, cp.OPTIMAL)
-        self.assertAlmostEqual(problem.value, 0.0, places=4)
-        np.testing.assert_array_almost_equal(x.value, np.zeros(n), decimal=4)
-        np.testing.assert_array_almost_equal(y.value, np.zeros(n), decimal=4)
+        Regression test: cumsum_canon replaced cumsum(p) with an auxiliary
+        Variable, so cumsum(p) @ x became Variable @ Variable and DPP
+        canonicalization failed with a bare AssertionError.
+        """
+        p = cp.Parameter(3)
+        p.value = np.array([1.0, 2.0, 3.0])
+        x = cp.Variable(3)
+        problem = cp.Problem(cp.Minimize(cp.cumsum(p) @ x + cp.sum_squares(x)))
+        self.assertTrue(problem.is_dpp())
+        problem.solve(solver=cp.CLARABEL)
+        # Analytic optimum: -||cumsum(p)||^2 / 4 = -(1 + 9 + 36) / 4.
+        self.assertAlmostEqual(problem.value, -11.5)
 
-        # Verify EvalParams is in the chain
-        _, chain, _ = problem.get_problem_data(cp.OSQP, ignore_dpp=True)
-        reduction_types = [type(r).__name__ for r in chain.reductions]
-        self.assertIn('EvalParams', reduction_types)
+        # Constraint position: min ||x||^2 s.t. x >= cumsum(p).
+        constr_prob = cp.Problem(cp.Minimize(cp.sum_squares(x)), [x >= cp.cumsum(p)])
+        constr_prob.solve(solver=cp.CLARABEL)
+        self.assertItemsAlmostEqual(x.value, np.cumsum(p.value))
+
+        # Re-solving with a new parameter value uses the DPP cache correctly.
+        p.value = np.array([2.0, -1.0, 1.0])
+        problem.solve(solver=cp.CLARABEL)
+        self.assertAlmostEqual(problem.value, -np.sum(np.cumsum(p.value) ** 2) / 4)
+
+    def test_cumsum_of_parameter_axes(self) -> None:
+        """cumsum of a 2-D parameter along each axis matches np.cumsum."""
+        P = cp.Parameter((2, 3))
+        P.value = np.arange(6.0).reshape(2, 3)
+        for axis in [0, 1, None]:
+            y = cp.Variable(np.cumsum(P.value, axis=axis).shape)
+            problem = cp.Problem(cp.Minimize(0), [y == cp.cumsum(P, axis=axis)])
+            self.assertTrue(problem.is_dpp())
+            problem.solve(solver=cp.CLARABEL)
+            self.assertItemsAlmostEqual(y.value, np.cumsum(P.value, axis=axis))
+
+    def test_indicator_follows_dpp_of_constraints(self) -> None:
+        """The DPP analysis of a problem reaches the constraints in an indicator.
+
+        Put one constraint in an indicator and add the indicator to the
+        objective. With ``x <= p`` the problem is DPP. With ``p * q * x <= 1``,
+        a product of two parameters, it is DCP but not DPP, as it is when the
+        constraint is given to the problem directly. The second problem is
+        then solved for two values of ``q``; maximizing ``x`` gives
+        ``1 / (p * q)``.
+        """
+        x = cp.Variable()
+        p = cp.Parameter(value=2.0)
+        q = cp.Parameter(value=1.0)
+
+        dpp_indicator = cp.transforms.indicator([x <= p])
+        self.assertTrue(dpp_indicator.is_dpp())
+        self.assertTrue(cp.Problem(cp.Minimize(-x + dpp_indicator)).is_dpp())
+
+        non_dpp_indicator = cp.transforms.indicator([p * q * x <= 1])
+        self.assertFalse(non_dpp_indicator.is_dpp())
+        problem = cp.Problem(cp.Minimize(-x + non_dpp_indicator))
+        self.assertTrue(problem.is_dcp())
+        self.assertFalse(problem.is_dpp())
+
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            problem.solve(solver=cp.CLARABEL)
+            self.assertAlmostEqual(x.value, 0.5)
+            q.value = 4.0
+            problem.solve(solver=cp.CLARABEL)
+            self.assertAlmostEqual(x.value, 0.125)
+
+    def test_parameter_exponent_inside_transform(self) -> None:
+        """A parameter exponent of a power cone held by a transform is not DPP.
+
+        The exponent of a power cone goes into the cone dimensions, which are
+        fixed when the problem is compiled, so a problem with a parameter
+        there is not DPP. Check that this holds when the cone sits in an
+        indicator and when it sits in the inner problem of partial_optimize.
+        Then compile each problem again after changing the parameter: the
+        cone dimensions must carry the new exponent.
+        """
+        x = cp.Variable(2)
+        y = cp.Variable(2)
+        z = cp.Variable(2)
+        alpha = cp.Parameter(2, value=[0.5, 0.5])
+        cone = cp.PowCone3D(x, y, z, alpha)
+        inner = cp.Problem(cp.Maximize(cp.sum(z)), [cone, y <= 3])
+        problems = {
+            "indicator": cp.Problem(
+                cp.Minimize(-cp.sum(z) + cp.transforms.indicator([cone])), [x <= 2, y <= 3]),
+            "partial_optimize": cp.Problem(
+                cp.Minimize(-partial_optimize(inner, opt_vars=[y, z])), [x <= 2]),
+        }
+        for name, problem in problems.items():
+            with self.subTest(transform=name):
+                self.assertTrue(problem.is_dcp())
+                self.assertFalse(problem.is_dpp())
+                with warnings.catch_warnings():
+                    warnings.simplefilter('ignore')
+                    alpha.value = [0.5, 0.5]
+                    data, _, _ = problem.get_problem_data(cp.CLARABEL)
+                    self.assertItemsAlmostEqual(data["dims"].p3d, [0.5, 0.5])
+                    alpha.value = [0.2, 0.2]
+                    data, _, _ = problem.get_problem_data(cp.CLARABEL)
+                    self.assertItemsAlmostEqual(data["dims"].p3d, [0.2, 0.2])
 
 
 class TestDgp(BaseTest):
@@ -954,3 +1053,59 @@ class TestCallbackParam(BaseTest):
 
         with pytest.raises(NotImplementedError, match="Cannot set the value of a CallbackParam"):
             callback_param.value = 1.0
+
+
+class TestComposedParametricRefresh(BaseTest):
+    """Re-solves must produce fresh problem data when a *composed* parameter
+    expression scales a coefficient matrix.
+
+    Expressions like ``(p * A) @ x`` or ``quad_form(x, g * Sigma)`` reach the
+    canonicalization backend as a parameter expression scaling a constant, and
+    ``quad_over_lin(x, p)`` canonicalizes to a quadratic matrix ``I/p`` derived
+    from the parameter. Whatever a backend caches across solves, reassigning
+    the parameter must be reflected in the next solution.
+
+    The formulations deliberately make the *optimal point* depend on the
+    parameter: the reported objective is recomputed from the live expression
+    at unpack time, so a parameter-invariant argmin would mask stale problem
+    data. Each shape is exercised on the default path and with
+    ``ignore_dpp=True``.
+    """
+
+    def _sweep(self, prob, param, values, check):
+        for kwargs in ({}, {"ignore_dpp": True}):
+            for val in values:
+                param.value = val
+                prob.solve(solver=SOLVER, **kwargs)
+                check(val)
+
+    def test_scaled_matrix_coefficient_refreshes(self) -> None:
+        A = np.array([[1.0, 2.0], [3.0, 4.0]])
+        x = cp.Variable(2)
+        p = cp.Parameter(nonneg=True)
+        prob = cp.Problem(cp.Minimize(cp.sum(x)), [(p * A) @ x >= 1, x >= 0])
+        self._sweep(
+            prob, p, (1.0, 100.0, 1.0),
+            lambda val: self.assertAlmostEqual(prob.value, 0.5 / val, places=4))
+
+    def test_scaled_quad_matrix_refreshes(self) -> None:
+        Sigma = np.array([[2.0, 0.0], [0.0, 3.0]])
+        x = cp.Variable(2)
+        g = cp.Parameter(nonneg=True)
+        prob = cp.Problem(cp.Minimize(
+            cp.quad_form(x, g * Sigma, assume_PSD=True) - 2.0 * cp.sum(x)))
+
+        def check(val):
+            self.assertAlmostEqual(prob.value, -5.0 / (6.0 * val), places=4)
+            self.assertItemsAlmostEqual(
+                x.value, [1.0 / (2 * val), 1.0 / (3 * val)], places=4)
+
+        self._sweep(prob, g, (1.0, 50.0, 1.0), check)
+
+    def test_derived_quad_matrix_refreshes(self) -> None:
+        x = cp.Variable()
+        p = cp.Parameter()
+        prob = cp.Problem(cp.Minimize(cp.quad_over_lin(x, p) + x))
+        self._sweep(
+            prob, p, (1.0, 1000.0, 1.0),
+            lambda val: self.assertAlmostEqual(x.value, -val / 2.0, places=3))

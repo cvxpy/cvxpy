@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import qdldl
 import scipy.linalg as la
@@ -48,6 +50,17 @@ def is_diagonal(A):
     return np.allclose(off_diagonal_elements, 0)
 
 
+# Above this order the warning about the cost of the dense PSD check is emitted.
+_PSTRF_WARN_ORDER = 5000
+
+_PSTRF_FUNCTIONS = {
+    np.float64: la.lapack.dpstrf,
+    np.float32: la.lapack.spstrf,
+    np.complex128: la.lapack.zpstrf,
+    np.complex64: la.lapack.cpstrf,
+}
+
+
 def is_psd_within_tol(A, tol):
     """
     Return True if we can certify that A is PSD (up to tolerance "tol").
@@ -77,12 +90,41 @@ def is_psd_within_tol(A, tol):
     if gershgorin_psd_check(A, tol):
         return True
 
+    # For a Hermitian matrix, a diagonal entry is a coordinate Rayleigh quotient.
+    if sp.issparse(A) and np.any(A.diagonal().real < -tol):
+        return False
+
     if is_diagonal(A):
         if isinstance(A, csc_array):
             return np.all(A.data >= -tol)
         else:
             min_diag_entry = np.min(np.diag(A))
             return min_diag_entry >= -tol
+
+    if isinstance(A, np.ndarray):
+        # A dense matrix is certified with a pivoted Cholesky factorization, which reveals
+        # the rank in one pass and costs O(n^3) with a small constant. The iterative solver
+        # below needs an O(n^2) solve per iteration and can take thousands of iterations on
+        # (nearly) singular matrices.
+        if A.shape[0] >= _PSTRF_WARN_ORDER:
+            warnings.warn(
+                'Certifying a dense matrix of order 5000 or more as positive semidefinite is '
+                'slow. If you know that the matrix is PSD, wrap it with cvxpy.psd_wrap to skip '
+                'the check; see the psd_wrap documentation.',
+                stacklevel=2,
+            )
+        pstrf = _PSTRF_FUNCTIONS.get(A.dtype.type)
+        if pstrf is None:
+            return bool(np.all(np.linalg.eigvalsh(A) >= -tol))
+        try:
+            _, _, _, info = pstrf(A)
+        except (np.linalg.LinAlgError, ValueError):
+            info = 1
+        if info == 0:
+            return True
+        # A singular PSD matrix also stops the factorization with a non-positive pivot, so
+        # fall back to an exact eigenvalue check rather than rejecting it.
+        return bool(np.all(np.linalg.eigvalsh(A) >= -tol))
 
     def SA_eigsh(sigma):
 
@@ -191,6 +233,24 @@ class SparseCholeskyMessages:
     NOT_REAL = 'Input matrix must be real.'
 
 
+def _symmetric_triangle(P, lower: bool):
+    """Copy the referenced triangle of ``P`` into a full symmetric matrix."""
+    A = np.asarray(P)
+    if lower:
+        tri = np.tril(A)
+        return tri + np.conjugate(np.tril(tri, -1)).T
+    tri = np.triu(A)
+    return tri + np.conjugate(np.triu(tri, 1)).T
+
+
+def _factors_match(sym, diag_vals, lu) -> bool:
+    """Whether ``lu @ diag(diag_vals) @ lu.H`` reproduces ``sym``."""
+    recon = (lu * diag_vals) @ (lu.conj().T if np.iscomplexobj(lu) else lu.T)
+    diff = np.linalg.norm(recon - sym)
+    scale = np.linalg.norm(sym)
+    return diff <= 1e-8 * max(scale, 1.0)
+
+
 def dense_ldl_decomp(P, lower: bool = True, check_finite: bool = True):
     """Bunch-Kaufman LDL of a dense symmetric matrix, with 2x2 blocks resolved.
 
@@ -201,6 +261,13 @@ def dense_ldl_decomp(P, lower: bool = True, check_finite: bool = True):
     to absorb the block's eigenvectors).  Used as a shared building block
     by :func:`sparse_cholesky` (when its QDLDL path fails) and
     :func:`cvxpy.atoms.quad_form.decomp_quad`.
+
+    LAPACK's blocked Bunch-Kaufman (``?LASYF``) can return a stale nonzero
+    pivot for a singular matrix once the order exceeds the panel size
+    (65 with the usual block size of 64). ``scipy.linalg.ldl`` only rejects
+    ``info < 0``, so those factors do not reconstruct ``P``. When that
+    happens this falls back to ``numpy.linalg.eigh``, which still provides
+    ``P = lu @ diag(diag_vals) @ lu.T``.
     """
     lu, d, _perm = la.ldl(P, lower=lower, check_finite=check_finite)
     sub_diag = np.diag(d, -1)
@@ -217,6 +284,10 @@ def dense_ldl_decomp(P, lower: bool = True, check_finite: bool = True):
         lu_ip1 = lu[:, bs + 1].copy()
         lu[:, bs] = lu_i * eigvecs[:, 0, 0] + lu_ip1 * eigvecs[:, 1, 0]
         lu[:, bs + 1] = lu_i * eigvecs[:, 0, 1] + lu_ip1 * eigvecs[:, 1, 1]
+    sym = _symmetric_triangle(P, lower)
+    if not _factors_match(sym, diag_vals, lu):
+        diag_vals, lu = np.linalg.eigh(sym)
+        diag_vals = np.real(diag_vals)
     return diag_vals, lu
 
 
