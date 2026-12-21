@@ -356,6 +356,19 @@ r"""
 }
 """
 
+CITATION_DICT["QICS"] = \
+r"""
+@misc{he2024qics,
+  title         = {{QICS}: {Q}uantum Information Conic Solver},
+  author        = {He, Kerry and Saunderson, James and Fawzi, Hamza},
+  year          = {2024},
+  eprint        = {2410.17803},
+  archiveprefix = {arXiv},
+  primaryclass  = {math.OC},
+  url           = {https://arxiv.org/abs/2410.17803}
+}
+"""
+
 CITATION_DICT["CPLEX"] = \
 """
 @article{manual1987ibm,
