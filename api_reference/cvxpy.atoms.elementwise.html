@@ -42,9 +42,9 @@
         <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
       
     
-        <link rel="stylesheet" type="text/css" href="../_static/sphinx_immaterial_theme.74c816e3f9967dd6e.min.css?v=6cfe2491" />
+        <link rel="stylesheet" type="text/css" href="../_static/sphinx_immaterial_theme.6efbe22605a23fcd6.min.css?v=b2ceb110" />
         <link rel="stylesheet" type="text/css" href="../_static/tabs.css?v=4c969af8" />
-        <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
+        <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
         <link rel="stylesheet" type="text/css" href="../_static/css/styling.css?v=84aacf86" />
         <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/2.1.8/css/dataTables.dataTables.css" />
     <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
@@ -882,7 +882,7 @@
       <span aria-label="Python class" class="objinfo-icon objinfo-icon__data" title="Python class">C</span>
     
     <span class="md-ellipsis">
-      <span title="cvxpy.huber (Python class) — Bases: Elementwise"><span>cvxpy.<wbr>huber</span></span>
+      <span title="cvxpy.huber (Python class) — Bases:"><span>cvxpy.<wbr>huber</span></span>
     </span>
   </a>
   
@@ -906,7 +906,7 @@
       <span aria-label="Python parameter" class="objinfo-icon objinfo-icon__sub-data" title="Python parameter">p</span>
     
     <span class="md-ellipsis">
-      <span title="cvxpy.huber.__init__.x (Python parameter) — The expression to which the huber function will be applied."><span>x</span></span>
+      <span title="cvxpy.huber.__init__.x (Python parameter) — The expression to which the huber function will be applied. Must be affine (the function is nonmonotonic in x)."><span>x</span></span>
     </span>
   </a>
   
@@ -918,7 +918,19 @@
       <span aria-label="Python parameter" class="objinfo-icon objinfo-icon__sub-data" title="Python parameter">p</span>
     
     <span class="md-ellipsis">
-      <span title="cvxpy.huber.__init__.M (Python parameter) — A scalar constant."><span>M</span></span>
+      <span title="cvxpy.huber.__init__.M (Python parameter) — Positive scalar halfwidth."><span>M</span></span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cvxpy.huber.__init__.t" class="md-nav__link">
+    
+      <span aria-label="Python parameter" class="objinfo-icon objinfo-icon__sub-data" title="Python parameter">p</span>
+    
+    <span class="md-ellipsis">
+      <span title="cvxpy.huber.__init__.t (Python parameter) — Optional positive scale parameter."><span>t</span></span>
     </span>
   </a>
   
@@ -2543,7 +2555,7 @@
       <span aria-label="Python class" class="objinfo-icon objinfo-icon__data" title="Python class">C</span>
     
     <span class="md-ellipsis">
-      <span title="cvxpy.huber (Python class) — Bases: Elementwise"><span>cvxpy.<wbr>huber</span></span>
+      <span title="cvxpy.huber (Python class) — Bases:"><span>cvxpy.<wbr>huber</span></span>
     </span>
   </a>
   
@@ -2567,7 +2579,7 @@
       <span aria-label="Python parameter" class="objinfo-icon objinfo-icon__sub-data" title="Python parameter">p</span>
     
     <span class="md-ellipsis">
-      <span title="cvxpy.huber.__init__.x (Python parameter) — The expression to which the huber function will be applied."><span>x</span></span>
+      <span title="cvxpy.huber.__init__.x (Python parameter) — The expression to which the huber function will be applied. Must be affine (the function is nonmonotonic in x)."><span>x</span></span>
     </span>
   </a>
   
@@ -2579,7 +2591,19 @@
       <span aria-label="Python parameter" class="objinfo-icon objinfo-icon__sub-data" title="Python parameter">p</span>
     
     <span class="md-ellipsis">
-      <span title="cvxpy.huber.__init__.M (Python parameter) — A scalar constant."><span>M</span></span>
+      <span title="cvxpy.huber.__init__.M (Python parameter) — Positive scalar halfwidth."><span>M</span></span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cvxpy.huber.__init__.t" class="md-nav__link">
+    
+      <span aria-label="Python parameter" class="objinfo-icon objinfo-icon__sub-data" title="Python parameter">p</span>
+    
+    <span class="md-ellipsis">
+      <span title="cvxpy.huber.__init__.t (Python parameter) — Optional positive scale parameter."><span>t</span></span>
     </span>
   </a>
   
@@ -3777,32 +3801,47 @@ expressions that are supplied to it.</p>
 <h2 id="huber"><span id="id4"></span>huber<a class="headerlink" href="#huber" title="Link to this heading">¶</a></h2>
 <dl class="py class objdesc">
 <dt class="sig sig-object highlight py" id="cvxpy.huber">
-<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">cvxpy.</span></span><span class="sig-name descname"><span class="pre">huber</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.huber.__init__.x" title="cvxpy.huber.__init__.x (Python parameter) — The expression to which the huber function will be applied."><span class="n"><span class="pre">x</span></span></a></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.huber.__init__.M" title="cvxpy.huber.__init__.M (Python parameter) — A scalar constant."><span class="n"><span class="pre">M</span></span></a><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="desctype"><span class="pre">int</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><code class="code python default_value docutils literal highlight highlight-python"><span class="mi">1</span></code></em></span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/cvxpy/atoms/elementwise/huber.html#huber"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cvxpy.huber" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Elementwise</span></code></p>
-<p>The Huber function</p>
-<div class="math notranslate nohighlight">
-\[\begin{split}\operatorname{Huber}(x, M) =
-    \begin{cases}
-        2M|x|-M^2 &amp; \text{for } |x| \geq |M| \\
-              |x|^2 &amp; \text{for } |x| \leq |M|.
-    \end{cases}\end{split}\]</div>
-<p><span class="math notranslate nohighlight">\(M\)</span> defaults to 1.</p>
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">cvxpy.</span></span><span class="sig-name descname"><span class="pre">huber</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.huber.__init__.x" title="cvxpy.huber.__init__.x (Python parameter) — The expression to which the huber function will be applied. Must be affine (the function is nonmonotonic in x)."><span class="n"><span class="pre">x</span></span></a></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.huber.__init__.M" title="cvxpy.huber.__init__.M (Python parameter) — Positive scalar halfwidth."><span class="n"><span class="pre">M</span></span></a><span class="o"><span class="pre">=</span></span><code class="code python default_value docutils literal highlight highlight-python"><span class="mi">1</span></code></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.huber.__init__.t" title="cvxpy.huber.__init__.t (Python parameter) — Optional positive scale parameter."><span class="n"><span class="pre">t</span></span></a><span class="o"><span class="pre">=</span></span><code class="code python default_value docutils literal highlight highlight-python"><span class="kc">None</span></code></em></span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/cvxpy/atoms/elementwise/huber.html#huber"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cvxpy.huber" title="Link to this definition">¶</a></dt>
+<dd><p>Bases:</p>
+<p>The Huber function with optional concomitant scale parameter.</p>
+<p>With two arguments, returns the standard Huber penalty:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><code><span class="n">huber</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">M</span><span class="p">)</span> <span class="o">=</span> <span class="mi">2</span><span class="n">M</span><span class="o">|</span><span class="n">x</span><span class="o">|</span> <span class="o">-</span> <span class="n">M</span><span class="o">^</span><span class="mi">2</span>   <span class="k">for</span> <span class="o">|</span><span class="n">x</span><span class="o">|</span> <span class="o">&gt;=</span> <span class="n">M</span>
+              <span class="o">|</span><span class="n">x</span><span class="o">|^</span><span class="mi">2</span>          <span class="k">for</span> <span class="o">|</span><span class="n">x</span><span class="o">|</span> <span class="o">&lt;=</span> <span class="n">M</span>
+</code></pre></div>
+</div>
+<p>With three arguments, returns the perspective form for concomitant
+scale estimation (jointly convex in x and t):</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><code><span class="n">huber</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">M</span><span class="p">,</span> <span class="n">t</span><span class="p">)</span> <span class="o">=</span> <span class="n">t</span> <span class="o">*</span> <span class="n">huber</span><span class="p">(</span><span class="n">x</span><span class="o">/</span><span class="n">t</span><span class="p">,</span> <span class="n">M</span><span class="p">)</span>   <span class="k">for</span> <span class="n">t</span> <span class="o">&gt;</span> <span class="mi">0</span>
+                 <span class="o">+</span><span class="n">Inf</span>                  <span class="k">for</span> <span class="n">t</span> <span class="o">&lt;=</span> <span class="mi">0</span>
+</code></pre></div>
+</div>
+<p>which equals <code class="docutils literal notranslate"><span class="pre">2M|x|</span> <span class="pre">-</span> <span class="pre">M^2</span> <span class="pre">*</span> <span class="pre">t</span></code> for <code class="docutils literal notranslate"><span class="pre">|x|</span> <span class="pre">&gt;=</span> <span class="pre">M*t</span></code> and
+<code class="docutils literal notranslate"><span class="pre">|x|^2</span> <span class="pre">/</span> <span class="pre">t</span></code> for <code class="docutils literal notranslate"><span class="pre">|x|</span> <span class="pre">&lt;=</span> <span class="pre">M*t</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd" id="cvxpy.huber-parameters">Parameters<span class="colon">:</span><a class="headerlink" href="#cvxpy.huber-parameters" title="Permalink to this headline">¶</a></dt>
 <dd class="field-odd"><dl class="simple api-field highlight">
-<dt id="cvxpy.huber.__init__.x"><span class="sig-name descname">x</span><span class="p"> : </span><span class="desctype"><span class="desctype"><a class="reference internal" href="cvxpy.expressions.html#cvxpy.expressions.expression.Expression" title="cvxpy.expressions.expression.Expression (Python class) — Bases: Canonical">Expression</a></span></span><a class="headerlink" href="#cvxpy.huber.__init__.x" title="Permalink to this definition">¶</a></dt><dd><p>The expression to which the huber function will be applied.</p>
+<dt id="cvxpy.huber.__init__.x"><span class="sig-name descname">x</span><span class="p"> : </span><span class="desctype"><span class="desctype"><a class="reference internal" href="cvxpy.expressions.html#cvxpy.expressions.expression.Expression" title="cvxpy.expressions.expression.Expression (Python class) — Bases: Canonical">Expression</a></span></span><a class="headerlink" href="#cvxpy.huber.__init__.x" title="Permalink to this definition">¶</a></dt><dd><p>The expression to which the huber function will be applied.
+Must be affine (the function is nonmonotonic in x).</p>
 </dd>
-<dt id="cvxpy.huber.__init__.M"><span class="sig-name descname">M</span><span class="p"> : </span><span class="desctype"><span class="desctype"><a class="reference internal" href="cvxpy.expressions.html#cvxpy.expressions.constants.Constant" title="cvxpy.expressions.constants.Constant (Python class) — Bases: Leaf">Constant</a> or <a class="reference internal" href="cvxpy.expressions.html#cvxpy.expressions.constants.parameter.Parameter" title="cvxpy.expressions.constants.parameter.Parameter (Python class) — Bases: Leaf">Parameter</a></span></span><a class="headerlink" href="#cvxpy.huber.__init__.M" title="Permalink to this definition">¶</a></dt><dd><p>A scalar constant.</p>
+<dt id="cvxpy.huber.__init__.M"><span class="sig-name descname">M</span><span class="p"> : </span><span class="desctype"><span class="desctype">int, float, <a class="reference internal" href="cvxpy.expressions.html#cvxpy.expressions.constants.Constant" title="cvxpy.expressions.constants.Constant (Python class) — Bases: Leaf">Constant</a>, or <a class="reference internal" href="cvxpy.expressions.html#cvxpy.expressions.constants.parameter.Parameter" title="cvxpy.expressions.constants.parameter.Parameter (Python class) — Bases: Leaf">Parameter</a></span></span><a class="headerlink" href="#cvxpy.huber.__init__.M" title="Permalink to this definition">¶</a></dt><dd><p>Positive scalar halfwidth. Defaults to 1.</p>
+</dd>
+<dt id="cvxpy.huber.__init__.t"><span class="sig-name descname">t</span><span class="p"> : </span><span class="desctype"><span class="desctype"><a class="reference internal" href="cvxpy.expressions.html#cvxpy.expressions.expression.Expression" title="cvxpy.expressions.expression.Expression (Python class) — Bases: Canonical">Expression</a>, <a class="reference internal" href="cvxpy.expressions.html#cvxpy.expressions.variable.Variable" title="cvxpy.expressions.variable.Variable (Python class) — Bases: Leaf">Variable</a>, <a class="reference internal" href="cvxpy.expressions.html#cvxpy.expressions.constants.Constant" title="cvxpy.expressions.constants.Constant (Python class) — Bases: Leaf">Constant</a>, or None</span></span><a class="headerlink" href="#cvxpy.huber.__init__.t" title="Permalink to this definition">¶</a></dt><dd><p>Optional positive scale parameter. When provided as a Variable,
+enables concomitant scale estimation. Must be concave (or affine).
+When None or omitted, the standard two-argument huber is returned.</p>
 </dd>
 </dl>
 </dd>
 </dl>
+<p class="rubric">References</p>
+<p>For additional background on the perspective Huber and its use for
+concomitant scale estimation, see Owen,
+<a class="reference external" href="https://artowen.su.domains/reports/hhu.pdf">“A robust hybrid of lasso and ridge regression”</a>.</p>
 </dd></dl>
 
 <h2 id="inv-pos"><span id="id5"></span>inv_pos<a class="headerlink" href="#inv-pos" title="Link to this heading">¶</a></h2>
 <dl class="py function objdesc">
 <dt class="sig sig-object highlight py" id="cvxpy.inv_pos">
-<span class="sig-prename descclassname"><span class="pre">cvxpy.</span></span><span class="sig-name descname"><span class="pre">inv_pos</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.inv_pos" title="cvxpy.inv_pos.x (Python parameter)"><span class="n"><span class="pre">x</span></span></a></em></span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/cvxpy/atoms/elementwise/inv_pos.html#inv_pos"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cvxpy.inv_pos" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">cvxpy.</span></span><span class="sig-name descname"><span class="pre">inv_pos</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.inv_pos" title="cvxpy.inv_pos.x (Python parameter)"><span class="n"><span class="pre">x</span></span></a></em></span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="desctype"><a class="reference internal" href="cvxpy.expressions.html#cvxpy.expressions.expression.Expression" title="cvxpy.expressions.expression.Expression (Python class) — Bases: Canonical"><span class="pre">Expression</span></a></span></span></span><a class="reference internal" href="../_modules/cvxpy/atoms/elementwise/inv_pos.html#inv_pos"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cvxpy.inv_pos" title="Link to this definition">¶</a></dt>
 <dd><p><span class="math notranslate nohighlight">\(x^{-1}\)</span> for <span class="math notranslate nohighlight">\(x &gt; 0\)</span>.</p>
 </dd></dl>
 
@@ -3938,14 +3977,14 @@ than to a scalar which is useful for logistic regression.</p>
 <h2 id="neg"><span id="id14"></span>neg<a class="headerlink" href="#neg" title="Link to this heading">¶</a></h2>
 <dl class="py function objdesc">
 <dt class="sig sig-object highlight py" id="cvxpy.neg">
-<span class="sig-prename descclassname"><span class="pre">cvxpy.</span></span><span class="sig-name descname"><span class="pre">neg</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.neg" title="cvxpy.neg.x (Python parameter)"><span class="n"><span class="pre">x</span></span></a></em></span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/cvxpy/atoms/elementwise/neg.html#neg"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cvxpy.neg" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">cvxpy.</span></span><span class="sig-name descname"><span class="pre">neg</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.neg" title="cvxpy.neg.x (Python parameter)"><span class="n"><span class="pre">x</span></span></a></em></span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="desctype"><a class="reference internal" href="cvxpy.expressions.html#cvxpy.expressions.expression.Expression" title="cvxpy.expressions.expression.Expression (Python class) — Bases: Canonical"><span class="pre">Expression</span></a></span></span></span><a class="reference internal" href="../_modules/cvxpy/atoms/elementwise/neg.html#neg"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cvxpy.neg" title="Link to this definition">¶</a></dt>
 <dd><p>Alias for -minimum{x, 0}.</p>
 </dd></dl>
 
 <h2 id="pos"><span id="id15"></span>pos<a class="headerlink" href="#pos" title="Link to this heading">¶</a></h2>
 <dl class="py function objdesc">
 <dt class="sig sig-object highlight py" id="cvxpy.pos">
-<span class="sig-prename descclassname"><span class="pre">cvxpy.</span></span><span class="sig-name descname"><span class="pre">pos</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.pos" title="cvxpy.pos.x (Python parameter)"><span class="n"><span class="pre">x</span></span></a></em></span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/cvxpy/atoms/elementwise/pos.html#pos"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cvxpy.pos" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">cvxpy.</span></span><span class="sig-name descname"><span class="pre">pos</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.pos" title="cvxpy.pos.x (Python parameter)"><span class="n"><span class="pre">x</span></span></a></em></span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="desctype"><a class="reference internal" href="cvxpy.expressions.html#cvxpy.expressions.expression.Expression" title="cvxpy.expressions.expression.Expression (Python class) — Bases: Canonical"><span class="pre">Expression</span></a></span></span></span><a class="reference internal" href="../_modules/cvxpy/atoms/elementwise/pos.html#pos"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cvxpy.pos" title="Link to this definition">¶</a></dt>
 <dd><p>Alias for maximum{x,0}.</p>
 </dd></dl>
 
@@ -3988,21 +4027,21 @@ uses power cone (exact).</p>
 <h2 id="scalene"><span id="id18"></span>scalene<a class="headerlink" href="#scalene" title="Link to this heading">¶</a></h2>
 <dl class="py function objdesc">
 <dt class="sig sig-object highlight py" id="cvxpy.scalene">
-<span class="sig-prename descclassname"><span class="pre">cvxpy.</span></span><span class="sig-name descname"><span class="pre">scalene</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.scalene" title="cvxpy.scalene.x (Python parameter)"><span class="n"><span class="pre">x</span></span></a></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.scalene" title="cvxpy.scalene.alpha (Python parameter)"><span class="n"><span class="pre">alpha</span></span></a></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.scalene" title="cvxpy.scalene.beta (Python parameter)"><span class="n"><span class="pre">beta</span></span></a></em></span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/cvxpy/atoms/elementwise/scalene.html#scalene"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cvxpy.scalene" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">cvxpy.</span></span><span class="sig-name descname"><span class="pre">scalene</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.scalene" title="cvxpy.scalene.x (Python parameter)"><span class="n"><span class="pre">x</span></span></a></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.scalene" title="cvxpy.scalene.alpha (Python parameter)"><span class="n"><span class="pre">alpha</span></span></a></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.scalene" title="cvxpy.scalene.beta (Python parameter)"><span class="n"><span class="pre">beta</span></span></a></em></span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="desctype"><a class="reference internal" href="cvxpy.expressions.html#cvxpy.expressions.expression.Expression" title="cvxpy.expressions.expression.Expression (Python class) — Bases: Canonical"><span class="pre">Expression</span></a></span></span></span><a class="reference internal" href="../_modules/cvxpy/atoms/elementwise/scalene.html#scalene"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cvxpy.scalene" title="Link to this definition">¶</a></dt>
 <dd><p>Alias for <code class="docutils literal notranslate"><span class="pre">alpha*pos(x)</span> <span class="pre">+</span> <span class="pre">beta*neg(x)</span></code>.</p>
 </dd></dl>
 
 <h2 id="sqrt"><span id="id19"></span>sqrt<a class="headerlink" href="#sqrt" title="Link to this heading">¶</a></h2>
 <dl class="py function objdesc">
 <dt class="sig sig-object highlight py" id="cvxpy.sqrt">
-<span class="sig-prename descclassname"><span class="pre">cvxpy.</span></span><span class="sig-name descname"><span class="pre">sqrt</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.sqrt" title="cvxpy.sqrt.x (Python parameter)"><span class="n"><span class="pre">x</span></span></a></em></span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/cvxpy/atoms/elementwise/sqrt.html#sqrt"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cvxpy.sqrt" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">cvxpy.</span></span><span class="sig-name descname"><span class="pre">sqrt</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.sqrt" title="cvxpy.sqrt.x (Python parameter)"><span class="n"><span class="pre">x</span></span></a></em></span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="desctype"><a class="reference internal" href="cvxpy.expressions.html#cvxpy.expressions.expression.Expression" title="cvxpy.expressions.expression.Expression (Python class) — Bases: Canonical"><span class="pre">Expression</span></a></span></span></span><a class="reference internal" href="../_modules/cvxpy/atoms/elementwise/sqrt.html#sqrt"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cvxpy.sqrt" title="Link to this definition">¶</a></dt>
 <dd><p>The square root of an expression.</p>
 </dd></dl>
 
 <h2 id="square"><span id="id20"></span>square<a class="headerlink" href="#square" title="Link to this heading">¶</a></h2>
 <dl class="py function objdesc">
 <dt class="sig sig-object highlight py" id="cvxpy.square">
-<span class="sig-prename descclassname"><span class="pre">cvxpy.</span></span><span class="sig-name descname"><span class="pre">square</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.square" title="cvxpy.square.x (Python parameter)"><span class="n"><span class="pre">x</span></span></a></em></span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/cvxpy/atoms/elementwise/square.html#square"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cvxpy.square" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">cvxpy.</span></span><span class="sig-name descname"><span class="pre">square</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.square" title="cvxpy.square.x (Python parameter)"><span class="n"><span class="pre">x</span></span></a></em></span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="desctype"><a class="reference internal" href="cvxpy.expressions.html#cvxpy.expressions.expression.Expression" title="cvxpy.expressions.expression.Expression (Python class) — Bases: Canonical"><span class="pre">Expression</span></a></span></span></span><a class="reference internal" href="../_modules/cvxpy/atoms/elementwise/square.html#square"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cvxpy.square" title="Link to this definition">¶</a></dt>
 <dd><p>The square of an expression.</p>
 </dd></dl>
 
@@ -4128,7 +4167,7 @@ For n arguments: result is 1 iff an odd number are 1 (parity).</p>
 <h2 id="implies-x-y"><span id="logic-implies"></span>implies (x =&gt; y)<a class="headerlink" href="#implies-x-y" title="Link to this heading">¶</a></h2>
 <dl class="py function objdesc">
 <dt class="sig sig-object highlight py" id="cvxpy.logic.implies">
-<span class="sig-prename descclassname"><span class="pre">cvxpy.logic.</span></span><span class="sig-name descname"><span class="pre">implies</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.logic.implies.x" title="cvxpy.logic.implies.x (Python parameter) — A boolean variable or LogicExpression."><span class="n"><span class="pre">x</span></span></a></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.logic.implies.y" title="cvxpy.logic.implies.y (Python parameter) — A boolean variable or LogicExpression."><span class="n"><span class="pre">y</span></span></a></em></span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/cvxpy/atoms/elementwise/logic.html#implies"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cvxpy.logic.implies" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">cvxpy.logic.</span></span><span class="sig-name descname"><span class="pre">implies</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.logic.implies.x" title="cvxpy.logic.implies.x (Python parameter) — A boolean variable or LogicExpression."><span class="n"><span class="pre">x</span></span></a></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.logic.implies.y" title="cvxpy.logic.implies.y (Python parameter) — A boolean variable or LogicExpression."><span class="n"><span class="pre">y</span></span></a></em></span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="desctype"><a class="reference internal" href="cvxpy.expressions.html#cvxpy.expressions.expression.Expression" title="cvxpy.expressions.expression.Expression (Python class) — Bases: Canonical"><span class="pre">Expression</span></a></span></span></span><a class="reference internal" href="../_modules/cvxpy/atoms/elementwise/logic.html#implies"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cvxpy.logic.implies" title="Link to this definition">¶</a></dt>
 <dd><p>Logical implication: x =&gt; y.</p>
 <p>Returns 1 unless x = 1 and y = 0.  Equivalent to <code class="docutils literal notranslate"><span class="pre">Or(Not(x),</span> <span class="pre">y)</span></code>.</p>
 <dl class="field-list simple">
@@ -4154,7 +4193,7 @@ For n arguments: result is 1 iff an odd number are 1 (parity).</p>
 <h2 id="iff-x-y"><span id="logic-iff"></span>iff (x &lt;=&gt; y)<a class="headerlink" href="#iff-x-y" title="Link to this heading">¶</a></h2>
 <dl class="py function objdesc">
 <dt class="sig sig-object highlight py" id="cvxpy.logic.iff">
-<span class="sig-prename descclassname"><span class="pre">cvxpy.logic.</span></span><span class="sig-name descname"><span class="pre">iff</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.logic.iff.x" title="cvxpy.logic.iff.x (Python parameter) — A boolean variable or LogicExpression."><span class="n"><span class="pre">x</span></span></a></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.logic.iff.y" title="cvxpy.logic.iff.y (Python parameter) — A boolean variable or LogicExpression."><span class="n"><span class="pre">y</span></span></a></em></span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/cvxpy/atoms/elementwise/logic.html#iff"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cvxpy.logic.iff" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">cvxpy.logic.</span></span><span class="sig-name descname"><span class="pre">iff</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.logic.iff.x" title="cvxpy.logic.iff.x (Python parameter) — A boolean variable or LogicExpression."><span class="n"><span class="pre">x</span></span></a></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.logic.iff.y" title="cvxpy.logic.iff.y (Python parameter) — A boolean variable or LogicExpression."><span class="n"><span class="pre">y</span></span></a></em></span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="desctype"><a class="reference internal" href="cvxpy.expressions.html#cvxpy.expressions.expression.Expression" title="cvxpy.expressions.expression.Expression (Python class) — Bases: Canonical"><span class="pre">Expression</span></a></span></span></span><a class="reference internal" href="../_modules/cvxpy/atoms/elementwise/logic.html#iff"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cvxpy.logic.iff" title="Link to this definition">¶</a></dt>
 <dd><p>Logical biconditional: x &lt;=&gt; y.</p>
 <p>Returns 1 if and only if x and y have the same value.
 Equivalent to <code class="docutils literal notranslate"><span class="pre">Not(Xor(x,</span> <span class="pre">y))</span></code>.</p>
@@ -4265,14 +4304,14 @@ Equivalent to <code class="docutils literal notranslate"><span class="pre">Not(X
     </div>
     
     
-    <script id="__config" type="application/json">{"base": "..", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
+    <script id="__config" type="application/json">{"base": "..", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.10", "version": "https://www.cvxpy.org/version/1.10"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
     
       
         <script src="../_static/jquery.js?v=5d32c60e"></script>
         <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-        <script src="../_static/sphinx_immaterial_theme.32136f45f91ae6956.min.js?v=a7a9472a"></script>
+        <script src="../_static/sphinx_immaterial_theme.ce3f826234c1e494c.min.js?v=6917d573"></script>
         <script src="../_static/tabs.js?v=3ee01567"></script>
-        <script src="../_static/design-tabs.js?v=f930bc37"></script>
+        <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
         <script id="MathJax-script" src="../_static/mathjax/tex-mml-chtml.js"></script>
         <script src="https://cdn.datatables.net/2.1.8/js/dataTables.js"></script>
     

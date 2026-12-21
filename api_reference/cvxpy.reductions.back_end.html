@@ -42,9 +42,9 @@
         <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
       
     
-        <link rel="stylesheet" type="text/css" href="../_static/sphinx_immaterial_theme.74c816e3f9967dd6e.min.css?v=6cfe2491" />
+        <link rel="stylesheet" type="text/css" href="../_static/sphinx_immaterial_theme.6efbe22605a23fcd6.min.css?v=b2ceb110" />
         <link rel="stylesheet" type="text/css" href="../_static/tabs.css?v=4c969af8" />
-        <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
+        <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
         <link rel="stylesheet" type="text/css" href="../_static/css/styling.css?v=84aacf86" />
         <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/2.1.8/css/dataTables.dataTables.css" />
     <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
@@ -1944,8 +1944,9 @@ mapping between (P-Opt) and (D-Opt) so that a solver interface can pretend the o
 problem was stated in terms (D-Opt).</p>
 <h3 id="usage">Usage<a class="headerlink" href="#usage" title="Link to this heading">¶</a></h3>
 <p>Dualize applies to ParamConeProg problems. It accesses (P-Opt) data by calling
-<code class="docutils literal notranslate"><span class="pre">c,</span> <span class="pre">d,</span> <span class="pre">A,</span> <span class="pre">b</span> <span class="pre">=</span> <span class="pre">problem.apply_parameters()</span></code>. It assumes the solver interface
-has already executed its <code class="docutils literal notranslate"><span class="pre">format_constraints</span></code> function on the ParamConeProg problem.</p>
+<code class="docutils literal notranslate"><span class="pre">c,</span> <span class="pre">d,</span> <span class="pre">A,</span> <span class="pre">b</span> <span class="pre">=</span> <span class="pre">problem.apply_parameters()</span></code>. It assumes the rows are already in the
+solver’s cone layout, which the <code class="docutils literal notranslate"><span class="pre">ConeFormat</span></code> reduction establishes before the solver
+runs.</p>
 <p>A solver interface is responsible for calling both Dualize.apply and Dualize.invert.
 The call to Dualize.apply should be one of the first things that happens, and the
 call to Dualize.invert should be one of the last things that happens.</p>
@@ -1963,14 +1964,14 @@ Dualize.invert. Refer to Dualize.invert for detailed documentation.</p>
 <h3 id="assumptions">Assumptions<a class="headerlink" href="#assumptions" title="Link to this heading">¶</a></h3>
 <p>The problem has no integer or boolean constraints. This is necessary because strong
 duality does not hold for problems with discrete constraints.</p>
-<p>Dualize.apply assumes “SOLVER.format_constraints()” has already been called. This
-assumption allows flexibility in how a solver interface chooses to vectorize a
+<p>Dualize.apply assumes the <code class="docutils literal notranslate"><span class="pre">ConeFormat</span></code> reduction has already applied the solver’s
+cone layout. That assumption allows flexibility in how a solver chooses to vectorize a
 feasible set (e.g. how to order conic constraints, or how to vectorize the PSD cone).</p>
 <h3 id="additional-notes">Additional notes<a class="headerlink" href="#additional-notes" title="Link to this heading">¶</a></h3>
 <p>Dualize.invert is written in a way which is agnostic to how a solver formats constraints,
 but it also imposes specific requirements on the input. Providing correct input to
-Dualize.invert requires consideration to the effect of <code class="docutils literal notranslate"><span class="pre">SOLVER.format_constraints</span></code> and
-the output of <code class="docutils literal notranslate"><span class="pre">problem.apply_parameters</span></code>.</p>
+Dualize.invert requires consideration to the effect of the solver’s cone layout, applied
+by <code class="docutils literal notranslate"><span class="pre">ConeFormat</span></code>, and the output of <code class="docutils literal notranslate"><span class="pre">problem.apply_parameters</span></code>.</p>
 <dl class="py method objdesc">
 <dt class="sig sig-object highlight py" id="cvxpy.reductions.cone2cone.affine2direct.Dualize.invert">
 <em class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">invert</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.reductions.cone2cone.affine2direct.Dualize.invert" title="cvxpy.reductions.cone2cone.affine2direct.Dualize.invert.solution (Python parameter)"><span class="n"><span class="pre">solution</span></span></a></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.reductions.cone2cone.affine2direct.Dualize.invert" title="cvxpy.reductions.cone2cone.affine2direct.Dualize.invert.inv_data (Python parameter)"><span class="n"><span class="pre">inv_data</span></span></a></em></span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/cvxpy/reductions/cone2cone/affine2direct.html#Dualize.invert"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cvxpy.reductions.cone2cone.affine2direct.Dualize.invert" title="Link to this definition">¶</a></dt>
@@ -2176,14 +2177,14 @@ require adding additional data to ParamConeProg objects.</p>
     </div>
     
     
-    <script id="__config" type="application/json">{"base": "..", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
+    <script id="__config" type="application/json">{"base": "..", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.10", "version": "https://www.cvxpy.org/version/1.10"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
     
       
         <script src="../_static/jquery.js?v=5d32c60e"></script>
         <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-        <script src="../_static/sphinx_immaterial_theme.32136f45f91ae6956.min.js?v=a7a9472a"></script>
+        <script src="../_static/sphinx_immaterial_theme.ce3f826234c1e494c.min.js?v=6917d573"></script>
         <script src="../_static/tabs.js?v=3ee01567"></script>
-        <script src="../_static/design-tabs.js?v=f930bc37"></script>
+        <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
         <script id="MathJax-script" src="../_static/mathjax/tex-mml-chtml.js"></script>
         <script src="https://cdn.datatables.net/2.1.8/js/dataTables.js"></script>
     

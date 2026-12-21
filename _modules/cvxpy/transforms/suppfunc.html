@@ -38,9 +38,9 @@
         <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
       
     
-        <link rel="stylesheet" type="text/css" href="../../../_static/sphinx_immaterial_theme.74c816e3f9967dd6e.min.css?v=6cfe2491" />
+        <link rel="stylesheet" type="text/css" href="../../../_static/sphinx_immaterial_theme.6efbe22605a23fcd6.min.css?v=b2ceb110" />
         <link rel="stylesheet" type="text/css" href="../../../_static/tabs.css?v=4c969af8" />
-        <link rel="stylesheet" type="text/css" href="../../../_static/sphinx-design.min.css?v=95c83b7e" />
+        <link rel="stylesheet" type="text/css" href="../../../_static/sphinx-design.min.css?v=6a604523" />
         <link rel="stylesheet" type="text/css" href="../../../_static/css/styling.css?v=84aacf86" />
         <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/2.1.8/css/dataTables.dataTables.css" />
     <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
@@ -718,12 +718,30 @@
 
 
 <h1>Source code for cvxpy.transforms.suppfunc</h1><div class="highlight"><pre>
-<span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">scipy</span><span class="w"> </span><span class="kn">import</span> <span class="n">sparse</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.atoms.suppfunc</span><span class="w"> </span><span class="kn">import</span> <span class="n">SuppFuncAtom</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.constraints.constraint</span><span class="w"> </span><span class="kn">import</span> <span class="n">Constraint</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.constraints.exponential</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExpCone</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.constraints.finite_set</span><span class="w"> </span><span class="kn">import</span> <span class="n">FiniteSet</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.constraints.power</span><span class="w"> </span><span class="kn">import</span> <span class="n">PowCone3D</span><span class="p">,</span> <span class="n">PowConeND</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.constraints.psd</span><span class="w"> </span><span class="kn">import</span> <span class="n">PSD</span><span class="p">,</span> <span class="n">SvecPSD</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.constraints.second_order</span><span class="w"> </span><span class="kn">import</span> <span class="n">SOC</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.error</span><span class="w"> </span><span class="kn">import</span> <span class="n">SolverError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.expressions.variable</span><span class="w"> </span><span class="kn">import</span> <span class="n">Variable</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.problems.objective</span><span class="w"> </span><span class="kn">import</span> <span class="n">Minimize</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.chain</span><span class="w"> </span><span class="kn">import</span> <span class="n">Chain</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.complex2real</span><span class="w"> </span><span class="kn">import</span> <span class="n">complex2real</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.cvx_attr2constr</span><span class="w"> </span><span class="kn">import</span> <span class="n">CONVEX_ATTRIBUTES</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.dcp2cone.cone_matrix_stuffing</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConeMatrixStuffing</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.utilities.solver_context</span><span class="w"> </span><span class="kn">import</span> <span class="n">SolverInfo</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.utilities.warn</span><span class="w"> </span><span class="kn">import</span> <span class="n">CvxpyDeprecationWarning</span><span class="p">,</span> <span class="n">warn</span>
+
+<span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.dcp2cone.cone_matrix_stuffing</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConeDims</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">scs_coniclift</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">constraints</span><span class="p">):</span>
@@ -744,17 +762,24 @@
 <span class="sd">    This function DOES NOT work when ``x`` has attributes, like ``PSD=True``,</span>
 <span class="sd">    ``diag=True``, ``symmetric=True``, etc...</span>
 <span class="sd">    """</span>
+    <span class="n">warn</span><span class="p">(</span>
+        <span class="s2">"scs_coniclift is deprecated and will be removed in CVXPY 1.11."</span><span class="p">,</span>
+        <span class="n">CvxpyDeprecationWarning</span><span class="p">,</span>
+    <span class="p">)</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.atoms.affine.sum</span><span class="w"> </span><span class="kn">import</span> <span class="nb">sum</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.problems.objective</span><span class="w"> </span><span class="kn">import</span> <span class="n">Minimize</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.problems.problem</span><span class="w"> </span><span class="kn">import</span> <span class="n">Problem</span>
+
     <span class="n">prob</span> <span class="o">=</span> <span class="n">Problem</span><span class="p">(</span><span class="n">Minimize</span><span class="p">(</span><span class="nb">sum</span><span class="p">(</span><span class="n">x</span><span class="p">)),</span> <span class="n">constraints</span><span class="p">)</span>
     <span class="c1"># ^ The objective value is only used to make sure that "x"</span>
     <span class="c1"># participates in the problem. So, if constraints is an</span>
     <span class="c1"># empty list, then the support function is the standard</span>
     <span class="c1"># support function for R^n.</span>
     <span class="n">data</span><span class="p">,</span> <span class="n">chain</span><span class="p">,</span> <span class="n">invdata</span> <span class="o">=</span> <span class="n">prob</span><span class="o">.</span><span class="n">get_problem_data</span><span class="p">(</span><span class="n">solver</span><span class="o">=</span><span class="s1">'SCS'</span><span class="p">)</span>
-    <span class="n">inv</span> <span class="o">=</span> <span class="n">invdata</span><span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">]</span>
-    <span class="n">x_offset</span> <span class="o">=</span> <span class="n">inv</span><span class="o">.</span><span class="n">var_offsets</span><span class="p">[</span><span class="n">x</span><span class="o">.</span><span class="n">id</span><span class="p">]</span>
+    <span class="c1"># The variable offsets come from the stuffing step; find it by reduction</span>
+    <span class="c1"># rather than by position, since the chain's tail is not fixed.</span>
+    <span class="n">stuffing</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="n">i</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">r</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">chain</span><span class="o">.</span><span class="n">reductions</span><span class="p">)</span>
+                    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">ConeMatrixStuffing</span><span class="p">))</span>
+    <span class="n">x_offset</span> <span class="o">=</span> <span class="n">invdata</span><span class="p">[</span><span class="n">stuffing</span><span class="p">]</span><span class="o">.</span><span class="n">var_offsets</span><span class="p">[</span><span class="n">x</span><span class="o">.</span><span class="n">id</span><span class="p">]</span>
     <span class="n">x_indices</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">x_offset</span><span class="p">,</span> <span class="n">x_offset</span> <span class="o">+</span> <span class="n">x</span><span class="o">.</span><span class="n">size</span><span class="p">)</span>
     <span class="n">A</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s1">'A'</span><span class="p">]</span>
     <span class="n">x_selector</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">shape</span><span class="o">=</span><span class="p">(</span><span class="n">A</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">],),</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span><span class="p">)</span>
@@ -765,6 +790,73 @@
     <span class="n">b</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s1">'b'</span><span class="p">]</span>
     <span class="n">K</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s1">'dims'</span><span class="p">]</span>
     <span class="k">return</span> <span class="n">A</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">K</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_coniclift</span><span class="p">(</span>
+    <span class="n">x</span><span class="p">:</span> <span class="n">Variable</span><span class="p">,</span>
+    <span class="n">constraints</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Constraint</span><span class="p">],</span>
+    <span class="n">solver_context</span><span class="p">:</span> <span class="n">SolverInfo</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span>
+    <span class="n">sparse</span><span class="o">.</span><span class="n">sparray</span><span class="p">,</span>
+    <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
+    <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="nb">list</span><span class="p">],</span>
+<span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Return (A, b, cone selectors) so that</span>
+<span class="sd">        {x : x satisfies constraints}</span>
+<span class="sd">    can be written as</span>
+<span class="sd">        {x : exists y where A @ [x; y] + b in K}.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    x: cvxpy.Variable</span>
+<span class="sd">    constraints: list of cvxpy.constraints.constraint.Constraint</span>
+<span class="sd">        Each Constraint object must be DCP-compatible.</span>
+
+<span class="sd">    Notes</span>
+<span class="sd">    -----</span>
+<span class="sd">    Attributes on auxiliary variables are supported, but ``x`` itself must be</span>
+<span class="sd">    unmodified. The column extraction below assumes that ``x`` retains its</span>
+<span class="sd">    original variable ID and occupies ``x.size`` columns after canonicalization.</span>
+<span class="sd">    """</span>
+    <span class="c1"># These imports must remain local to avoid the</span>
+    <span class="c1"># Problem -&gt; canonicalizers -&gt; transforms cycle.</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.problems.problem</span><span class="w"> </span><span class="kn">import</span> <span class="n">Problem</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.problems.problem_form</span><span class="w"> </span><span class="kn">import</span> <span class="n">ProblemForm</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.solvers.solving_chain</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+        <span class="n">_cone_matrix_stuffing_reductions</span><span class="p">,</span>
+    <span class="p">)</span>
+
+    <span class="n">prob</span> <span class="o">=</span> <span class="n">Problem</span><span class="p">(</span><span class="n">Minimize</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">sum</span><span class="p">()),</span> <span class="n">constraints</span><span class="p">)</span>
+    <span class="n">has_finite_set</span> <span class="o">=</span> <span class="nb">any</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">con</span><span class="p">,</span> <span class="n">FiniteSet</span><span class="p">)</span> <span class="k">for</span> <span class="n">con</span> <span class="ow">in</span> <span class="n">constraints</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">prob</span><span class="o">.</span><span class="n">is_mixed_integer</span><span class="p">()</span> <span class="ow">or</span> <span class="n">has_finite_set</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">SolverError</span><span class="p">(</span>
+            <span class="s2">"SuppFunc does not support mixed-integer set descriptions."</span><span class="p">)</span>
+    <span class="c1"># ^ The objective value is only used to make sure that "x"</span>
+    <span class="c1"># participates in the problem. So, if constraints is an</span>
+    <span class="c1"># empty list, then the support function is the standard</span>
+    <span class="c1"># support function for R^n.</span>
+    <span class="n">problem_form</span> <span class="o">=</span> <span class="n">ProblemForm</span><span class="p">(</span><span class="n">prob</span><span class="p">)</span>
+    <span class="n">reductions</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">if</span> <span class="n">complex2real</span><span class="o">.</span><span class="n">accepts</span><span class="p">(</span><span class="n">prob</span><span class="p">):</span>
+        <span class="n">reductions</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">complex2real</span><span class="o">.</span><span class="n">Complex2Real</span><span class="p">())</span>
+    <span class="n">reductions</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">_cone_matrix_stuffing_reductions</span><span class="p">(</span>
+        <span class="n">problem_form</span><span class="p">,</span>
+        <span class="n">solver_context</span><span class="p">,</span>
+        <span class="n">quad_obj</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="n">reduce_bounds</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="p">))</span>
+
+    <span class="n">cone_prog</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">Chain</span><span class="p">(</span><span class="n">reductions</span><span class="o">=</span><span class="n">reductions</span><span class="p">)</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">prob</span><span class="p">)</span>
+    <span class="n">_</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">cone_prog</span><span class="o">.</span><span class="n">apply_parameters</span><span class="p">()</span>
+    <span class="n">x_offset</span> <span class="o">=</span> <span class="n">cone_prog</span><span class="o">.</span><span class="n">var_id_to_col</span><span class="p">[</span><span class="n">x</span><span class="o">.</span><span class="n">id</span><span class="p">]</span>
+    <span class="n">x_indices</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">x_offset</span><span class="p">,</span> <span class="n">x_offset</span> <span class="o">+</span> <span class="n">x</span><span class="o">.</span><span class="n">size</span><span class="p">)</span>
+    <span class="n">x_selector</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">shape</span><span class="o">=</span><span class="p">(</span><span class="n">A</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">],),</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span><span class="p">)</span>
+    <span class="n">x_selector</span><span class="p">[</span><span class="n">x_indices</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="n">A_x</span> <span class="o">=</span> <span class="n">A</span><span class="p">[:,</span> <span class="n">x_selector</span><span class="p">]</span>
+    <span class="n">A_other</span> <span class="o">=</span> <span class="n">A</span><span class="p">[:,</span> <span class="o">~</span><span class="n">x_selector</span><span class="p">]</span>
+    <span class="n">A</span> <span class="o">=</span> <span class="n">sparse</span><span class="o">.</span><span class="n">hstack</span><span class="p">([</span><span class="n">A_x</span><span class="p">,</span> <span class="n">A_other</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">A</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">_cone_selectors</span><span class="p">(</span><span class="n">cone_prog</span><span class="o">.</span><span class="n">cone_dims</span><span class="p">,</span> <span class="n">cone_prog</span><span class="o">.</span><span class="n">constraints</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">scs_cone_selectors</span><span class="p">(</span><span class="n">K</span><span class="p">):</span>
@@ -785,6 +877,10 @@
 <span class="sd">        arrays, or lists of numpy arrays. The numpy arrays give row indices</span>
 <span class="sd">        of the affine operator (A, b) returned by SCS's apply function.</span>
 <span class="sd">    """</span>
+    <span class="n">warn</span><span class="p">(</span>
+        <span class="s2">"scs_cone_selectors is deprecated and will be removed in CVXPY 1.11."</span><span class="p">,</span>
+        <span class="n">CvxpyDeprecationWarning</span><span class="p">,</span>
+    <span class="p">)</span>
     <span class="k">if</span> <span class="n">K</span><span class="o">.</span><span class="n">p3d</span><span class="p">:</span>
         <span class="n">msg</span> <span class="o">=</span> <span class="s2">"SuppFunc doesn't yet support feasible sets represented </span><span class="se">\n</span><span class="s2">"</span>
         <span class="n">msg</span> <span class="o">+=</span> <span class="s2">"with power cone constraints."</span>
@@ -810,6 +906,72 @@
         <span class="s1">'exp'</span><span class="p">:</span> <span class="n">exp_idxs</span><span class="p">,</span>
         <span class="s1">'soc'</span><span class="p">:</span> <span class="n">soc_idxs</span><span class="p">,</span>
         <span class="s1">'psd'</span><span class="p">:</span> <span class="n">psd_idxs</span>
+    <span class="p">}</span>
+    <span class="k">return</span> <span class="n">selectors</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_cone_selectors</span><span class="p">(</span>
+    <span class="n">K</span><span class="p">:</span> <span class="s2">"ConeDims"</span><span class="p">,</span> <span class="n">constraints</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Constraint</span><span class="p">],</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="nb">list</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Parse cone rows from the ParamConeProg returned by ConeMatrixStuffing.</span>
+
+<span class="sd">    This is the representation before ConeFormat rearranges the rows for a</span>
+<span class="sd">    particular solver.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    K : cvxpy.reductions.dcp2cone.cone_matrix_stuffing.ConeDims</span>
+<span class="sd">    constraints : list[Constraint]</span>
+<span class="sd">        Ordered constraints from the ParamConeProg.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    selectors : dict</span>
+<span class="sd">        Keyed by strings, which specify cone types. Values are numpy</span>
+<span class="sd">        arrays, or lists of numpy arrays. The numpy arrays give row indices</span>
+<span class="sd">        of the affine operator (A, b) before solver-specific formatting.</span>
+<span class="sd">    """</span>
+    <span class="n">idx</span> <span class="o">=</span> <span class="n">K</span><span class="o">.</span><span class="n">zero</span>
+    <span class="n">nonneg_idxs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">idx</span><span class="p">,</span> <span class="n">idx</span> <span class="o">+</span> <span class="n">K</span><span class="o">.</span><span class="n">nonneg</span><span class="p">)</span>
+    <span class="n">idx</span> <span class="o">+=</span> <span class="n">K</span><span class="o">.</span><span class="n">nonneg</span>
+    <span class="n">soc_idxs</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">psd_idxs</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">exp_idxs</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">p3d_idxs</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">pnd_idxs</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">con</span> <span class="ow">in</span> <span class="n">constraints</span><span class="p">:</span>
+        <span class="k">match</span> <span class="n">con</span><span class="p">:</span>
+            <span class="k">case</span> <span class="n">SOC</span><span class="p">():</span>
+                <span class="n">cone_count</span> <span class="o">=</span> <span class="n">con</span><span class="o">.</span><span class="n">num_cones</span><span class="p">()</span>
+                <span class="n">rows</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">idx</span><span class="p">,</span> <span class="n">idx</span> <span class="o">+</span> <span class="n">con</span><span class="o">.</span><span class="n">size</span><span class="p">)</span>
+                <span class="n">soc_idxs</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">column_stack</span><span class="p">((</span>
+                    <span class="n">rows</span><span class="p">[:</span><span class="n">cone_count</span><span class="p">],</span>
+                    <span class="n">rows</span><span class="p">[</span><span class="n">cone_count</span><span class="p">:]</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="n">cone_count</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">),</span>
+                <span class="p">)))</span>
+                <span class="n">idx</span> <span class="o">+=</span> <span class="n">con</span><span class="o">.</span><span class="n">size</span>
+            <span class="k">case</span> <span class="n">PSD</span><span class="p">()</span> <span class="o">|</span> <span class="n">SvecPSD</span><span class="p">():</span>
+                <span class="n">psd_idxs</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">idx</span><span class="p">,</span> <span class="n">idx</span> <span class="o">+</span> <span class="n">con</span><span class="o">.</span><span class="n">size</span><span class="p">),</span> <span class="n">con</span><span class="p">))</span>
+                <span class="n">idx</span> <span class="o">+=</span> <span class="n">con</span><span class="o">.</span><span class="n">size</span>
+            <span class="k">case</span> <span class="n">ExpCone</span><span class="p">():</span>
+                <span class="n">cone_count</span> <span class="o">=</span> <span class="n">con</span><span class="o">.</span><span class="n">num_cones</span><span class="p">()</span>
+                <span class="n">exp_idxs</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span>
+                    <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">idx</span><span class="p">,</span> <span class="n">idx</span> <span class="o">+</span> <span class="n">con</span><span class="o">.</span><span class="n">size</span><span class="p">)</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="n">cone_count</span><span class="p">)</span><span class="o">.</span><span class="n">T</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span>
+                <span class="p">)</span>
+                <span class="n">idx</span> <span class="o">+=</span> <span class="n">con</span><span class="o">.</span><span class="n">size</span>
+            <span class="k">case</span> <span class="n">PowCone3D</span><span class="p">():</span>
+                <span class="n">p3d_idxs</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">idx</span><span class="p">,</span> <span class="n">idx</span> <span class="o">+</span> <span class="n">con</span><span class="o">.</span><span class="n">size</span><span class="p">),</span> <span class="n">con</span><span class="p">))</span>
+                <span class="n">idx</span> <span class="o">+=</span> <span class="n">con</span><span class="o">.</span><span class="n">size</span>
+            <span class="k">case</span> <span class="n">PowConeND</span><span class="p">():</span>
+                <span class="n">pnd_idxs</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">idx</span><span class="p">,</span> <span class="n">idx</span> <span class="o">+</span> <span class="n">con</span><span class="o">.</span><span class="n">size</span><span class="p">),</span> <span class="n">con</span><span class="p">))</span>
+                <span class="n">idx</span> <span class="o">+=</span> <span class="n">con</span><span class="o">.</span><span class="n">size</span>
+    <span class="n">selectors</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="s1">'nonneg'</span><span class="p">:</span> <span class="n">nonneg_idxs</span><span class="p">,</span>
+        <span class="s1">'exp'</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">exp_idxs</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">int</span><span class="p">),</span>
+        <span class="s1">'soc'</span><span class="p">:</span> <span class="n">soc_idxs</span><span class="p">,</span>
+        <span class="s1">'psd'</span><span class="p">:</span> <span class="n">psd_idxs</span><span class="p">,</span>
+        <span class="s1">'p3d'</span><span class="p">:</span> <span class="n">p3d_idxs</span><span class="p">,</span>
+        <span class="s1">'pnd'</span><span class="p">:</span> <span class="n">pnd_idxs</span><span class="p">,</span>
     <span class="p">}</span>
     <span class="k">return</span> <span class="n">selectors</span>
 
@@ -887,40 +1049,63 @@
             <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">con_params</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
                 <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s1">'Convex sets described with Parameter objects are not allowed.'</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">x</span> <span class="o">=</span> <span class="n">x</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">constraints</span> <span class="o">=</span> <span class="n">constraints</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_A</span> <span class="o">=</span> <span class="kc">None</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_b</span> <span class="o">=</span> <span class="kc">None</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_K_sels</span> <span class="o">=</span> <span class="kc">None</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_compute_conic_repr_of_set</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">constraints</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">constraints</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_solver_context</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_conic_repr</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_scs_conic_repr</span> <span class="o">=</span> <span class="kc">None</span>
 
 <div class="viewcode-block" id="SuppFunc.__call__">
 <a class="viewcode-back" href="../../../api_reference/cvxpy.transforms.html#cvxpy.transforms.suppfunc.SuppFunc.__call__">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SuppFuncAtom</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">value_solve_kwargs</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SuppFuncAtom</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Return an atom representing</span>
 
 <span class="sd">            max{ cvxpy.vec(y) @ cvxpy.vec(x) : x in S }</span>
 
 <span class="sd">        where S is the convex set associated with this SuppFunc object.</span>
+
+<span class="sd">        ``value_solve_kwargs`` specifies keyword arguments passed to ``Problem.solve``</span>
+<span class="sd">        when evaluating the atom's value or gradient. The solver defaults to CLARABEL.</span>
 <span class="sd">        """</span>
-        <span class="n">sigma_at_y</span> <span class="o">=</span> <span class="n">SuppFuncAtom</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="bp">self</span><span class="p">)</span>
+        <span class="n">sigma_at_y</span> <span class="o">=</span> <span class="n">SuppFuncAtom</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="bp">self</span><span class="p">,</span> <span class="n">value_solve_kwargs</span><span class="o">=</span><span class="n">value_solve_kwargs</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">sigma_at_y</span></div>
 
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_compute_conic_repr_of_set</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_conic_repr_of_set</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">solver_context</span><span class="p">:</span> <span class="n">SolverInfo</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span>
+        <span class="n">sparse</span><span class="o">.</span><span class="n">sparray</span><span class="p">,</span>
+        <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
+        <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="nb">list</span><span class="p">],</span>
+    <span class="p">]:</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_solver_context</span> <span class="ow">is</span> <span class="n">solver_context</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_conic_repr</span>
         <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">constraints</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
             <span class="n">dummy</span> <span class="o">=</span> <span class="n">Variable</span><span class="p">()</span>
             <span class="n">constrs</span> <span class="o">=</span> <span class="p">[</span><span class="n">dummy</span> <span class="o">==</span> <span class="mi">1</span><span class="p">]</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="n">constrs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">constraints</span>
-        <span class="n">A</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">K</span> <span class="o">=</span> <span class="n">scs_coniclift</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">x</span><span class="p">,</span> <span class="n">constrs</span><span class="p">)</span>
-        <span class="n">K_sels</span> <span class="o">=</span> <span class="n">scs_cone_selectors</span><span class="p">(</span><span class="n">K</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_A</span> <span class="o">=</span> <span class="n">A</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_b</span> <span class="o">=</span> <span class="n">b</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_K_sels</span> <span class="o">=</span> <span class="n">K_sels</span>
+        <span class="n">conic_repr</span> <span class="o">=</span> <span class="n">_coniclift</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">x</span><span class="p">,</span> <span class="n">constrs</span><span class="p">,</span> <span class="n">solver_context</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_conic_repr</span> <span class="o">=</span> <span class="n">conic_repr</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_solver_context</span> <span class="o">=</span> <span class="n">solver_context</span>
+        <span class="k">return</span> <span class="n">conic_repr</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">conic_repr_of_set</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_A</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_b</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_K_sels</span></div>
+<span class="w">        </span><span class="sd">"""Return the historical SCS-formatted representation of the set."""</span>
+        <span class="n">warn</span><span class="p">(</span>
+            <span class="s2">"SuppFunc.conic_repr_of_set is deprecated and will be removed "</span>
+            <span class="s2">"in CVXPY 1.11."</span><span class="p">,</span>
+            <span class="n">CvxpyDeprecationWarning</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_scs_conic_repr</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">constraints</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="n">dummy</span> <span class="o">=</span> <span class="n">Variable</span><span class="p">()</span>
+                <span class="n">constrs</span> <span class="o">=</span> <span class="p">[</span><span class="n">dummy</span> <span class="o">==</span> <span class="mi">1</span><span class="p">]</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">constrs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">constraints</span>
+            <span class="n">A</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">K</span> <span class="o">=</span> <span class="n">scs_coniclift</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">x</span><span class="p">,</span> <span class="n">constrs</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_scs_conic_repr</span> <span class="o">=</span> <span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">scs_cone_selectors</span><span class="p">(</span><span class="n">K</span><span class="p">))</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_scs_conic_repr</span></div>
 
 </code></pre></div>
 
@@ -1011,14 +1196,14 @@
     </div>
     
     
-    <script id="__config" type="application/json">{"base": "../../..", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
+    <script id="__config" type="application/json">{"base": "../../..", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.10", "version": "https://www.cvxpy.org/version/1.10"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
     
       
         <script src="../../../_static/jquery.js?v=5d32c60e"></script>
         <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-        <script src="../../../_static/sphinx_immaterial_theme.32136f45f91ae6956.min.js?v=a7a9472a"></script>
+        <script src="../../../_static/sphinx_immaterial_theme.ce3f826234c1e494c.min.js?v=6917d573"></script>
         <script src="../../../_static/tabs.js?v=3ee01567"></script>
-        <script src="../../../_static/design-tabs.js?v=f930bc37"></script>
+        <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../../_static/design-tabs.js?v=fcb327ea"></script>
         <script src="https://cdn.datatables.net/2.1.8/js/dataTables.js"></script>
     
   </body>

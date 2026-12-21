@@ -38,9 +38,9 @@
         <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
       
     
-        <link rel="stylesheet" type="text/css" href="../../../_static/sphinx_immaterial_theme.74c816e3f9967dd6e.min.css?v=6cfe2491" />
+        <link rel="stylesheet" type="text/css" href="../../../_static/sphinx_immaterial_theme.6efbe22605a23fcd6.min.css?v=b2ceb110" />
         <link rel="stylesheet" type="text/css" href="../../../_static/tabs.css?v=4c969af8" />
-        <link rel="stylesheet" type="text/css" href="../../../_static/sphinx-design.min.css?v=95c83b7e" />
+        <link rel="stylesheet" type="text/css" href="../../../_static/sphinx-design.min.css?v=6a604523" />
         <link rel="stylesheet" type="text/css" href="../../../_static/css/styling.css?v=84aacf86" />
         <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/2.1.8/css/dataTables.dataTables.css" />
     <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
@@ -736,8 +736,12 @@
 
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">numpy.lib.array_utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">normalize_axis_tuple</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">cvxpy</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.atoms.affine.hstack</span><span class="w"> </span><span class="kn">import</span> <span class="n">hstack</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.atoms.affine.reshape</span><span class="w"> </span><span class="kn">import</span> <span class="n">reshape</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.atoms.affine.transpose</span><span class="w"> </span><span class="kn">import</span> <span class="n">swapaxes</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.atoms.affine.vec</span><span class="w"> </span><span class="kn">import</span> <span class="n">vec</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.atoms.norm1</span><span class="w"> </span><span class="kn">import</span> <span class="n">norm1</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.atoms.norm_inf</span><span class="w"> </span><span class="kn">import</span> <span class="n">norm_inf</span>
@@ -749,7 +753,7 @@
 
 <div class="viewcode-block" id="norm">
 <a class="viewcode-back" href="../../../api_reference/cvxpy.atoms.other_atoms.html#cvxpy.atoms.norm.norm">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">norm</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">p</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">=</span> <span class="mi">2</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">keepdims</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">norm</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">p</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">=</span> <span class="mi">2</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">keepdims</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expression</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Wrapper on the different norm atoms.</span>
 
 <span class="sd">    Parameters</span>
@@ -761,7 +765,13 @@
 <span class="sd">        The type of norm. Valid options include any positive integer,</span>
 <span class="sd">        'fro' (for frobenius), 'nuc' (sum of singular values), np.inf or</span>
 <span class="sd">        'inf' (infinity norm).</span>
-<span class="sd">    axis : The axis along which to apply the norm, if any.</span>
+<span class="sd">    axis : None, int, or tuple of ints, optional</span>
+<span class="sd">        The axis along which to apply the norm, if any. A tuple with a</span>
+<span class="sd">        single element is equivalent to an integer axis. A tuple with two</span>
+<span class="sd">        elements applies the corresponding matrix norm (p = 1, 2, 'fro',</span>
+<span class="sd">        'nuc', or inf) to each slice spanned by the remaining axes, matching</span>
+<span class="sd">        NumPy semantics. Tuples with more than two elements are not</span>
+<span class="sd">        supported.</span>
 <span class="sd">    keepdims: If this is set to True, the axes which are reduced are left</span>
 <span class="sd">        in the result as dimensions with size one.</span>
 
@@ -770,23 +780,22 @@
 <span class="sd">    Expression</span>
 <span class="sd">        An Expression representing the norm.</span>
 <span class="sd">    """</span>
-    <span class="n">x</span> <span class="o">=</span> <span class="n">Expression</span><span class="o">.</span><span class="n">cast_to_const</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
-    <span class="c1"># matrix norms take precedence</span>
-    <span class="n">num_nontrivial_idxs</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">([</span><span class="n">d</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">x</span><span class="o">.</span><span class="n">shape</span><span class="p">])</span>
-    <span class="k">if</span> <span class="n">axis</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">x</span><span class="o">.</span><span class="n">ndim</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
-        <span class="k">if</span> <span class="n">p</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>  <span class="c1"># matrix 1-norm</span>
-            <span class="k">return</span> <span class="n">cvxpy</span><span class="o">.</span><span class="n">atoms</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">norm1</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">))</span>
-        <span class="c1"># Frobenius norm</span>
-        <span class="k">elif</span> <span class="n">p</span> <span class="o">==</span> <span class="s1">'fro'</span> <span class="ow">or</span> <span class="p">(</span><span class="n">p</span> <span class="o">==</span> <span class="mi">2</span> <span class="ow">and</span> <span class="n">num_nontrivial_idxs</span> <span class="o">==</span> <span class="mi">1</span><span class="p">):</span>
-            <span class="k">return</span> <span class="n">pnorm</span><span class="p">(</span><span class="n">vec</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">order</span><span class="o">=</span><span class="s1">'F'</span><span class="p">),</span> <span class="mi">2</span><span class="p">)</span>
-        <span class="k">elif</span> <span class="n">p</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>  <span class="c1"># matrix 2-norm is largest singular value</span>
-            <span class="k">return</span> <span class="n">sigma_max</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
-        <span class="k">elif</span> <span class="n">p</span> <span class="o">==</span> <span class="s1">'nuc'</span><span class="p">:</span>  <span class="c1"># the nuclear norm (sum of singular values)</span>
-            <span class="k">return</span> <span class="n">normNuc</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
-        <span class="k">elif</span> <span class="n">p</span> <span class="ow">in</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">inf</span><span class="p">,</span> <span class="s2">"inf"</span><span class="p">,</span> <span class="s2">"Inf"</span><span class="p">]:</span>  <span class="c1"># the matrix infinity-norm</span>
-            <span class="k">return</span> <span class="n">cvxpy</span><span class="o">.</span><span class="n">atoms</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">norm1</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">))</span>
+    <span class="n">x</span> <span class="o">=</span> <span class="n">Expression</span><span class="o">.</span><span class="n">cast</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">axis</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">):</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">axis</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"The axis parameter must not be an empty tuple."</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="nb">len</span><span class="p">(</span><span class="n">axis</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="c1"># A one-element tuple is equivalent to an integer axis.</span>
+            <span class="n">axis</span> <span class="o">=</span> <span class="n">axis</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
         <span class="k">else</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s1">'Unsupported matrix norm.'</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">_norm_over_matrix_axes</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">axis</span><span class="p">,</span> <span class="n">keepdims</span><span class="p">)</span>
+    <span class="c1"># matrix norms take precedence</span>
+    <span class="k">if</span> <span class="n">axis</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">x</span><span class="o">.</span><span class="n">ndim</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
+        <span class="c1"># Route through the two-axis path so axis=None and the equivalent</span>
+        <span class="c1"># axis=(0, 1) tuple share one implementation: unsupported-order</span>
+        <span class="c1"># validation, the empty-input zero shortcut, and keepdims=(1, 1)</span>
+        <span class="c1"># output all follow NumPy semantics on both paths.</span>
+        <span class="k">return</span> <span class="n">_norm_over_matrix_axes</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="n">keepdims</span><span class="p">)</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">axis</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">str</span><span class="p">(</span><span class="n">p</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"fro"</span><span class="p">,</span> <span class="s2">"nuc"</span><span class="p">):</span>
             <span class="c1"># Both are matrix norms, defined over a whole matrix rather than</span>
@@ -810,6 +819,107 @@
         <span class="k">else</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">pnorm</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="n">axis</span><span class="p">,</span> <span class="n">keepdims</span><span class="o">=</span><span class="n">keepdims</span><span class="p">)</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_validate_matrix_norm_order</span><span class="p">(</span><span class="n">p</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Raise if p is not an order that _matrix_norm supports.</span>
+
+<span class="sd">    Mirrors the branches of _matrix_norm so the empty-input shortcut can</span>
+<span class="sd">    validate the order before returning zeros, where no per-slice call into</span>
+<span class="sd">    _matrix_norm would ever run.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">p</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="s1">'fro'</span><span class="p">,</span> <span class="s1">'nuc'</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">inf</span><span class="p">,</span> <span class="s2">"inf"</span><span class="p">,</span> <span class="s2">"Inf"</span><span class="p">):</span>
+        <span class="k">return</span>
+    <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s1">'Unsupported matrix norm.'</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_matrix_norm</span><span class="p">(</span><span class="n">x</span><span class="p">:</span> <span class="n">Expression</span><span class="p">,</span> <span class="n">p</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expression</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The matrix norm p of a 2-D expression x."""</span>
+    <span class="n">num_nontrivial_idxs</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">([</span><span class="n">d</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">x</span><span class="o">.</span><span class="n">shape</span><span class="p">])</span>
+    <span class="k">if</span> <span class="n">p</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>  <span class="c1"># matrix 1-norm</span>
+        <span class="k">return</span> <span class="n">cvxpy</span><span class="o">.</span><span class="n">atoms</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">norm1</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">))</span>
+    <span class="c1"># Frobenius norm</span>
+    <span class="k">elif</span> <span class="n">p</span> <span class="o">==</span> <span class="s1">'fro'</span> <span class="ow">or</span> <span class="p">(</span><span class="n">p</span> <span class="o">==</span> <span class="mi">2</span> <span class="ow">and</span> <span class="n">num_nontrivial_idxs</span> <span class="o">==</span> <span class="mi">1</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">pnorm</span><span class="p">(</span><span class="n">vec</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">order</span><span class="o">=</span><span class="s1">'F'</span><span class="p">),</span> <span class="mi">2</span><span class="p">)</span>
+    <span class="k">elif</span> <span class="n">p</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>  <span class="c1"># matrix 2-norm is largest singular value</span>
+        <span class="k">return</span> <span class="n">sigma_max</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+    <span class="k">elif</span> <span class="n">p</span> <span class="o">==</span> <span class="s1">'nuc'</span><span class="p">:</span>  <span class="c1"># the nuclear norm (sum of singular values)</span>
+        <span class="k">return</span> <span class="n">normNuc</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+    <span class="k">elif</span> <span class="n">p</span> <span class="ow">in</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">inf</span><span class="p">,</span> <span class="s2">"inf"</span><span class="p">,</span> <span class="s2">"Inf"</span><span class="p">]:</span>  <span class="c1"># the matrix infinity-norm</span>
+        <span class="k">return</span> <span class="n">cvxpy</span><span class="o">.</span><span class="n">atoms</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">norm1</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">))</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s1">'Unsupported matrix norm.'</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_norm_over_matrix_axes</span><span class="p">(</span>
+    <span class="n">x</span><span class="p">:</span> <span class="n">Expression</span><span class="p">,</span>
+    <span class="n">p</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">axis</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span>
+    <span class="n">keepdims</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expression</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Apply a matrix norm over the two-axis slices of an N-D expression.</span>
+
+<span class="sd">    For x with shape (n0, ..., nk) and a two-element axis tuple, the matrix</span>
+<span class="sd">    norm specified by p is applied to every slice obtained by fixing the</span>
+<span class="sd">    remaining axes, mirroring np.linalg.norm semantics. The per-slice norms</span>
+<span class="sd">    are stacked into the shape of the remaining axes (or the keepdims shape).</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">axis</span><span class="p">))</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">axis</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"The axis parameter must not contain duplicate entries."</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">axis</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">2</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span>
+            <span class="s2">"norm() with more than two axis entries is not supported. "</span>
+            <span class="s2">"Two-entry tuples are interpreted as matrix norms over the remaining "</span>
+            <span class="s2">"slices, matching NumPy semantics."</span>
+        <span class="p">)</span>
+    <span class="n">axes</span> <span class="o">=</span> <span class="n">normalize_axis_tuple</span><span class="p">(</span><span class="n">axis</span><span class="p">,</span> <span class="n">x</span><span class="o">.</span><span class="n">ndim</span><span class="p">)</span>
+    <span class="c1"># NumPy treats axis[0] as the row axis and axis[1] as the column axis of</span>
+    <span class="c1"># each slice, while plain slicing always yields ascending-axis layout.</span>
+    <span class="c1"># Normalize a reversed tuple once with swapaxes so every slice below is</span>
+    <span class="c1"># already in NumPy's row/column order; this matters for ord=1/np.inf,</span>
+    <span class="c1"># which are not transpose-invariant.</span>
+    <span class="k">if</span> <span class="n">axes</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&gt;</span> <span class="n">axes</span><span class="p">[</span><span class="mi">1</span><span class="p">]:</span>
+        <span class="n">x</span> <span class="o">=</span> <span class="n">swapaxes</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">axes</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">axes</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+        <span class="n">axes</span> <span class="o">=</span> <span class="p">(</span><span class="n">axes</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">axes</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+    <span class="n">remaining</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">a</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">ndim</span><span class="p">)</span> <span class="k">if</span> <span class="n">a</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">axes</span><span class="p">)</span>
+    <span class="n">remaining_shape</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="n">a</span><span class="p">]</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">remaining</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">keepdims</span><span class="p">:</span>
+        <span class="n">target</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span>
+            <span class="mi">1</span> <span class="k">if</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">axes</span> <span class="k">else</span> <span class="n">x</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="n">a</span><span class="p">]</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">ndim</span><span class="p">)</span>
+        <span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">target</span> <span class="o">=</span> <span class="n">remaining_shape</span>
+    <span class="k">if</span> <span class="n">x</span><span class="o">.</span><span class="n">size</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="c1"># Validate the order first: the empty shortcut below never reaches</span>
+        <span class="c1"># _matrix_norm, so without this an unsupported order such as 3 or</span>
+        <span class="c1"># "invalid" would be accepted for empty inputs only.</span>
+        <span class="n">_validate_matrix_norm_order</span><span class="p">(</span><span class="n">p</span><span class="p">)</span>
+        <span class="c1"># NumPy defines every supported matrix norm of an empty array as 0,</span>
+        <span class="c1"># so the result is a zero constant of the output shape. This covers</span>
+        <span class="c1"># an empty remaining axis (zero-size output), empty reduced axes</span>
+        <span class="c1"># (all slices empty), and empty 2-D matrices (scalar, or (1, 1) with</span>
+        <span class="c1"># keepdims), on both the axis=None and two-axis tuple paths.</span>
+        <span class="k">return</span> <span class="n">cvxpy</span><span class="o">.</span><span class="n">Constant</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">target</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">x</span><span class="o">.</span><span class="n">ndim</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
+        <span class="c1"># The tuple spans both axes of a matrix: NumPy returns a scalar</span>
+        <span class="c1"># (or a (1, 1) array with keepdims=True); the tuple order has</span>
+        <span class="c1"># already been normalized above.</span>
+        <span class="n">result</span> <span class="o">=</span> <span class="n">_matrix_norm</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">p</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">keepdims</span><span class="p">:</span>
+            <span class="n">result</span> <span class="o">=</span> <span class="n">reshape</span><span class="p">(</span><span class="n">result</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="n">order</span><span class="o">=</span><span class="s1">'F'</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">result</span>
+    <span class="c1"># Compute the matrix norm of each slice; np.ndindex enumerates the</span>
+    <span class="c1"># remaining coordinates in C order, matching NumPy result layout.</span>
+    <span class="n">entries</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">coords</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">ndindex</span><span class="p">(</span><span class="o">*</span><span class="n">remaining_shape</span><span class="p">):</span>
+        <span class="n">index</span> <span class="o">=</span> <span class="p">[</span><span class="nb">slice</span><span class="p">(</span><span class="kc">None</span><span class="p">)]</span> <span class="o">*</span> <span class="n">x</span><span class="o">.</span><span class="n">ndim</span>
+        <span class="k">for</span> <span class="n">a</span><span class="p">,</span> <span class="n">c</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">remaining</span><span class="p">,</span> <span class="n">coords</span><span class="p">):</span>
+            <span class="n">index</span><span class="p">[</span><span class="n">a</span><span class="p">]</span> <span class="o">=</span> <span class="n">c</span>
+        <span class="n">entries</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">_matrix_norm</span><span class="p">(</span><span class="n">x</span><span class="p">[</span><span class="nb">tuple</span><span class="p">(</span><span class="n">index</span><span class="p">)],</span> <span class="n">p</span><span class="p">))</span>
+    <span class="c1"># Stack the scalar entries: hstack the (1,)-shaped entries, then reshape</span>
+    <span class="c1"># into the remaining shape (or the keepdims shape).</span>
+    <span class="n">flat</span> <span class="o">=</span> <span class="n">hstack</span><span class="p">([</span><span class="n">reshape</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span><span class="p">,),</span> <span class="n">order</span><span class="o">=</span><span class="s1">'F'</span><span class="p">)</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">entries</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">reshape</span><span class="p">(</span><span class="n">flat</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">order</span><span class="o">=</span><span class="s1">'C'</span><span class="p">)</span>
 
 
 <div class="viewcode-block" id="norm2">
@@ -919,14 +1029,14 @@
     </div>
     
     
-    <script id="__config" type="application/json">{"base": "../../..", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
+    <script id="__config" type="application/json">{"base": "../../..", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.10", "version": "https://www.cvxpy.org/version/1.10"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
     
       
         <script src="../../../_static/jquery.js?v=5d32c60e"></script>
         <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-        <script src="../../../_static/sphinx_immaterial_theme.32136f45f91ae6956.min.js?v=a7a9472a"></script>
+        <script src="../../../_static/sphinx_immaterial_theme.ce3f826234c1e494c.min.js?v=6917d573"></script>
         <script src="../../../_static/tabs.js?v=3ee01567"></script>
-        <script src="../../../_static/design-tabs.js?v=f930bc37"></script>
+        <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../../_static/design-tabs.js?v=fcb327ea"></script>
         <script src="https://cdn.datatables.net/2.1.8/js/dataTables.js"></script>
     
   </body>

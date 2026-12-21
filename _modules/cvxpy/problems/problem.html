@@ -38,9 +38,9 @@
         <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
       
     
-        <link rel="stylesheet" type="text/css" href="../../../_static/sphinx_immaterial_theme.74c816e3f9967dd6e.min.css?v=6cfe2491" />
+        <link rel="stylesheet" type="text/css" href="../../../_static/sphinx_immaterial_theme.6efbe22605a23fcd6.min.css?v=b2ceb110" />
         <link rel="stylesheet" type="text/css" href="../../../_static/tabs.css?v=4c969af8" />
-        <link rel="stylesheet" type="text/css" href="../../../_static/sphinx-design.min.css?v=95c83b7e" />
+        <link rel="stylesheet" type="text/css" href="../../../_static/sphinx-design.min.css?v=6a604523" />
         <link rel="stylesheet" type="text/css" href="../../../_static/css/styling.css?v=84aacf86" />
         <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/2.1.8/css/dataTables.dataTables.css" />
     <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
@@ -737,6 +737,7 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">namedtuple</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span>
 
@@ -755,7 +756,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.error</span><span class="w"> </span><span class="kn">import</span> <span class="n">DPPError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.expressions</span><span class="w"> </span><span class="kn">import</span> <span class="n">cvxtypes</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.expressions.variable</span><span class="w"> </span><span class="kn">import</span> <span class="n">Variable</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.interface.matrix_utilities</span><span class="w"> </span><span class="kn">import</span> <span class="n">scalar_value</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.interface.matrix_utilities</span><span class="w"> </span><span class="kn">import</span> <span class="n">ScalarValue</span><span class="p">,</span> <span class="n">scalar_value</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.problems.objective</span><span class="w"> </span><span class="kn">import</span> <span class="n">Maximize</span><span class="p">,</span> <span class="n">Minimize</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions</span><span class="w"> </span><span class="kn">import</span> <span class="n">InverseData</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.chain</span><span class="w"> </span><span class="kn">import</span> <span class="n">Chain</span>
@@ -835,11 +836,8 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">param_prog</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">inverse_data</span> <span class="o">=</span> <span class="kc">None</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">make_key</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">solver</span><span class="p">,</span> <span class="n">gp</span><span class="p">,</span> <span class="n">ignore_dpp</span><span class="p">,</span> <span class="n">use_quad_obj</span><span class="p">):</span>
-        <span class="k">return</span> <span class="p">(</span><span class="n">solver</span><span class="p">,</span> <span class="n">gp</span><span class="p">,</span> <span class="n">ignore_dpp</span><span class="p">,</span> <span class="n">use_quad_obj</span><span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">gp</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">key</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">key</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">make_key</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">solver</span><span class="p">,</span> <span class="n">gp</span><span class="p">,</span> <span class="n">ignore_dpp</span><span class="p">,</span> <span class="n">use_quad_obj</span><span class="p">,</span> <span class="n">canon_backend</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">(</span><span class="n">solver</span><span class="p">,</span> <span class="n">gp</span><span class="p">,</span> <span class="n">ignore_dpp</span><span class="p">,</span> <span class="n">use_quad_obj</span><span class="p">,</span> <span class="n">canon_backend</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_validate_constraint</span><span class="p">(</span><span class="n">constraint</span><span class="p">):</span>
@@ -866,7 +864,7 @@
 <span class="sd">    ---------</span>
 <span class="sd">    objective : Minimize or Maximize</span>
 <span class="sd">        The problem's objective.</span>
-<span class="sd">    constraints : list</span>
+<span class="sd">    constraints : iterable</span>
 <span class="sd">        The constraints on the problem variables.</span>
 <span class="sd">    """</span>
 
@@ -874,7 +872,7 @@
     <span class="n">REGISTERED_SOLVE_METHODS</span> <span class="o">=</span> <span class="p">{}</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span> <span class="n">objective</span><span class="p">:</span> <span class="n">Minimize</span> <span class="o">|</span> <span class="n">Maximize</span><span class="p">,</span> <span class="n">constraints</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Constraint</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">objective</span><span class="p">:</span> <span class="n">Minimize</span> <span class="o">|</span> <span class="n">Maximize</span><span class="p">,</span> <span class="n">constraints</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Constraint</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">constraints</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">constraints</span> <span class="o">=</span> <span class="p">[]</span>
@@ -916,25 +914,29 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">_aggregate_metrics</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Aggregates and caches metrics for expression trees in self.args. So far</span>
-<span class="sd">        metrics include the maximum dimensionality ('max_ndim') and whether</span>
-<span class="sd">        all sub-expressions support C++ ('all_support_cpp').</span>
+<span class="sd">        metrics include the maximum dimensionality ('max_ndim'), whether</span>
+<span class="sd">        all sub-expressions support C++ ('all_support_cpp'), and whether all</span>
+<span class="sd">        sub-expressions have a diff engine converter ('all_support_diffengine').</span>
 
 <span class="sd">        """</span>
         <span class="n">max_ndim</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ndim</span>
         <span class="n">cpp_support</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_supports_cpp</span><span class="p">()</span>
+        <span class="n">diffengine_support</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_supports_diffengine</span><span class="p">()</span>
 
         <span class="k">for</span> <span class="n">arg</span> <span class="ow">in</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_objective</span><span class="p">]</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">_constraints</span><span class="p">:</span>
             <span class="n">max_ndim</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">max_ndim</span><span class="p">,</span> <span class="n">arg</span><span class="o">.</span><span class="n">_max_ndim</span><span class="p">())</span>
             <span class="n">cpp_support</span> <span class="o">=</span> <span class="n">cpp_support</span> <span class="ow">and</span> <span class="n">arg</span><span class="o">.</span><span class="n">_all_support_cpp</span><span class="p">()</span>
+            <span class="n">diffengine_support</span> <span class="o">=</span> <span class="n">diffengine_support</span> <span class="ow">and</span> <span class="n">arg</span><span class="o">.</span><span class="n">_all_support_diffengine</span><span class="p">()</span>
 
         <span class="n">metrics</span> <span class="o">=</span> <span class="p">{</span>
             <span class="s2">"max_ndim"</span><span class="p">:</span> <span class="n">max_ndim</span><span class="p">,</span>
-            <span class="s2">"all_support_cpp"</span><span class="p">:</span> <span class="n">cpp_support</span>
+            <span class="s2">"all_support_cpp"</span><span class="p">:</span> <span class="n">cpp_support</span><span class="p">,</span>
+            <span class="s2">"all_support_diffengine"</span><span class="p">:</span> <span class="n">diffengine_support</span>
         <span class="p">}</span>
         <span class="k">return</span> <span class="n">metrics</span>
 
     <span class="nd">@property</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">value</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">value</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ScalarValue</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""float : The value from the last time the problem was solved</span>
 <span class="sd">                   (or None if not solved).</span>
 <span class="sd">        """</span>
@@ -1036,6 +1038,14 @@
 <span class="sd">        Returns True if all the arguments in the problem support cpp backend.</span>
 <span class="sd">        """</span>
         <span class="k">return</span> <span class="nb">all</span><span class="p">(</span><span class="n">expr</span><span class="o">.</span><span class="n">_all_support_cpp</span><span class="p">()</span> <span class="k">for</span> <span class="n">expr</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">constraints</span> <span class="o">+</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">objective</span><span class="o">.</span><span class="n">expr</span><span class="p">])</span>
+
+    <span class="nd">@perf</span><span class="o">.</span><span class="n">compute_once</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_supports_diffengine</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Returns True if every expression in the problem has a diff engine converter.</span>
+<span class="sd">        """</span>
+        <span class="k">return</span> <span class="nb">all</span><span class="p">(</span><span class="n">expr</span><span class="o">.</span><span class="n">_all_support_diffengine</span><span class="p">()</span>
+                   <span class="k">for</span> <span class="n">expr</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">constraints</span> <span class="o">+</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">objective</span><span class="o">.</span><span class="n">expr</span><span class="p">])</span>
 
 <div class="viewcode-block" id="Problem.is_dgp">
 <a class="viewcode-back" href="../../../api_reference/cvxpy.problems.html#cvxpy.Problem.is_dgp">[docs]</a>
@@ -1354,6 +1364,9 @@
 <span class="sd">            The function tries the solvers in the given order and</span>
 <span class="sd">            returns the first solver's solution that succeeds.</span>
 <span class="sd">            For example, ['SCS', ('OSQP', {'max_iter':10000})]</span>
+<span class="sd">        warm_start : bool, optional</span>
+<span class="sd">            Allow the solver to reuse information from a previous solve when</span>
+<span class="sd">            supported. Defaults to ``True``. See :ref:`solver-warm-start` for details.</span>
 <span class="sd">        verbose : bool, optional</span>
 <span class="sd">            Overrides the default of hiding solver output, and prints</span>
 <span class="sd">            logging information describing CVXPY's compilation process.</span>
@@ -1400,10 +1413,7 @@
 <span class="sd">            mydict = {"MSK_DPAR_INTPNT_CO_TOL_NEAR_REL":  10}</span>
 <span class="sd">            prob.solve(solver='MOSEK', mosek_params=mydict).</span>
 
-<span class="sd">        You should refer to CVXPY's web documentation for details on how to pass solver</span>
-<span class="sd">        solver arguments, available at</span>
-
-<span class="sd">        https://www.cvxpy.org/tutorial/advanced/index.html#setting-solver-options</span>
+<span class="sd">        See :ref:`solveropts` for more about passing options to a solver.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
@@ -1543,7 +1553,7 @@
 <span class="sd">            When True, DPP problems will be treated as non-DPP,</span>
 <span class="sd">            which may speed up compilation. Defaults to False.</span>
 <span class="sd">        canon_backend : str, optional</span>
-<span class="sd">            'CPP' (default) | 'SCIPY'</span>
+<span class="sd">            'SCIPY', 'COO', 'DIFFENGINE', or 'CPP' (deprecated).</span>
 <span class="sd">            Specifies which backend to use for canonicalization, which can affect</span>
 <span class="sd">            compilation time. Defaults to None, i.e., selecting the default</span>
 <span class="sd">            backend.</span>
@@ -1578,20 +1588,21 @@
         <span class="c1"># Convert solver argument to upper case.</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">solver</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
             <span class="n">solver</span> <span class="o">=</span> <span class="n">solver</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span>
-        <span class="c1"># Cache includes ignore_dpp and solver_opts['use_quad_obj']</span>
-        <span class="c1"># because they alter compilation.</span>
+        <span class="c1"># Cache includes ignore_dpp, solver_opts['use_quad_obj'], and</span>
+        <span class="c1"># canon_backend because they alter compilation.</span>
         <span class="k">if</span> <span class="n">solver_opts</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">use_quad_obj</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="n">use_quad_obj</span> <span class="o">=</span> <span class="n">solver_opts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'use_quad_obj'</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-        <span class="n">key</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cache</span><span class="o">.</span><span class="n">make_key</span><span class="p">(</span><span class="n">solver</span><span class="p">,</span> <span class="n">gp</span><span class="p">,</span> <span class="n">ignore_dpp</span><span class="p">,</span> <span class="n">use_quad_obj</span><span class="p">)</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cache</span><span class="o">.</span><span class="n">make_key</span><span class="p">(</span><span class="n">solver</span><span class="p">,</span> <span class="n">gp</span><span class="p">,</span> <span class="n">ignore_dpp</span><span class="p">,</span> <span class="n">use_quad_obj</span><span class="p">,</span> <span class="n">canon_backend</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">key</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cache</span><span class="o">.</span><span class="n">key</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_cache</span><span class="o">.</span><span class="n">invalidate</span><span class="p">()</span>
-            <span class="n">solving_chain</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_construct_chain</span><span class="p">(</span>
-                <span class="n">solver</span><span class="o">=</span><span class="n">solver</span><span class="p">,</span> <span class="n">gp</span><span class="o">=</span><span class="n">gp</span><span class="p">,</span>
+            <span class="n">solving_chain</span> <span class="o">=</span> <span class="n">resolve_and_build_chain</span><span class="p">(</span>
+                <span class="bp">self</span><span class="p">,</span> <span class="n">solver</span><span class="o">=</span><span class="n">solver</span><span class="p">,</span> <span class="n">gp</span><span class="o">=</span><span class="n">gp</span><span class="p">,</span>
                 <span class="n">enforce_dpp</span><span class="o">=</span><span class="n">enforce_dpp</span><span class="p">,</span>
                 <span class="n">ignore_dpp</span><span class="o">=</span><span class="n">ignore_dpp</span><span class="p">,</span>
                 <span class="n">canon_backend</span><span class="o">=</span><span class="n">canon_backend</span><span class="p">,</span>
+                <span class="n">use_param_free_diffengine</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
                 <span class="n">solver_opts</span><span class="o">=</span><span class="n">solver_opts</span><span class="p">)</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_cache</span><span class="o">.</span><span class="n">key</span> <span class="o">=</span> <span class="n">key</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_cache</span><span class="o">.</span><span class="n">solving_chain</span> <span class="o">=</span> <span class="n">solving_chain</span>
@@ -1670,7 +1681,9 @@
 <span class="sd">        Construct the chains required to reformulate and solve the problem.</span>
 
 <span class="sd">        Resolves the solver and builds a solving chain that performs the</span>
-<span class="sd">        numeric reductions and solves the problem.</span>
+<span class="sd">        numeric reductions and solves the problem. Unlike ``get_problem_data``,</span>
+<span class="sd">        this entry point retains the tensor backend for ordinary parameter-free</span>
+<span class="sd">        chains: callers such as gcsopt truncate the chain to read its tensors.</span>
 
 <span class="sd">        Arguments</span>
 <span class="sd">        ---------</span>
@@ -1686,7 +1699,7 @@
 <span class="sd">            When True, DPP problems will be treated as non-DPP,</span>
 <span class="sd">            which may speed up compilation. Defaults to False.</span>
 <span class="sd">        canon_backend : str, optional</span>
-<span class="sd">            'CPP' (default) | 'SCIPY'</span>
+<span class="sd">            'SCIPY', 'COO', 'DIFFENGINE', or 'CPP' (deprecated).</span>
 <span class="sd">            Specifies which backend to use for canonicalization, which can affect</span>
 <span class="sd">            compilation time. Defaults to None, i.e., selecting the default</span>
 <span class="sd">            backend.</span>
@@ -1705,14 +1718,8 @@
             <span class="n">solver_opts</span><span class="o">=</span><span class="n">solver_opts</span><span class="p">,</span>
         <span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_invalidate_cache</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_cache_key</span> <span class="o">=</span> <span class="kc">None</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_solving_chain</span> <span class="o">=</span> <span class="kc">None</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_param_prog</span> <span class="o">=</span> <span class="kc">None</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_inverse_data</span> <span class="o">=</span> <span class="kc">None</span>
-
     <span class="k">def</span><span class="w"> </span><span class="nf">_solve</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span>
-               <span class="n">solver</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+               <span class="n">solver</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
                <span class="n">warm_start</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
                <span class="n">verbose</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
                <span class="n">bibtex</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
@@ -1756,7 +1763,7 @@
 <span class="sd">            When True, DPP problems will be treated as non-DPP,</span>
 <span class="sd">            which may speed up compilation. Defaults to False.</span>
 <span class="sd">        canon_backend : str, optional</span>
-<span class="sd">            'CPP' (default) | 'SCIPY'</span>
+<span class="sd">            'SCIPY', 'COO', 'DIFFENGINE', or 'CPP' (deprecated).</span>
 <span class="sd">            Specifies which backend to use for canonicalization, which can affect</span>
 <span class="sd">            compilation time. Defaults to None, i.e., selecting the default</span>
 <span class="sd">            backend.</span>
@@ -2215,15 +2222,15 @@
             <span class="p">)</span>
         <span class="k">if</span> <span class="n">solution</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">s</span><span class="o">.</span><span class="n">INFEASIBLE_OR_UNBOUNDED</span><span class="p">:</span>
             <span class="n">warn</span><span class="p">(</span><span class="n">INF_OR_UNB_MESSAGE</span><span class="p">)</span>
+        <span class="c1"># Preserve diagnostics even when the solver result cannot be unpacked.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_solver_stats</span> <span class="o">=</span> <span class="n">SolverStats</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">attr</span><span class="p">,</span> <span class="n">chain</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">name</span><span class="p">())</span>
         <span class="k">if</span> <span class="n">solution</span><span class="o">.</span><span class="n">status</span> <span class="ow">in</span> <span class="n">s</span><span class="o">.</span><span class="n">ERROR</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">error</span><span class="o">.</span><span class="n">SolverError</span><span class="p">(</span>
                     <span class="s2">"Solver '</span><span class="si">%s</span><span class="s2">' failed. "</span> <span class="o">%</span> <span class="n">chain</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">name</span><span class="p">()</span> <span class="o">+</span>
                     <span class="s2">"Try another solver, or solve with verbose=True for more "</span>
                     <span class="s2">"information."</span><span class="p">)</span>
 
-        <span class="bp">self</span><span class="o">.</span><span class="n">unpack</span><span class="p">(</span><span class="n">solution</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_solver_stats</span> <span class="o">=</span> <span class="n">SolverStats</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_solution</span><span class="o">.</span><span class="n">attr</span><span class="p">,</span>
-                                         <span class="n">chain</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">name</span><span class="p">())</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">unpack</span><span class="p">(</span><span class="n">solution</span><span class="p">)</span></div>
 
 
 
@@ -2518,14 +2525,14 @@
     </div>
     
     
-    <script id="__config" type="application/json">{"base": "../../..", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
+    <script id="__config" type="application/json">{"base": "../../..", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.10", "version": "https://www.cvxpy.org/version/1.10"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
     
       
         <script src="../../../_static/jquery.js?v=5d32c60e"></script>
         <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-        <script src="../../../_static/sphinx_immaterial_theme.32136f45f91ae6956.min.js?v=a7a9472a"></script>
+        <script src="../../../_static/sphinx_immaterial_theme.ce3f826234c1e494c.min.js?v=6917d573"></script>
         <script src="../../../_static/tabs.js?v=3ee01567"></script>
-        <script src="../../../_static/design-tabs.js?v=f930bc37"></script>
+        <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../../_static/design-tabs.js?v=fcb327ea"></script>
         <script src="https://cdn.datatables.net/2.1.8/js/dataTables.js"></script>
     
   </body>

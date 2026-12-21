@@ -42,9 +42,9 @@
         <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
       
     
-        <link rel="stylesheet" type="text/css" href="../../_static/sphinx_immaterial_theme.74c816e3f9967dd6e.min.css?v=6cfe2491" />
+        <link rel="stylesheet" type="text/css" href="../../_static/sphinx_immaterial_theme.6efbe22605a23fcd6.min.css?v=b2ceb110" />
         <link rel="stylesheet" type="text/css" href="../../_static/tabs.css?v=4c969af8" />
-        <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
+        <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=6a604523" />
         <link rel="stylesheet" type="text/css" href="../../_static/css/styling.css?v=84aacf86" />
         <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/2.1.8/css/dataTables.dataTables.css" />
     <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
@@ -756,6 +756,16 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#diagnosing-unknown-curvature" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span title="diagnosing unknown curvature (reference label)"><span>Diagnosing unknown curvature</span></span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#solving-dqcp-problems" class="md-nav__link">
     
     <span class="md-ellipsis">
@@ -1152,6 +1162,16 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#diagnosing-unknown-curvature" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span title="diagnosing unknown curvature (reference label)"><span>Diagnosing unknown curvature</span></span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#solving-dqcp-problems" class="md-nav__link">
     
     <span class="md-ellipsis">
@@ -1311,9 +1331,9 @@ in the following code block will pass.</p>
 </code></pre></div>
 </div>
 <p>An Expression is DQCP precisely when it has known curvature, which means
-at least one of the methods <code class="code docutils literal notranslate"><span class="pre">is_constant()</span></code>
+at least one of the methods <code class="code docutils literal notranslate"><span class="pre">is_constant()</span></code>,
 <code class="code docutils literal notranslate"><span class="pre">is_affine()</span></code>, <code class="code docutils literal notranslate"><span class="pre">is_convex()</span></code>,
-<code class="code docutils literal notranslate"><span class="pre">is_concave()</span></code>, <code class="code docutils literal notranslate"><span class="pre">is_quasiconvex()</span></code>, <code class="code docutils literal notranslate"><span class="pre">is_quasiconvex()</span></code> will
+<code class="code docutils literal notranslate"><span class="pre">is_concave()</span></code>, <code class="code docutils literal notranslate"><span class="pre">is_quasiconvex()</span></code>, <code class="code docutils literal notranslate"><span class="pre">is_quasiconcave()</span></code> will
 return <code class="code docutils literal notranslate"><span class="pre">True</span></code>.</p>
 <h2 id="dqcp-problems">DQCP problems<a class="headerlink" href="#dqcp-problems" title="Link to this heading">¶</a></h2>
 <p>A <a class="reference internal" href="../../api_reference/cvxpy.problems.html#cvxpy.Problem" title="cvxpy.problems.problem.Problem (Python class)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Problem</span></code></a> is constructed from an objective and
@@ -1405,6 +1425,42 @@ for <code class="docutils literal notranslate"><span class="pre">x</span> <span 
 <p><strong>Length of a vector.</strong>
 The atoms <code class="docutils literal notranslate"><span class="pre">cvxpy.length(x)</span></code>, which returns the index of the last nonzero
 element in <span class="math notranslate nohighlight">\(x \in \mathbf{R}^n`\)</span>, is quasiconvex.</p>
+<h2 id="diagnosing-unknown-curvature">Diagnosing unknown curvature<a class="headerlink" href="#diagnosing-unknown-curvature" title="Link to this heading">¶</a></h2>
+<p>When CVXPY reports unknown curvature, check the <code class="docutils literal notranslate"><span class="pre">.sign</span></code> and <code class="docutils literal notranslate"><span class="pre">.curvature</span></code>
+attributes of the arguments. A variable’s sign attribute supplies information
+for curvature analysis. Constraints define the feasible values of the
+variables. See <a class="reference internal" href="../dcp/index.html#dcp"><span class="std std-ref">Disciplined Convex Programming</span></a> for the corresponding analysis of convex expressions.</p>
+<p>The composition rules use the curvature of the arguments as well as the
+properties of the atom. For example, a product of nonnegative variables is
+quasiconcave. If a factor is a convex expression, the product may have unknown
+curvature under DQCP.</p>
+<p>Consider minimizing <span class="math notranslate nohighlight">\(x/(1-e^y)\)</span> with <span class="math notranslate nohighlight">\(1 \leq x \leq 2\)</span> and
+<span class="math notranslate nohighlight">\(-2 \leq y \leq -1\)</span>. The bound on <span class="math notranslate nohighlight">\(y\)</span> ensures that
+<span class="math notranslate nohighlight">\(1-e^y \geq 1-e^{-1} &gt; 1/2\)</span>. CVXPY reports an unknown sign for
+the denominator and unknown curvature for the ratio:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">cvxpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cp</span>
+
+<span class="n">x</span> <span class="o">=</span> <span class="n">cp</span><span class="o">.</span><span class="n">Variable</span><span class="p">(</span><span class="n">nonneg</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">y</span> <span class="o">=</span> <span class="n">cp</span><span class="o">.</span><span class="n">Variable</span><span class="p">(</span><span class="n">nonpos</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">denominator</span> <span class="o">=</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">cp</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="n">y</span><span class="p">)</span>
+
+<span class="k">assert</span> <span class="n">denominator</span><span class="o">.</span><span class="n">sign</span> <span class="o">==</span> <span class="s2">"UNKNOWN"</span>
+<span class="k">assert</span> <span class="ow">not</span> <span class="p">(</span><span class="n">x</span> <span class="o">/</span> <span class="n">denominator</span><span class="p">)</span><span class="o">.</span><span class="n">is_dqcp</span><span class="p">()</span>
+</code></pre></div>
+</div>
+<p>Introduce an auxiliary variable with a known sign and bound it by the original
+denominator. The lower bound keeps the new denominator positive.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><code><span class="n">d</span> <span class="o">=</span> <span class="n">cp</span><span class="o">.</span><span class="n">Variable</span><span class="p">(</span><span class="n">nonneg</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">constraints</span> <span class="o">=</span> <span class="p">[</span><span class="n">x</span> <span class="o">&gt;=</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span> <span class="o">&lt;=</span> <span class="mi">2</span><span class="p">,</span> <span class="n">y</span> <span class="o">&gt;=</span> <span class="o">-</span><span class="mi">2</span><span class="p">,</span> <span class="n">y</span> <span class="o">&lt;=</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span>
+               <span class="n">d</span> <span class="o">&gt;=</span> <span class="mf">0.5</span><span class="p">,</span> <span class="n">d</span> <span class="o">&lt;=</span> <span class="n">denominator</span><span class="p">]</span>
+<span class="n">problem</span> <span class="o">=</span> <span class="n">cp</span><span class="o">.</span><span class="n">Problem</span><span class="p">(</span><span class="n">cp</span><span class="o">.</span><span class="n">Minimize</span><span class="p">(</span><span class="n">x</span> <span class="o">/</span> <span class="n">d</span><span class="p">),</span> <span class="n">constraints</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">problem</span><span class="o">.</span><span class="n">is_dqcp</span><span class="p">()</span>
+</code></pre></div>
+</div>
+<p>For fixed feasible <span class="math notranslate nohighlight">\(x\)</span> and <span class="math notranslate nohighlight">\(y\)</span>, the largest feasible <span class="math notranslate nohighlight">\(d\)</span> is
+<span class="math notranslate nohighlight">\(1-e^y\)</span>. Increasing the positive denominator weakly decreases the ratio
+because <span class="math notranslate nohighlight">\(x\)</span> is nonnegative. The minimum over <span class="math notranslate nohighlight">\(d\)</span> therefore recovers
+the original objective at each feasible pair.</p>
 <h2 id="solving-dqcp-problems">Solving DQCP problems<a class="headerlink" href="#solving-dqcp-problems" title="Link to this heading">¶</a></h2>
 <p>A DQCP problem <code class="docutils literal notranslate"><span class="pre">problem</span></code> can be solved by calling <code class="docutils literal notranslate"><span class="pre">problem.solve(qcp=True)</span></code>.
 CVXPY uses a bisection method on the optimal value of the problem to solve
@@ -1510,14 +1566,14 @@ verbose output describing the bisection, supply the keyword argument
     </div>
     
     
-    <script id="__config" type="application/json">{"base": "../..", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
+    <script id="__config" type="application/json">{"base": "../..", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.10", "version": "https://www.cvxpy.org/version/1.10"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
     
       
         <script src="../../_static/jquery.js?v=5d32c60e"></script>
         <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-        <script src="../../_static/sphinx_immaterial_theme.32136f45f91ae6956.min.js?v=a7a9472a"></script>
+        <script src="../../_static/sphinx_immaterial_theme.ce3f826234c1e494c.min.js?v=6917d573"></script>
         <script src="../../_static/tabs.js?v=3ee01567"></script>
-        <script src="../../_static/design-tabs.js?v=f930bc37"></script>
+        <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../_static/design-tabs.js?v=fcb327ea"></script>
         <script id="MathJax-script" src="../../_static/mathjax/tex-mml-chtml.js"></script>
         <script src="https://cdn.datatables.net/2.1.8/js/dataTables.js"></script>
     

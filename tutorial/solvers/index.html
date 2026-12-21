@@ -42,9 +42,9 @@
         <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
       
     
-        <link rel="stylesheet" type="text/css" href="../../_static/sphinx_immaterial_theme.74c816e3f9967dd6e.min.css?v=6cfe2491" />
+        <link rel="stylesheet" type="text/css" href="../../_static/sphinx_immaterial_theme.6efbe22605a23fcd6.min.css?v=b2ceb110" />
         <link rel="stylesheet" type="text/css" href="../../_static/tabs.css?v=4c969af8" />
-        <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
+        <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=6a604523" />
         <link rel="stylesheet" type="text/css" href="../../_static/css/styling.css?v=84aacf86" />
         <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/2.1.8/css/dataTables.dataTables.css" />
     <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
@@ -883,6 +883,18 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#solve.warm_start" class="md-nav__link">
+    
+      <span aria-label="Python parameter" class="objinfo-icon objinfo-icon__sub-data" title="Python parameter">p</span>
+    
+    <span class="md-ellipsis">
+      <span title="solve.warm_start (Python parameter) — Allow the solver to reuse information from a previous solve when supported."><span>warm_<wbr>start</span></span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#solve.verbose" class="md-nav__link">
     
       <span aria-label="Python parameter" class="objinfo-icon objinfo-icon__sub-data" title="Python parameter">p</span>
@@ -1335,6 +1347,18 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#solve.warm_start" class="md-nav__link">
+    
+      <span aria-label="Python parameter" class="objinfo-icon objinfo-icon__sub-data" title="Python parameter">p</span>
+    
+    <span class="md-ellipsis">
+      <span title="solve.warm_start (Python parameter) — Allow the solver to reuse information from a previous solve when supported."><span>warm_<wbr>start</span></span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#solve.verbose" class="md-nav__link">
     
       <span aria-label="Python parameter" class="objinfo-icon objinfo-icon__sub-data" title="Python parameter">p</span>
@@ -1535,7 +1559,7 @@
 parses and solves the problem.</p>
 <dl class="py function objdesc">
 <dt class="sig sig-object highlight sig-wrap py" id="solve">
-<span class="sig-name descname"><span class="pre">solve</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#solve.solver" title="solve.solver (Python parameter) — The solver to use."><span class="n"><span class="pre">solver</span></span></a><span class="o"><span class="pre">=</span></span><code class="code python default_value docutils literal highlight highlight-python"><span class="kc">None</span></code></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#solve.verbose" title="solve.verbose (Python parameter) — Overrides the default of hiding solver output."><span class="n"><span class="pre">verbose</span></span></a><span class="o"><span class="pre">=</span></span><code class="code python default_value docutils literal highlight highlight-python"><span class="kc">False</span></code></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#solve.gp" title="solve.gp (Python parameter) — If True, parses the problem as a disciplined geometric program instead of a disciplined convex program."><span class="n"><span class="pre">gp</span></span></a><span class="o"><span class="pre">=</span></span><code class="code python default_value docutils literal highlight highlight-python"><span class="kc">False</span></code></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#solve.qcp" title="solve.qcp (Python parameter) — If True, parses the problem as a disciplined quasiconvex program instead of a disciplined convex program."><span class="n"><span class="pre">qcp</span></span></a><span class="o"><span class="pre">=</span></span><code class="code python default_value docutils literal highlight highlight-python"><span class="kc">False</span></code></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#solve.requires_grad" title="solve.requires_grad (Python parameter) — Makes it possible to compute gradients of a solution with respect to Parameters by calling problem.backward() after solving, or to compute perturbations to the variables given perturbations to Parameters by calling problem.derivative()."><span class="n"><span class="pre">requires_grad</span></span></a><span class="o"><span class="pre">=</span></span><code class="code python default_value docutils literal highlight highlight-python"><span class="kc">False</span></code></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#solve.enforce_dpp" title="solve.enforce_dpp (Python parameter) — When True, a DPPError will be thrown when trying to solve a non-DPP problem (instead of just a warning)."><span class="n"><span class="pre">enforce_dpp</span></span></a><span class="o"><span class="pre">=</span></span><code class="code python default_value docutils literal highlight highlight-python"><span class="kc">False</span></code></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#solve.ignore_dpp" title="solve.ignore_dpp (Python parameter) — When True, DPP problems will be treated as non-DPP, which may speed up compilation."><span class="n"><span class="pre">ignore_dpp</span></span></a><span class="o"><span class="pre">=</span></span><code class="code python default_value docutils literal highlight highlight-python"><span class="kc">False</span></code></em>, </span><span class="sig-param-decl"><em class="sig-param"><span class="o"><span class="pre">**</span></span><a class="n reference internal" href="#solve.kwargs" title="solve.kwargs (Python parameter) — Additional keyword arguments specifying solver specific options."><span class="n"><span class="pre">kwargs</span></span></a></em></span><span class="sig-paren">)</span><a class="headerlink" href="#solve" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">solve</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#solve.solver" title="solve.solver (Python parameter) — The solver to use."><span class="n"><span class="pre">solver</span></span></a><span class="o"><span class="pre">=</span></span><code class="code python default_value docutils literal highlight highlight-python"><span class="kc">None</span></code></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#solve.warm_start" title="solve.warm_start (Python parameter) — Allow the solver to reuse information from a previous solve when supported."><span class="n"><span class="pre">warm_start</span></span></a><span class="o"><span class="pre">=</span></span><code class="code python default_value docutils literal highlight highlight-python"><span class="kc">True</span></code></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#solve.verbose" title="solve.verbose (Python parameter) — Overrides the default of hiding solver output."><span class="n"><span class="pre">verbose</span></span></a><span class="o"><span class="pre">=</span></span><code class="code python default_value docutils literal highlight highlight-python"><span class="kc">False</span></code></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#solve.gp" title="solve.gp (Python parameter) — If True, parses the problem as a disciplined geometric program instead of a disciplined convex program."><span class="n"><span class="pre">gp</span></span></a><span class="o"><span class="pre">=</span></span><code class="code python default_value docutils literal highlight highlight-python"><span class="kc">False</span></code></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#solve.qcp" title="solve.qcp (Python parameter) — If True, parses the problem as a disciplined quasiconvex program instead of a disciplined convex program."><span class="n"><span class="pre">qcp</span></span></a><span class="o"><span class="pre">=</span></span><code class="code python default_value docutils literal highlight highlight-python"><span class="kc">False</span></code></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#solve.requires_grad" title="solve.requires_grad (Python parameter) — Makes it possible to compute gradients of a solution with respect to Parameters by calling problem.backward() after solving, or to compute perturbations to the variables given perturbations to Parameters by calling problem.derivative()."><span class="n"><span class="pre">requires_grad</span></span></a><span class="o"><span class="pre">=</span></span><code class="code python default_value docutils literal highlight highlight-python"><span class="kc">False</span></code></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#solve.enforce_dpp" title="solve.enforce_dpp (Python parameter) — When True, a DPPError will be thrown when trying to solve a non-DPP problem (instead of just a warning)."><span class="n"><span class="pre">enforce_dpp</span></span></a><span class="o"><span class="pre">=</span></span><code class="code python default_value docutils literal highlight highlight-python"><span class="kc">False</span></code></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#solve.ignore_dpp" title="solve.ignore_dpp (Python parameter) — When True, DPP problems will be treated as non-DPP, which may speed up compilation."><span class="n"><span class="pre">ignore_dpp</span></span></a><span class="o"><span class="pre">=</span></span><code class="code python default_value docutils literal highlight highlight-python"><span class="kc">False</span></code></em>, </span><span class="sig-param-decl"><em class="sig-param"><span class="o"><span class="pre">**</span></span><a class="n reference internal" href="#solve.kwargs" title="solve.kwargs (Python parameter) — Additional keyword arguments specifying solver specific options."><span class="n"><span class="pre">kwargs</span></span></a></em></span><span class="sig-paren">)</span><a class="headerlink" href="#solve" title="Link to this definition">¶</a></dt>
 <dd><p>Solves the problem using the specified method.</p>
 <p>Populates the <code class="code docutils literal notranslate"><span class="pre">status</span></code> and <code class="code docutils literal notranslate"><span class="pre">value</span></code> attributes on the
 problem object as a side-effect.</p>
@@ -1547,6 +1571,9 @@ problem object as a side-effect.</p>
 <dt><span class="sig-name descname">solver_path</span><span class="p"> : </span><span class="desctype"><span class="desctype">list of (str, dict) tuples or strings, optional</span></span></dt><dd><p>The solvers to use with optional arguments.
 The function tries the solvers in the given order and
 returns the first solver’s solution that succeeds.</p>
+</dd>
+<dt id="solve.warm_start"><span class="sig-name descname">warm_start</span><span class="p"> : </span><span class="desctype"><span class="desctype">bool, optional</span></span><a class="headerlink" href="#solve.warm_start" title="Permalink to this definition">¶</a></dt><dd><p>Allow the solver to reuse information from a previous solve when
+supported. Defaults to <code class="docutils literal notranslate"><span class="pre">True</span></code>. See <a class="reference internal" href="#solver-warm-start"><span class="std std-ref">Warm start</span></a> for details.</p>
 </dd>
 <dt id="solve.verbose"><span class="sig-name descname">verbose</span><span class="p"> : </span><span class="desctype"><span class="desctype">bool, optional</span></span><a class="headerlink" href="#solve.verbose" title="Permalink to this definition">¶</a></dt><dd><p>Overrides the default of hiding solver output.</p>
 </dd>
@@ -1598,7 +1625,7 @@ The table below shows the types of problems the supported solvers can handle.</p
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><a class="reference external" href="https://projects.coin-or.org/Cbc">CBC</a></p></td>
+<tr class="row-even"><td><p><a class="reference external" href="https://github.com/coin-or/Cbc">CBC</a></p></td>
 <td><p>X</p></td>
 <td></td>
 <td></td>
@@ -1971,7 +1998,7 @@ For example, if we use <code class="docutils literal notranslate"><span class="p
 or <code class="docutils literal notranslate"><span class="pre">iinfitem.mio_num_relax</span></code>. In addition, <code class="docutils literal notranslate"><span class="pre">problem.solver_stats.extra_stats</span></code> includes <code class="docutils literal notranslate"><span class="pre">liinfitem.mio_intpnt_iter</span></code> and <code class="docutils literal notranslate"><span class="pre">liinfitem.mio_simplex_iter</span></code>.
 For more information, please visit <a class="reference external" href="https://docs.mosek.com/latest/pythonapi/constants.html">https://docs.mosek.com/latest/pythonapi/constants.html</a></p>
 </div>
-<h2 id="warm-start">Warm start<a class="headerlink" href="#warm-start" title="Link to this heading">¶</a></h2>
+<h2 id="warm-start"><span id="solver-warm-start"></span>Warm start<a class="headerlink" href="#warm-start" title="Link to this heading">¶</a></h2>
 <p>When solving the same problem for multiple values of a parameter, many solvers can exploit work from previous solves (i.e., warm start).
 For example, the solver might use the previous solution as an initial point or reuse cached matrix factorizations.
 Warm start is enabled by default and controlled with the <code class="docutils literal notranslate"><span class="pre">warm_start</span></code> solver option.
@@ -2008,12 +2035,18 @@ The code below shows how warm start can accelerate solving a sequence of related
 If <code class="docutils literal notranslate"><span class="pre">A</span></code> were a parameter, factorization caching would not be possible and the benefit of
 warm start would only be a good initial point.</p>
 <p>Warm start can also be used to provide an initial guess the first time a problem is solved.
-The initial guess is constructed from the <code class="docutils literal notranslate"><span class="pre">value</span></code> field of the problem variables.
-If the same problem is solved a second time, the initial guess is constructed from the
+The initial guess is constructed from the <code class="docutils literal notranslate"><span class="pre">value</span></code> field of the problem variables.</p>
+<div class="note admonition">
+<p class="admonition-title">Note</p>
+<p>As of now, this initial-guess behavior is not implemented for most solver
+backends. Setting a variable’s <code class="docutils literal notranslate"><span class="pre">value</span></code> before the first solve currently
+has no effect on the result. See <a class="reference external" href="https://github.com/cvxpy/cvxpy/issues/1355">#1355</a> for details and status.</p>
+</div>
+<p>If the same problem is solved a second time, the initial guess is constructed from the
 cached previous solution as described above (rather than from the <code class="docutils literal notranslate"><span class="pre">value</span></code> field).</p>
 <h2 id="setting-solver-options"><span id="solveropts"></span>Setting solver options<a class="headerlink" href="#setting-solver-options" title="Link to this heading">¶</a></h2>
 <dl class="simple">
-<dt>The <a class="reference external" href="https://osqp.org/">OSQP</a>, <a class="reference external" href="https://www.embotech.com/ECOS">ECOS</a>, <a class="reference external" href="https://developers.google.com/optimization">GLOP</a>, <a class="reference external" href="https://optimalintellect.com/">MOREAU</a>, <a class="reference external" href="https://www.mosek.com/">MOSEK</a>, <a class="reference external" href="https://github.com/MIT-Lu-Lab/MPAX">MPAX</a>, <a class="reference external" href="https://projects.coin-or.org/Cbc">CBC</a>, <a class="reference external" href="http://cvxopt.org/">CVXOPT</a>, <a class="reference external" href="https://nag.com/mathematical-optimization/">NAG</a>, <a class="reference external" href="https://developers.google.com/optimization">PDLP</a>, <a class="reference external" href="https://qoco-org.github.io/qoco/">QOCO</a>, <a class="reference external" href="https://www.gurobi.com/">GUROBI</a>, <a class="reference external" href="http://github.com/cvxgrp/scs">SCS</a> ,</dt><dd><p><a class="reference external" href="https://oxfordcontrol.github.io/ClarabelDocs/">CLARABEL</a>, <a class="reference external" href="https://darnstrom.github.io/daqp/">DAQP</a>, <a class="reference external" href="https://predict-epfl.github.io/piqp/">PIQP</a>, <a class="reference external" href="https://github.com/simple-robotics/proxsuite">PROXQP</a>, <a class="reference external" href="https://github.com/NVIDIA/cuopt">CUOPT</a> and <a class="reference external" href="https://www.artelys.com/knitro/">KNITRO</a> Python interfaces allow you to set solver options such
+<dt>The <a class="reference external" href="https://osqp.org/">OSQP</a>, <a class="reference external" href="https://www.embotech.com/ECOS">ECOS</a>, <a class="reference external" href="https://developers.google.com/optimization">GLOP</a>, <a class="reference external" href="https://optimalintellect.com/">MOREAU</a>, <a class="reference external" href="https://www.mosek.com/">MOSEK</a>, <a class="reference external" href="https://github.com/MIT-Lu-Lab/MPAX">MPAX</a>, <a class="reference external" href="https://github.com/coin-or/Cbc">CBC</a>, <a class="reference external" href="http://cvxopt.org/">CVXOPT</a>, <a class="reference external" href="https://nag.com/mathematical-optimization/">NAG</a>, <a class="reference external" href="https://developers.google.com/optimization">PDLP</a>, <a class="reference external" href="https://qoco-org.github.io/qoco/">QOCO</a>, <a class="reference external" href="https://www.gurobi.com/">GUROBI</a>, <a class="reference external" href="http://github.com/cvxgrp/scs">SCS</a> ,</dt><dd><p><a class="reference external" href="https://oxfordcontrol.github.io/ClarabelDocs/">CLARABEL</a>, <a class="reference external" href="https://darnstrom.github.io/daqp/">DAQP</a>, <a class="reference external" href="https://predict-epfl.github.io/piqp/">PIQP</a>, <a class="reference external" href="https://github.com/simple-robotics/proxsuite">PROXQP</a>, <a class="reference external" href="https://github.com/NVIDIA/cuopt">CUOPT</a> and <a class="reference external" href="https://www.artelys.com/knitro/">KNITRO</a> Python interfaces allow you to set solver options such
 as the maximum number of iterations. You can pass these options along through CVXPY as keyword arguments.</p>
 </dd>
 </dl>
@@ -2275,23 +2308,20 @@ code: <a class="reference external" href="https://github.com/cvxpy/cvxpy/blob/ma
 <summary class="admonition-title"><a class="reference external" href="http://github.com/cvxgrp/scs">SCS</a> options</summary><dl class="simple">
 <dt><code class="docutils literal notranslate"><span class="pre">'max_iters'</span></code></dt><dd><p>maximum number of iterations (default: 2500).</p>
 </dd>
-<dt><code class="docutils literal notranslate"><span class="pre">'eps'</span></code></dt><dd><p>convergence tolerance (default: 1e-4).</p>
+<dt><code class="docutils literal notranslate"><span class="pre">'eps_abs'</span></code></dt><dd><p>absolute convergence tolerance (default: 1e-5).</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">'eps_rel'</span></code></dt><dd><p>relative convergence tolerance (default: 1e-5).</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">'eps'</span></code></dt><dd><p>legacy alias for setting both <code class="docutils literal notranslate"><span class="pre">eps_abs</span></code> and <code class="docutils literal notranslate"><span class="pre">eps_rel</span></code> at once
+(SCS &lt; 3.0 exposed a single tolerance). Prefer <code class="docutils literal notranslate"><span class="pre">eps_abs</span></code> and
+<code class="docutils literal notranslate"><span class="pre">eps_rel</span></code>.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">'alpha'</span></code></dt><dd><p>relaxation parameter (default: 1.8).</p>
 </dd>
-<dt><code class="docutils literal notranslate"><span class="pre">'acceleration_lookback'</span></code></dt><dd><p>Anderson Acceleration parameter for SCS 2.0 and higher. This can be any positive or negative integer;
-its default value is 10. See <a class="reference external" href="https://www.cvxgrp.org/scs/algorithm/acceleration.html#in-scs">this page of the SCS documentation</a>
+<dt><code class="docutils literal notranslate"><span class="pre">'acceleration_lookback'</span></code></dt><dd><p>Anderson Acceleration parameter for SCS. This can be any positive or negative integer;
+its default value is 10. See <a class="reference external" href="https://www.cvxgrp.org/scs/algorithm/acceleration.html#in-scs">the SCS documentation</a>
 for more information.</p>
 </dd>
-</dl>
-<div class="warning admonition">
-<p class="admonition-title">Warning</p>
-<p>The value of this parameter often effects whether or not SCS 2.X will converge to an accurate solution.
-If you don’t <em>explicitly</em> set <code class="docutils literal notranslate"><span class="pre">acceleration_lookback</span></code> and SCS 2.X fails to converge, then CVXPY
-will raise a warning and try to re-solve the problem with <code class="docutils literal notranslate"><span class="pre">acceleration_lookback=0</span></code>.
-No attempt will be made to re-solve with problem if you have SCS version 3.0 or higher.</p>
-</div>
-<dl class="simple">
 <dt><code class="docutils literal notranslate"><span class="pre">'scale'</span></code></dt><dd><p>balance between minimizing primal and dual residual (default: 5.0).</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">'normalize'</span></code></dt><dd><p>whether to precondition data matrices (default: True).</p>
@@ -2306,34 +2336,35 @@ Must be used with an SCS build that links cuDSS.</p>
 </dl>
 </details>
 <details class="info admonition">
-<summary class="admonition-title"><a class="reference external" href="https://projects.coin-or.org/Cbc">CBC</a> options</summary><p>Cut-generation through <a class="reference external" href="https://projects.coin-or.org/Cgl">CGL</a></p>
+<summary class="admonition-title"><a class="reference external" href="https://github.com/coin-or/Cbc">CBC</a> options</summary><p>CVXPY’s CBC interface is built on <a class="reference external" href="https://github.com/coin-or/CyLP">CyLP</a>. The options that CVXPY forwards
+are the ones exposed as attributes on CyLP’s <code class="docutils literal notranslate"><span class="pre">CyClpSimplex</span></code> (<a class="reference external" href="https://github.com/coin-or/Clp">CLP</a>) and
+<code class="docutils literal notranslate"><span class="pre">CyCbcModel</span></code> (<a class="reference external" href="https://github.com/coin-or/Cbc">CBC</a>) objects. Cut generators such as <code class="docutils literal notranslate"><span class="pre">GomoryCuts</span></code> are
+<em>not</em> configurable through this interface; passing them has no effect.</p>
+<p>The following options configure the <a class="reference external" href="https://github.com/coin-or/Clp">CLP</a> simplex solver, which is used
+directly for continuous (LP) problems and for the relaxations solved inside
+the <a class="reference external" href="https://github.com/coin-or/Cbc">CBC</a> branch-and-cut process. They are passed as keyword arguments:</p>
 <dl class="simple">
-<dt>General remarks:</dt><dd><ul class="simple">
-<li><p>some of these cut-generators seem to be buggy (observed problems with AllDifferentCuts, RedSplitCuts, LandPCuts, PreProcessCuts)</p></li>
-<li><p>a few of these cut-generators will generate noisy output even if <code class="docutils literal notranslate"><span class="pre">'verbose=False'</span></code></p></li>
-</ul>
+<dt><code class="docutils literal notranslate"><span class="pre">'logLevel'</span></code></dt><dd><p>controls the verbosity of the solver output (<code class="docutils literal notranslate"><span class="pre">0</span></code> is silent). This is
+also set for you by the <code class="docutils literal notranslate"><span class="pre">verbose</span></code> flag.</p>
 </dd>
-<dt>The following cut-generators are available:</dt><dd><p><code class="docutils literal notranslate"><span class="pre">GomoryCuts</span></code>, <code class="docutils literal notranslate"><span class="pre">MIRCuts</span></code>, <code class="docutils literal notranslate"><span class="pre">MIRCuts2</span></code>, <code class="docutils literal notranslate"><span class="pre">TwoMIRCuts</span></code>, <code class="docutils literal notranslate"><span class="pre">ResidualCapacityCuts</span></code>, <code class="docutils literal notranslate"><span class="pre">KnapsackCuts</span></code> <code class="docutils literal notranslate"><span class="pre">FlowCoverCuts</span></code>, <code class="docutils literal notranslate"><span class="pre">CliqueCuts</span></code>, <code class="docutils literal notranslate"><span class="pre">LiftProjectCuts</span></code>, <code class="docutils literal notranslate"><span class="pre">AllDifferentCuts</span></code>, <code class="docutils literal notranslate"><span class="pre">OddHoleCuts</span></code>, <code class="docutils literal notranslate"><span class="pre">RedSplitCuts</span></code>, <code class="docutils literal notranslate"><span class="pre">LandPCuts</span></code>, <code class="docutils literal notranslate"><span class="pre">PreProcessCuts</span></code>, <code class="docutils literal notranslate"><span class="pre">ProbingCuts</span></code>, <code class="docutils literal notranslate"><span class="pre">SimpleRoundingCuts</span></code>.</p>
+<dt><code class="docutils literal notranslate"><span class="pre">'dualTolerance'</span></code></dt><dd><p>the tolerance used to decide dual feasibility of the simplex solver.</p>
 </dd>
-<dt><code class="docutils literal notranslate"><span class="pre">'CutGenName'</span></code></dt><dd><p>if cut-generator is activated (e.g. <code class="docutils literal notranslate"><span class="pre">'GomoryCuts=True'</span></code>)</p>
+<dt><code class="docutils literal notranslate"><span class="pre">'primalTolerance'</span></code></dt><dd><p>the tolerance used to decide primal feasibility of the simplex solver.</p>
 </dd>
-<dt><code class="docutils literal notranslate"><span class="pre">'integerTolerance'</span></code></dt><dd><p>an integer variable is deemed to be at an integral value if it is no further than this value (tolerance) away</p>
+<dt><code class="docutils literal notranslate"><span class="pre">'maxNumIteration'</span></code></dt><dd><p>the maximum number of simplex iterations.</p>
 </dd>
-<dt><code class="docutils literal notranslate"><span class="pre">'maximumSeconds'</span></code></dt><dd><p>stop after given amount of seconds</p>
+<dt><code class="docutils literal notranslate"><span class="pre">'scaling'</span></code></dt><dd><p>the scaling mode passed to CLP (an integer, e.g. <code class="docutils literal notranslate"><span class="pre">0</span></code> to disable).</p>
 </dd>
-<dt><code class="docutils literal notranslate"><span class="pre">'maximumNodes'</span></code></dt><dd><p>stop after given maximum number of nodes</p>
+<dt><code class="docutils literal notranslate"><span class="pre">'optimizationDirection'</span></code></dt><dd><p>the optimization direction, e.g. <code class="docutils literal notranslate"><span class="pre">'min'</span></code> or <code class="docutils literal notranslate"><span class="pre">'max'</span></code>.</p>
 </dd>
-<dt><code class="docutils literal notranslate"><span class="pre">'maximumSolutions'</span></code></dt><dd><p>stop after evalutation x number of solutions</p>
-</dd>
-<dt><code class="docutils literal notranslate"><span class="pre">'numberThreads'</span></code></dt><dd><p>sets the number of threads</p>
-</dd>
-<dt><code class="docutils literal notranslate"><span class="pre">'allowableGap'</span></code></dt><dd><p>returns a solution if the gap between the best known solution and the best possible solution is less than this value.</p>
-</dd>
-<dt><code class="docutils literal notranslate"><span class="pre">'allowableFractionGap'</span></code></dt><dd><p>returns a solution if the gap between the best known solution and the best possible solution is less than this fraction.</p>
-</dd>
-<dt><code class="docutils literal notranslate"><span class="pre">'allowablePercentageGap'</span></code></dt><dd><p>returns if the gap between the best known solution and the best possible solution is less than this percentage.</p>
+<dt><code class="docutils literal notranslate"><span class="pre">'presolve'</span></code></dt><dd><p>controls CLP’s presolve for continuous problems, e.g. <code class="docutils literal notranslate"><span class="pre">'off'</span></code> to
+disable it.</p>
 </dd>
 </dl>
+<p>For mixed-integer problems, any additional keyword argument is set as an
+attribute on the underlying <a class="reference external" href="https://github.com/coin-or/Cbc">CBC</a> <code class="docutils literal notranslate"><span class="pre">CyCbcModel</span></code> object. Whether a given
+name takes effect depends on the attributes that CyLP exposes; see the
+<a class="reference external" href="https://github.com/coin-or/CyLP">CyLP</a> source for the current list.</p>
 </details>
 <details class="info admonition">
 <summary class="admonition-title"><a class="reference external" href="https://github.com/COPT-Public/COPT-Release">COPT</a> options:</summary><p>COPT solver options are specified in CVXPY as keyword arguments. The full list of COPT parameters with defaults is listed <a class="reference external" href="https://guide.coap.online/copt/en-doc/index.html#parameters">here</a>.</p>
@@ -2363,7 +2394,7 @@ parameters are automatically changed and the problem is re-solved in order to de
 <summary class="admonition-title"><a class="reference external" href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.linprog.html#scipy.optimize.linprog">SCIPY</a> options:</summary><p><code class="docutils literal notranslate"><span class="pre">'scipy_options'</span></code> a dictionary of SciPy optional parameters, a full list of parameters with defaults is listed <a class="reference external" href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.linprog.html#scipy.optimize.linprog">here</a>.</p>
 <ul class="simple">
 <li><p><strong>Please note</strong>: All options should be listed as key-value pairs within the <code class="docutils literal notranslate"><span class="pre">'scipy_options'</span></code> dictionary, and there should not be a nested dictionary called options. Some of the methods have different parameters, so please check the parameters for the method you wish to use, e.g., for method = ‘highs-ipm’. Also, note that the ‘integrality’ and ‘bounds’ options should never be specified within <code class="docutils literal notranslate"><span class="pre">'scipy_options'</span></code> and should instead be specified using CVXPY.</p></li>
-<li><p>The main advantage of this solver is its ability to use the <a class="reference external" href="https://highs.dev/">HiGHS</a> LP and MIP solvers, which are coded in C++. However, these require versions of SciPy larger than 1.6.1 and 1.9.0, respectively. To use the <a class="reference external" href="https://highs.dev/">HiGHS</a> LP solvers, simply set the method parameter to ‘highs-ds’ (for dual-simplex), ‘highs-ipm’ (for interior-point method) or ‘highs’ (which will choose either ‘highs-ds’ or ‘highs-ipm’ for you). To use the <a class="reference external" href="https://highs.dev/">HiGHS</a> MIP solver, leave the method parameter unspecified or set it explicitly to ‘highs’.</p></li>
+<li><p>The main advantage of this solver is its ability to use the <a class="reference external" href="https://highs.dev/">HiGHS</a> LP and MIP solvers, which are coded in C++. CVXPY uses these by default: the default LP method is <code class="docutils literal notranslate"><span class="pre">highs</span></code>, and mixed-integer LPs are solved with <code class="docutils literal notranslate"><span class="pre">highs</span></code> as well. You can choose a specific LP algorithm by setting the method parameter to ‘highs-ds’ (dual-simplex), ‘highs-ipm’ (interior-point) or leaving it at ‘highs’ (which picks a default HiGHS algorithm).</p></li>
 </ul>
 </details>
 <details class="info admonition">
@@ -2436,7 +2467,7 @@ command. For all controls see <a class="reference external" href="https://www.fi
 <dt><code class="docutils literal notranslate"><span class="pre">'eps_rel'</span></code></dt><dd><p>relative accuracy (default: 1e-9).</p>
 </dd>
 </dl>
-<p>For others see <a class="reference external" href="https://predict-epfl.github.io/piqp/interfaces/settings">PIQP documentation</a>.</p>
+<p>For others see <a class="reference external" href="https://predict-epfl.github.io/piqp/api/settings">PIQP documentation</a>.</p>
 </details>
 <details class="info admonition">
 <summary class="admonition-title"><a class="reference external" href="https://highs.dev/">HIGHS</a> options:</summary><p>All options of HiGHS solver can be specified within the <code class="docutils literal notranslate"><span class="pre">solve</span></code> command directly as keyword arguments. For example <cite>solve(solver=cp.HIGHS, presolve=”off”)</cite> would switch of the HiGHS presolver.</p>
@@ -2621,14 +2652,14 @@ will be the same as the class variable <code class="docutils literal notranslate
     </div>
     
     
-    <script id="__config" type="application/json">{"base": "../..", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
+    <script id="__config" type="application/json">{"base": "../..", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.10", "version": "https://www.cvxpy.org/version/1.10"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
     
       
         <script src="../../_static/jquery.js?v=5d32c60e"></script>
         <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-        <script src="../../_static/sphinx_immaterial_theme.32136f45f91ae6956.min.js?v=a7a9472a"></script>
+        <script src="../../_static/sphinx_immaterial_theme.ce3f826234c1e494c.min.js?v=6917d573"></script>
         <script src="../../_static/tabs.js?v=3ee01567"></script>
-        <script src="../../_static/design-tabs.js?v=f930bc37"></script>
+        <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../_static/design-tabs.js?v=fcb327ea"></script>
         <script id="MathJax-script" src="../../_static/mathjax/tex-mml-chtml.js"></script>
         <script src="https://cdn.datatables.net/2.1.8/js/dataTables.js"></script>
     

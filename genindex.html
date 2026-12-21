@@ -38,9 +38,9 @@
         <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
       
     
-        <link rel="stylesheet" type="text/css" href="_static/sphinx_immaterial_theme.74c816e3f9967dd6e.min.css?v=6cfe2491" />
+        <link rel="stylesheet" type="text/css" href="_static/sphinx_immaterial_theme.6efbe22605a23fcd6.min.css?v=b2ceb110" />
         <link rel="stylesheet" type="text/css" href="_static/tabs.css?v=4c969af8" />
-        <link rel="stylesheet" type="text/css" href="_static/sphinx-design.min.css?v=95c83b7e" />
+        <link rel="stylesheet" type="text/css" href="_static/sphinx-design.min.css?v=6a604523" />
         <link rel="stylesheet" type="text/css" href="_static/css/styling.css?v=84aacf86" />
         <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/2.1.8/css/dataTables.dataTables.css" />
     <script>__md_scope=new URL(".",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
@@ -826,6 +826,8 @@
       </ul></li>
       <li><a href="api_reference/cvxpy.atoms.affine.html#cvxpy.atoms.affine.add_expr.AddExpression">AddExpression (class in cvxpy.atoms.affine.add_expr)</a>
 </li>
+      <li><a href="api_reference/cvxpy.atoms.html#cvxpy.atoms.affine.affine_atom.AffAtom">AffAtom (class in cvxpy.atoms.affine.affine_atom)</a>
+</li>
       <li><a href="api_reference/cvxpy.reductions.dcp2cone.html#cvxpy.reductions.dcp2cone.cone_matrix_stuffing.DirectConeExtras.alpha">alpha (cvxpy.reductions.dcp2cone.cone_matrix_stuffing.DirectConeExtras attribute)</a>
 </li>
       <li><a href="api_reference/cvxpy.reductions.dcp2cone.html#cvxpy.reductions.dcp2cone.cone_matrix_stuffing.DirectConeExtras.alphas">alphas (cvxpy.reductions.dcp2cone.cone_matrix_stuffing.DirectConeExtras attribute)</a>
@@ -882,12 +884,14 @@
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api_reference/cvxpy.problems.html#cvxpy.Problem.backward">backward() (cvxpy.Problem method)</a>
 </li>
-      <li><a href="api_reference/cvxpy.atoms.affine.html#cvxpy.bmat">bmat() (in module cvxpy)</a>
+      <li><a href="api_reference/cvxpy.atoms.affine.html#cvxpy.block">block() (in module cvxpy)</a>
 </li>
-      <li><a href="api_reference/cvxpy.atoms.affine.html#cvxpy.broadcast_to">broadcast_to (class in cvxpy)</a>
+      <li><a href="api_reference/cvxpy.atoms.affine.html#cvxpy.bmat">bmat() (in module cvxpy)</a>
 </li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api_reference/cvxpy.atoms.affine.html#cvxpy.broadcast_to">broadcast_to (class in cvxpy)</a>
+</li>
       <li>
     built-in function
 
@@ -929,16 +933,18 @@
 </li>
       <li><a href="api_reference/cvxpy.reductions.dcp2cone.html#cvxpy.reductions.dcp2cone.cone_matrix_stuffing.ConeMatrixStuffing">ConeMatrixStuffing (class in cvxpy.reductions.dcp2cone.cone_matrix_stuffing)</a>
 </li>
+      <li><a href="api_reference/cvxpy.reductions.dcp2cone.html#cvxpy.reductions.dcp2cone.cone_matrix_stuffing.ConeProg">ConeProg (class in cvxpy.reductions.dcp2cone.cone_matrix_stuffing)</a>
+</li>
       <li><a href="api_reference/cvxpy.atoms.affine.html#cvxpy.conj">conj (class in cvxpy)</a>
 </li>
       <li><a href="api_reference/cvxpy.expressions.html#cvxpy.expressions.constants.Constant">Constant (class in cvxpy.expressions.constants)</a>
 </li>
       <li><a href="api_reference/cvxpy.problems.html#cvxpy.Problem.constants">constants() (cvxpy.Problem method)</a>
 </li>
-      <li><a href="api_reference/cvxpy.reductions.dcp2cone.html#cvxpy.reductions.dcp2cone.cone_matrix_stuffing.DirectCone.constr_id">constr_id (cvxpy.reductions.dcp2cone.cone_matrix_stuffing.DirectCone attribute)</a>
-</li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api_reference/cvxpy.reductions.dcp2cone.html#cvxpy.reductions.dcp2cone.cone_matrix_stuffing.DirectCone.constr_id">constr_id (cvxpy.reductions.dcp2cone.cone_matrix_stuffing.DirectCone attribute)</a>
+</li>
       <li><a href="api_reference/cvxpy.constraints.html#cvxpy.constraints.constraint.Constraint">Constraint (class in cvxpy.constraints.constraint)</a>
 </li>
       <li><a href="api_reference/cvxpy.problems.html#cvxpy.Problem.constraints">constraints (cvxpy.Problem property)</a>
@@ -1106,8 +1112,16 @@
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api_reference/cvxpy.atoms.other_atoms.html#cvxpy.atoms.harmonic_mean.harmonic_mean">harmonic_mean() (in module cvxpy.atoms.harmonic_mean)</a>
 </li>
+      <li><a href="api_reference/cvxpy.reductions.dcp2cone.html#cvxpy.reductions.dcp2cone.cone_matrix_stuffing.ConeProg.has_quad_obj">has_quad_obj (cvxpy.reductions.dcp2cone.cone_matrix_stuffing.ConeProg property)</a>
+
+      <ul>
+        <li><a href="api_reference/cvxpy.reductions.dcp2cone.html#cvxpy.reductions.dcp2cone.cone_matrix_stuffing.ParamConeProg.has_quad_obj">(cvxpy.reductions.dcp2cone.cone_matrix_stuffing.ParamConeProg property)</a>
+</li>
+      </ul></li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api_reference/cvxpy.atoms.affine.html#cvxpy.atoms.affine.wraps.hermitian_wrap">hermitian_wrap (class in cvxpy.atoms.affine.wraps)</a>
+</li>
       <li><a href="api_reference/cvxpy.atoms.affine.html#cvxpy.hstack">hstack() (in module cvxpy)</a>
 </li>
       <li><a href="api_reference/cvxpy.atoms.elementwise.html#cvxpy.huber">huber (class in cvxpy)</a>
@@ -1242,7 +1256,7 @@
 </li>
       <li><a href="api_reference/cvxpy.expressions.html#cvxpy.expressions.expression.Expression.is_log_log_convex">is_log_log_convex() (cvxpy.expressions.expression.Expression method)</a>
 </li>
-      <li><a href="api_reference/cvxpy.reductions.dcp2cone.html#cvxpy.reductions.dcp2cone.cone_matrix_stuffing.ParamConeProg.is_mixed_integer">is_mixed_integer() (cvxpy.reductions.dcp2cone.cone_matrix_stuffing.ParamConeProg method)</a>
+      <li><a href="api_reference/cvxpy.reductions.dcp2cone.html#cvxpy.reductions.dcp2cone.cone_matrix_stuffing.ConeProg.is_mixed_integer">is_mixed_integer() (cvxpy.reductions.dcp2cone.cone_matrix_stuffing.ConeProg method)</a>
 </li>
       <li><a href="api_reference/cvxpy.expressions.html#cvxpy.expressions.expression.Expression.is_nonneg">is_nonneg() (cvxpy.expressions.expression.Expression method)</a>
 </li>
@@ -1438,6 +1452,8 @@
 </li>
       <li><a href="api_reference/cvxpy.atoms.elementwise.html#cvxpy.logic.Or">Or (class in cvxpy.logic)</a>
 </li>
+      <li><a href="api_reference/cvxpy.reductions.dcp2cone.html#cvxpy.reductions.dcp2cone.cone_matrix_stuffing.order_cone_constraints">order_cone_constraints() (in module cvxpy.reductions.dcp2cone.cone_matrix_stuffing)</a>
+</li>
       <li><a href="api_reference/cvxpy.atoms.affine.html#cvxpy.outer">outer() (in module cvxpy)</a>
 </li>
   </ul></td>
@@ -1486,7 +1502,7 @@
 </li>
       <li><a href="api_reference/cvxpy.atoms.affine.html#cvxpy.permute_dims">permute_dims (class in cvxpy)</a>
 </li>
-      <li><a href="api_reference/cvxpy.atoms.other_atoms.html#cvxpy.atoms.perspective.perspective">perspective (class in cvxpy.atoms.perspective)</a>
+      <li><a href="api_reference/cvxpy.atoms.other_atoms.html#cvxpy.atoms.perspective.perspective">perspective() (in module cvxpy.atoms.perspective)</a>
 </li>
       <li><a href="api_reference/cvxpy.atoms.other_atoms.html#cvxpy.atoms.pf_eigenvalue.pf_eigenvalue">pf_eigenvalue (class in cvxpy.atoms.pf_eigenvalue)</a>
 </li>
@@ -1556,9 +1572,13 @@
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api_reference/cvxpy.atoms.other_atoms.html#cvxpy.atoms.quad_form.quad_form">quad_form() (in module cvxpy.atoms.quad_form)</a>
 </li>
+      <li><a href="api_reference/cvxpy.atoms.other_atoms.html#cvxpy.atoms.quad_over_lin.quad_over_lin">quad_over_lin (class in cvxpy.atoms.quad_over_lin)</a>
+</li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
-      <li><a href="api_reference/cvxpy.atoms.other_atoms.html#cvxpy.atoms.quad_over_lin.quad_over_lin">quad_over_lin (class in cvxpy.atoms.quad_over_lin)</a>
+      <li><a href="api_reference/cvxpy.atoms.other_atoms.html#cvxpy.quantum_cond_entr">quantum_cond_entr() (in module cvxpy)</a>
+</li>
+      <li><a href="api_reference/cvxpy.atoms.other_atoms.html#cvxpy.quantum_rel_entr">quantum_rel_entr (class in cvxpy)</a>
 </li>
   </ul></td>
 </tr></table>
@@ -1650,6 +1670,8 @@
 </li>
       <li><a href="api_reference/cvxpy.problems.html#cvxpy.problems.problem.SizeMetrics">SizeMetrics (class in cvxpy.problems.problem)</a>
 </li>
+      <li><a href="api_reference/cvxpy.atoms.affine.html#cvxpy.atoms.affine.wraps.skew_symmetric_wrap">skew_symmetric_wrap (class in cvxpy.atoms.affine.wraps)</a>
+</li>
       <li><a href="api_reference/cvxpy.reductions.back_end.html#cvxpy.reductions.cone2cone.affine2direct.Slacks">Slacks (class in cvxpy.reductions.cone2cone.affine2direct)</a>
 </li>
       <li><a href="api_reference/cvxpy.constraints.html#cvxpy.constraints.second_order.SOC">SOC (class in cvxpy.constraints.second_order)</a>
@@ -1689,9 +1711,9 @@
 </li>
       <li><a href="api_reference/cvxpy.reductions.html#cvxpy.reductions.solvers.solving_chain.SolvingChain">SolvingChain (class in cvxpy.reductions.solvers.solving_chain)</a>
 </li>
-      <li><a href="api_reference/cvxpy.reductions.dcp2cone.html#cvxpy.reductions.dcp2cone.cone_matrix_stuffing.ParamConeProg.split_adjoint">split_adjoint() (cvxpy.reductions.dcp2cone.cone_matrix_stuffing.ParamConeProg method)</a>
+      <li><a href="api_reference/cvxpy.reductions.dcp2cone.html#cvxpy.reductions.dcp2cone.cone_matrix_stuffing.ConeProg.split_adjoint">split_adjoint() (cvxpy.reductions.dcp2cone.cone_matrix_stuffing.ConeProg method)</a>
 </li>
-      <li><a href="api_reference/cvxpy.reductions.dcp2cone.html#cvxpy.reductions.dcp2cone.cone_matrix_stuffing.ParamConeProg.split_solution">split_solution() (cvxpy.reductions.dcp2cone.cone_matrix_stuffing.ParamConeProg method)</a>
+      <li><a href="api_reference/cvxpy.reductions.dcp2cone.html#cvxpy.reductions.dcp2cone.cone_matrix_stuffing.ConeProg.split_solution">split_solution() (cvxpy.reductions.dcp2cone.cone_matrix_stuffing.ConeProg method)</a>
 </li>
       <li><a href="api_reference/cvxpy.atoms.elementwise.html#cvxpy.sqrt">sqrt() (in module cvxpy)</a>
 </li>
@@ -1722,6 +1744,8 @@
       <li><a href="api_reference/cvxpy.atoms.other_atoms.html#cvxpy.atoms.suppfunc.SuppFuncAtom">SuppFuncAtom (class in cvxpy.atoms.suppfunc)</a>
 </li>
       <li><a href="api_reference/cvxpy.atoms.affine.html#cvxpy.swapaxes">swapaxes (class in cvxpy)</a>
+</li>
+      <li><a href="api_reference/cvxpy.atoms.affine.html#cvxpy.atoms.affine.wraps.symmetric_wrap">symmetric_wrap (class in cvxpy.atoms.affine.wraps)</a>
 </li>
   </ul></td>
 </tr></table>
@@ -1894,6 +1918,14 @@
       <li><a href="api_reference/cvxpy.transforms.html#cvxpy.transforms.scalarize.weighted_sum">weighted_sum() (cvxpy.transforms.scalarize method)</a>
 </li>
   </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api_reference/cvxpy.reductions.dcp2cone.html#cvxpy.reductions.dcp2cone.cone_matrix_stuffing.ConeProg.with_row_layout">with_row_layout() (cvxpy.reductions.dcp2cone.cone_matrix_stuffing.ConeProg method)</a>
+
+      <ul>
+        <li><a href="api_reference/cvxpy.reductions.dcp2cone.html#cvxpy.reductions.dcp2cone.cone_matrix_stuffing.ParamConeProg.with_row_layout">(cvxpy.reductions.dcp2cone.cone_matrix_stuffing.ParamConeProg method)</a>
+</li>
+      </ul></li>
+  </ul></td>
 </tr></table>
 
 <h2 id="X">X</h2>
@@ -2009,14 +2041,14 @@
     </div>
     
     
-    <script id="__config" type="application/json">{"base": ".", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
+    <script id="__config" type="application/json">{"base": ".", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.10", "version": "https://www.cvxpy.org/version/1.10"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
     
       
         <script src="_static/jquery.js?v=5d32c60e"></script>
         <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-        <script src="_static/sphinx_immaterial_theme.32136f45f91ae6956.min.js?v=a7a9472a"></script>
+        <script src="_static/sphinx_immaterial_theme.ce3f826234c1e494c.min.js?v=6917d573"></script>
         <script src="_static/tabs.js?v=3ee01567"></script>
-        <script src="_static/design-tabs.js?v=f930bc37"></script>
+        <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="_static/design-tabs.js?v=fcb327ea"></script>
         <script src="https://cdn.datatables.net/2.1.8/js/dataTables.js"></script>
     
   </body>

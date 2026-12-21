@@ -38,9 +38,9 @@
         <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
       
     
-        <link rel="stylesheet" type="text/css" href="../../../../_static/sphinx_immaterial_theme.74c816e3f9967dd6e.min.css?v=6cfe2491" />
+        <link rel="stylesheet" type="text/css" href="../../../../_static/sphinx_immaterial_theme.6efbe22605a23fcd6.min.css?v=b2ceb110" />
         <link rel="stylesheet" type="text/css" href="../../../../_static/tabs.css?v=4c969af8" />
-        <link rel="stylesheet" type="text/css" href="../../../../_static/sphinx-design.min.css?v=95c83b7e" />
+        <link rel="stylesheet" type="text/css" href="../../../../_static/sphinx-design.min.css?v=6a604523" />
         <link rel="stylesheet" type="text/css" href="../../../../_static/css/styling.css?v=84aacf86" />
         <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/2.1.8/css/dataTables.dataTables.css" />
     <script>__md_scope=new URL("../../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
@@ -720,6 +720,7 @@
 <h1>Source code for cvxpy.reductions.solvers.solving_chain</h1><div class="highlight"><pre>
 <span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
@@ -742,6 +743,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.cone2cone.exact</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExactCone2Cone</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.cone2cone.extract_direct_cones</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExtractDirectCones</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.cone2cone.soc_dim3</span><span class="w"> </span><span class="kn">import</span> <span class="n">SOCDim3</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.cone_format</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConeFormat</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.cvx_attr2constr</span><span class="w"> </span><span class="kn">import</span> <span class="n">CvxAttr2Constr</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.dcp2cone.cone_matrix_stuffing</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConeMatrixStuffing</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.dcp2cone.dcp2cone</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dcp2Cone</span>
@@ -752,11 +754,18 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.eliminate_zero_sized</span><span class="w"> </span><span class="kn">import</span> <span class="n">EliminateZeroSized</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.eval_params</span><span class="w"> </span><span class="kn">import</span> <span class="n">EvalParams</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.flip_objective</span><span class="w"> </span><span class="kn">import</span> <span class="n">FlipObjective</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.fold_callback_params</span><span class="w"> </span><span class="kn">import</span> <span class="n">CallbackParamFold</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.matrix_stuffing</span><span class="w"> </span><span class="kn">import</span> <span class="n">_has_parametric_bounds</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.reduction</span><span class="w"> </span><span class="kn">import</span> <span class="n">Reduction</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.solvers</span><span class="w"> </span><span class="kn">import</span> <span class="n">defines</span> <span class="k">as</span> <span class="n">slv_def</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.solvers.constant_solver</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConstantSolver</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.solvers.qp_solvers.qp_solver</span><span class="w"> </span><span class="kn">import</span> <span class="n">QpSolver</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.reductions.solvers.solver</span><span class="w"> </span><span class="kn">import</span> <span class="n">Solver</span><span class="p">,</span> <span class="n">expand_cones</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.settings</span><span class="w"> </span><span class="kn">import</span> <span class="n">COO_CANON_BACKEND</span><span class="p">,</span> <span class="n">DPP_PARAM_THRESHOLD</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.settings</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">COO_CANON_BACKEND</span><span class="p">,</span>
+    <span class="n">DIFFENGINE_CANON_BACKEND</span><span class="p">,</span>
+    <span class="n">DPP_PARAM_THRESHOLD</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.utilities.solver_context</span><span class="w"> </span><span class="kn">import</span> <span class="n">SolverInfo</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cvxpy.utilities.warn</span><span class="w"> </span><span class="kn">import</span> <span class="n">warn</span>
 
@@ -823,6 +832,30 @@
     <span class="p">)</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_diffengine_eligible</span><span class="p">(</span><span class="n">problem</span><span class="p">,</span> <span class="n">gp</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span> <span class="n">solver_instance</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether the DIFFENGINE backend can canonicalize this problem at all.</span>
+
+<span class="sd">    * ``gp``: ``Dgp2Dcp`` introduces parameters after ``EvalParams`` has run.</span>
+<span class="sd">    * ndim &gt; 2: the engine represents every expression as a 2-D matrix.</span>
+<span class="sd">    * parametric bounds: ``EvalParams`` does not substitute variable bounds.</span>
+<span class="sd">    * complex: ``CallbackParamFold`` cannot fold a complex-valued subtree into</span>
+<span class="sd">      a (real) ``CallbackParam``.</span>
+<span class="sd">    * ``DIR_CONE_KINDS``: ``ExtractDirectCones`` only acts on a</span>
+<span class="sd">      ``ParamConeProg``, so the solver would lose its direct cones.</span>
+<span class="sd">    * ``REQUIRES_PARAM_TENSORS``: diffcp reads the parameter tensors, which a</span>
+<span class="sd">      re-extracted program lacks.</span>
+<span class="sd">    * ``_supports_diffengine``: an atom has no converter, or its canonicalizer</span>
+<span class="sd">      consumes parameter values.</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="p">(</span><span class="ow">not</span> <span class="n">gp</span>
+            <span class="ow">and</span> <span class="ow">not</span> <span class="n">complex2real</span><span class="o">.</span><span class="n">accepts</span><span class="p">(</span><span class="n">problem</span><span class="p">)</span>
+            <span class="ow">and</span> <span class="n">problem</span><span class="o">.</span><span class="n">_max_ndim</span><span class="p">()</span> <span class="o">&lt;=</span> <span class="mi">2</span>
+            <span class="ow">and</span> <span class="ow">not</span> <span class="n">_has_parametric_bounds</span><span class="p">(</span><span class="n">problem</span><span class="o">.</span><span class="n">variables</span><span class="p">())</span>
+            <span class="ow">and</span> <span class="ow">not</span> <span class="n">solver_instance</span><span class="o">.</span><span class="n">DIR_CONE_KINDS</span>
+            <span class="ow">and</span> <span class="ow">not</span> <span class="n">solver_instance</span><span class="o">.</span><span class="n">REQUIRES_PARAM_TENSORS</span>
+            <span class="ow">and</span> <span class="n">problem</span><span class="o">.</span><span class="n">_supports_diffengine</span><span class="p">())</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_build_solving_chain</span><span class="p">(</span>
     <span class="n">problem</span><span class="p">:</span> <span class="n">Problem</span><span class="p">,</span>
     <span class="n">solver_instance</span><span class="p">:</span> <span class="n">Solver</span><span class="p">,</span>
@@ -832,6 +865,8 @@
     <span class="n">ignore_dpp</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">canon_backend</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">solver_opts</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">use_param_free_diffengine</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"SolvingChain"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Build a reduction chain for a specific solver.</span>
 
@@ -862,9 +897,16 @@
 <span class="sd">    ignore_dpp : bool</span>
 <span class="sd">        When True, treat DPP problems as non-DPP.</span>
 <span class="sd">    canon_backend : str, optional</span>
-<span class="sd">        Canonicalization backend ('CPP', 'SCIPY', or 'COO').</span>
+<span class="sd">        Canonicalization backend ('CPP', 'SCIPY', 'COO', or 'DIFFENGINE').</span>
+<span class="sd">        'DIFFENGINE' keeps parameters symbolic and re-evaluates them on each</span>
+<span class="sd">        solve. When neither this nor ``CVXPY_DEFAULT_CANON_BACKEND`` is set,</span>
+<span class="sd">        non-DPP and ``ignore_dpp`` solves use 'DIFFENGINE' where it applies.</span>
+<span class="sd">        Naming a tensor backend instead bakes the parameter values in with</span>
+<span class="sd">        ``EvalParams``.</span>
 <span class="sd">    solver_opts : dict, optional</span>
 <span class="sd">        Solver-specific options.</span>
+<span class="sd">    use_param_free_diffengine : bool</span>
+<span class="sd">        Select DIFFENGINE automatically for eligible parameter-free solves.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
@@ -919,17 +961,46 @@
     <span class="c1"># so parametric P in constraints is NOT DPP-safe for the QP path.</span>
     <span class="n">quad_form_dpp</span> <span class="o">=</span> <span class="s1">'qp'</span> <span class="k">if</span> <span class="n">solver_instance</span><span class="o">.</span><span class="n">supports_quad_obj</span><span class="p">()</span> <span class="k">else</span> <span class="kc">None</span>
     <span class="n">is_dpp</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">is_dpp</span><span class="p">(</span><span class="n">dpp_context</span><span class="p">,</span> <span class="n">quad_form_dpp</span><span class="o">=</span><span class="n">quad_form_dpp</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">canon_backend</span> <span class="o">==</span> <span class="n">DIFFENGINE_CANON_BACKEND</span> <span class="ow">and</span> <span class="n">problem</span><span class="o">.</span><span class="n">_max_ndim</span><span class="p">()</span> <span class="o">&gt;</span> <span class="mi">2</span><span class="p">:</span>
+        <span class="c1"># Mirror the explicit-CPP treatment of N-D problems: the diff engine</span>
+        <span class="c1"># represents all expressions as 2-D matrices.</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"The </span><span class="si">{</span><span class="n">DIFFENGINE_CANON_BACKEND</span><span class="si">}</span><span class="s2"> backend cannot be used with "</span>
+            <span class="s2">"problems that have expressions of dimension greater than 2."</span><span class="p">)</span>
+
+    <span class="c1"># A backend named here or through CVXPY_DEFAULT_CANON_BACKEND opts out of</span>
+    <span class="c1"># the automatic DIFFENGINE selection below.</span>
+    <span class="n">requested_backend</span> <span class="o">=</span> <span class="p">(</span><span class="n">canon_backend</span> <span class="k">if</span> <span class="n">canon_backend</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+                         <span class="k">else</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'CVXPY_DEFAULT_CANON_BACKEND'</span><span class="p">))</span>
+
     <span class="k">if</span> <span class="n">ignore_dpp</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">is_dpp</span><span class="p">:</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">ignore_dpp</span> <span class="ow">and</span> <span class="n">enforce_dpp</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">DPPError</span><span class="p">(</span><span class="n">DPP_ERROR_MSG</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">ignore_dpp</span><span class="p">:</span>
             <span class="n">warn</span><span class="p">(</span><span class="n">DPP_ERROR_MSG</span><span class="p">)</span>
-        <span class="n">reductions</span> <span class="o">=</span> <span class="p">[</span><span class="n">EvalParams</span><span class="p">()]</span> <span class="o">+</span> <span class="n">reductions</span>
-    <span class="k">else</span><span class="p">:</span>
-        <span class="k">if</span> <span class="n">canon_backend</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="n">total_param_size</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">size</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">problem</span><span class="o">.</span><span class="n">parameters</span><span class="p">())</span>
-            <span class="k">if</span> <span class="n">total_param_size</span> <span class="o">&gt;=</span> <span class="n">DPP_PARAM_THRESHOLD</span><span class="p">:</span>
-                <span class="n">canon_backend</span> <span class="o">=</span> <span class="n">COO_CANON_BACKEND</span>
+        <span class="n">params</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">parameters</span><span class="p">()</span>
+        <span class="n">use_engine</span> <span class="o">=</span> <span class="n">requested_backend</span> <span class="ow">in</span> <span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">DIFFENGINE_CANON_BACKEND</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">requested_backend</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">any</span><span class="p">(</span>
+            <span class="n">p</span><span class="o">.</span><span class="n">sparse_idx</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">sp</span><span class="o">.</span><span class="n">issparse</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">value</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">params</span>
+        <span class="p">):</span>
+            <span class="c1"># Symbolic engine parameters need dense storage. EvalParams can</span>
+            <span class="c1"># substitute a sparse constant without allocating that dense block.</span>
+            <span class="n">use_engine</span> <span class="o">=</span> <span class="kc">False</span>
+        <span class="k">if</span> <span class="n">use_engine</span> <span class="ow">and</span> <span class="n">_diffengine_eligible</span><span class="p">(</span><span class="n">problem</span><span class="p">,</span> <span class="n">gp</span><span class="p">,</span> <span class="n">solver_instance</span><span class="p">):</span>
+            <span class="n">canon_backend</span> <span class="o">=</span> <span class="n">DIFFENGINE_CANON_BACKEND</span>
+            <span class="n">reductions</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">CallbackParamFold</span><span class="p">()</span> <span class="k">if</span> <span class="n">params</span> <span class="k">else</span> <span class="n">EvalParams</span><span class="p">())</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">reductions</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">EvalParams</span><span class="p">())</span>
+    <span class="k">elif</span> <span class="n">canon_backend</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">params</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">parameters</span><span class="p">()</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">use_param_free_diffengine</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">params</span> <span class="ow">and</span> <span class="n">requested_backend</span> <span class="ow">is</span> <span class="kc">None</span>
+                <span class="ow">and</span> <span class="n">_diffengine_eligible</span><span class="p">(</span><span class="n">problem</span><span class="p">,</span> <span class="n">gp</span><span class="p">,</span> <span class="n">solver_instance</span><span class="p">)):</span>
+            <span class="n">canon_backend</span> <span class="o">=</span> <span class="n">DIFFENGINE_CANON_BACKEND</span>
+        <span class="k">elif</span> <span class="nb">sum</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">size</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">params</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="n">DPP_PARAM_THRESHOLD</span><span class="p">:</span>
+            <span class="n">canon_backend</span> <span class="o">=</span> <span class="n">COO_CANON_BACKEND</span>
+        <span class="k">elif</span> <span class="n">params</span> <span class="ow">and</span> <span class="n">requested_backend</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">canon_backend</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">SCIPY_CANON_BACKEND</span>
 
     <span class="c1"># --- Canonicalization reductions (problem_form + solver_context) ---</span>
     <span class="n">use_quad</span> <span class="o">=</span> <span class="kc">True</span> <span class="k">if</span> <span class="n">solver_opts</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">solver_opts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'use_quad_obj'</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span>
@@ -939,30 +1010,55 @@
     <span class="n">is_qp_solver</span> <span class="o">=</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">solver_instance</span><span class="p">,</span> <span class="n">QpSolver</span><span class="p">)</span>
     <span class="n">quad_obj</span> <span class="o">=</span> <span class="p">(</span><span class="n">use_quad</span> <span class="ow">and</span> <span class="n">solver_instance</span><span class="o">.</span><span class="n">supports_quad_obj</span><span class="p">()</span>
                 <span class="ow">and</span> <span class="p">(</span><span class="n">is_qp_solver</span> <span class="ow">or</span> <span class="n">problem_form</span><span class="o">.</span><span class="n">has_quadratic_objective</span><span class="p">()))</span>
+    <span class="n">reductions</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">_cone_matrix_stuffing_reductions</span><span class="p">(</span>
+        <span class="n">problem_form</span><span class="p">,</span>
+        <span class="n">solver_context</span><span class="p">,</span>
+        <span class="n">quad_obj</span><span class="o">=</span><span class="n">quad_obj</span><span class="p">,</span>
+        <span class="n">reduce_bounds</span><span class="o">=</span><span class="ow">not</span> <span class="n">solver_instance</span><span class="o">.</span><span class="n">BOUNDED_VARIABLES</span><span class="p">,</span>
+        <span class="n">canon_backend</span><span class="o">=</span><span class="n">canon_backend</span><span class="p">,</span>
+        <span class="n">soc_dim3_only</span><span class="o">=</span><span class="n">solver_instance</span><span class="o">.</span><span class="n">SOC_DIM3_ONLY</span><span class="p">,</span>
+    <span class="p">))</span>
+    <span class="k">if</span> <span class="n">dir_cone_kinds</span><span class="p">:</span>
+        <span class="n">reductions</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">ExtractDirectCones</span><span class="p">(</span><span class="n">solver_context</span><span class="o">=</span><span class="n">solver_context</span><span class="p">))</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">is_qp_solver</span><span class="p">:</span>
+        <span class="c1"># Reorder the stuffed constraint rows into the layout the solver's</span>
+        <span class="c1"># cone API expects, once, as a chain step rather than as a convention</span>
+        <span class="c1"># each interface has to remember. A no-op when the program is already</span>
+        <span class="c1"># formatted, which is what ExtractDirectCones leaves behind.</span>
+        <span class="n">reductions</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">ConeFormat</span><span class="p">(</span><span class="n">solver_instance</span><span class="p">))</span>
+    <span class="n">reductions</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">solver_instance</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">SolvingChain</span><span class="p">(</span><span class="n">reductions</span><span class="o">=</span><span class="n">reductions</span><span class="p">,</span> <span class="n">solver_context</span><span class="o">=</span><span class="n">solver_context</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_cone_matrix_stuffing_reductions</span><span class="p">(</span>
+    <span class="n">problem_form</span><span class="p">:</span> <span class="n">ProblemForm</span><span class="p">,</span>
+    <span class="n">solver_context</span><span class="p">:</span> <span class="n">SolverInfo</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">quad_obj</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+    <span class="n">reduce_bounds</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+    <span class="n">canon_backend</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">soc_dim3_only</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Reduction</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Build the cone reductions through matrix stuffing."""</span>
     <span class="n">cones</span> <span class="o">=</span> <span class="n">problem_form</span><span class="o">.</span><span class="n">cones</span><span class="p">(</span><span class="n">quad_obj</span><span class="o">=</span><span class="n">quad_obj</span><span class="p">)</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
-    <span class="n">cones</span><span class="p">,</span> <span class="n">exact_targets</span><span class="p">,</span> <span class="n">approx_targets</span> <span class="o">=</span> <span class="n">expand_cones</span><span class="p">(</span><span class="n">cones</span><span class="p">,</span> <span class="n">supported</span><span class="p">)</span>
+    <span class="n">cones</span><span class="p">,</span> <span class="n">exact_targets</span><span class="p">,</span> <span class="n">approx_targets</span> <span class="o">=</span> <span class="n">expand_cones</span><span class="p">(</span>
+        <span class="n">cones</span><span class="p">,</span> <span class="n">solver_context</span><span class="o">.</span><span class="n">solver_supported_constraints</span><span class="p">)</span>
 
-    <span class="n">reductions</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Dcp2Cone</span><span class="p">(</span><span class="n">quad_obj</span><span class="o">=</span><span class="n">quad_obj</span><span class="p">,</span> <span class="n">solver_context</span><span class="o">=</span><span class="n">solver_context</span><span class="p">))</span>
-
-    <span class="n">reductions</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-        <span class="n">CvxAttr2Constr</span><span class="p">(</span><span class="n">reduce_bounds</span><span class="o">=</span><span class="ow">not</span> <span class="n">solver_instance</span><span class="o">.</span><span class="n">BOUNDED_VARIABLES</span><span class="p">))</span>
-
+    <span class="n">reductions</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Reduction</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="n">Dcp2Cone</span><span class="p">(</span><span class="n">quad_obj</span><span class="o">=</span><span class="n">quad_obj</span><span class="p">,</span> <span class="n">solver_context</span><span class="o">=</span><span class="n">solver_context</span><span class="p">),</span>
+        <span class="n">CvxAttr2Constr</span><span class="p">(</span><span class="n">reduce_bounds</span><span class="o">=</span><span class="n">reduce_bounds</span><span class="p">),</span>
+    <span class="p">]</span>
     <span class="k">if</span> <span class="n">exact_targets</span><span class="p">:</span>
-        <span class="n">reductions</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">ExactCone2Cone</span><span class="p">(</span><span class="n">target_cones</span><span class="o">=</span><span class="n">exact_targets</span><span class="p">,</span>
-                                         <span class="n">solver_context</span><span class="o">=</span><span class="n">solver_context</span><span class="p">))</span>
+        <span class="n">reductions</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">ExactCone2Cone</span><span class="p">(</span>
+            <span class="n">target_cones</span><span class="o">=</span><span class="n">exact_targets</span><span class="p">,</span> <span class="n">solver_context</span><span class="o">=</span><span class="n">solver_context</span><span class="p">))</span>
     <span class="k">if</span> <span class="n">approx_targets</span><span class="p">:</span>
         <span class="n">reductions</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">ApproxCone2Cone</span><span class="p">(</span><span class="n">target_cones</span><span class="o">=</span><span class="n">approx_targets</span><span class="p">))</span>
     <span class="n">reductions</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">EliminateZeroSized</span><span class="p">())</span>
-
-    <span class="k">if</span> <span class="n">solver_instance</span><span class="o">.</span><span class="n">SOC_DIM3_ONLY</span> <span class="ow">and</span> <span class="n">SOC</span> <span class="ow">in</span> <span class="n">cones</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">soc_dim3_only</span> <span class="ow">and</span> <span class="n">SOC</span> <span class="ow">in</span> <span class="n">cones</span><span class="p">:</span>
         <span class="n">reductions</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">SOCDim3</span><span class="p">())</span>
-
-    <span class="n">reductions</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-        <span class="n">ConeMatrixStuffing</span><span class="p">(</span><span class="n">quad_obj</span><span class="o">=</span><span class="n">quad_obj</span><span class="p">,</span> <span class="n">canon_backend</span><span class="o">=</span><span class="n">canon_backend</span><span class="p">))</span>
-    <span class="k">if</span> <span class="n">dir_cone_kinds</span><span class="p">:</span>
-        <span class="n">reductions</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">ExtractDirectCones</span><span class="p">(</span><span class="n">solver_context</span><span class="o">=</span><span class="n">solver_context</span><span class="p">))</span>
-    <span class="n">reductions</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">solver_instance</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">SolvingChain</span><span class="p">(</span><span class="n">reductions</span><span class="o">=</span><span class="n">reductions</span><span class="p">,</span> <span class="n">solver_context</span><span class="o">=</span><span class="n">solver_context</span><span class="p">)</span>
+    <span class="n">reductions</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">ConeMatrixStuffing</span><span class="p">(</span>
+        <span class="n">quad_obj</span><span class="o">=</span><span class="n">quad_obj</span><span class="p">,</span> <span class="n">canon_backend</span><span class="o">=</span><span class="n">canon_backend</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">reductions</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_resolve_solver</span><span class="p">(</span>
@@ -1081,6 +1177,8 @@
     <span class="n">ignore_dpp</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">canon_backend</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">solver_opts</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">use_param_free_diffengine</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"SolvingChain"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Resolve a solver argument and build a solving chain.</span>
 
@@ -1107,6 +1205,8 @@
 <span class="sd">        Canonicalization backend (``'CPP'``, ``'SCIPY'``, or ``'COO'``).</span>
 <span class="sd">    solver_opts : dict or None</span>
 <span class="sd">        Solver-specific options.</span>
+<span class="sd">    use_param_free_diffengine : bool</span>
+<span class="sd">        Select DIFFENGINE automatically for eligible parameter-free solves.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
@@ -1130,6 +1230,7 @@
         <span class="n">ignore_dpp</span><span class="o">=</span><span class="n">ignore_dpp</span><span class="p">,</span>
         <span class="n">canon_backend</span><span class="o">=</span><span class="n">canon_backend</span><span class="p">,</span>
         <span class="n">solver_opts</span><span class="o">=</span><span class="n">solver_opts</span><span class="p">,</span>
+        <span class="n">use_param_free_diffengine</span><span class="o">=</span><span class="n">use_param_free_diffengine</span><span class="p">,</span>
     <span class="p">)</span>
 
 
@@ -1386,14 +1487,14 @@
     </div>
     
     
-    <script id="__config" type="application/json">{"base": "../../../..", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
+    <script id="__config" type="application/json">{"base": "../../../..", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.10", "version": "https://www.cvxpy.org/version/1.10"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
     
       
         <script src="../../../../_static/jquery.js?v=5d32c60e"></script>
         <script src="../../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-        <script src="../../../../_static/sphinx_immaterial_theme.32136f45f91ae6956.min.js?v=a7a9472a"></script>
+        <script src="../../../../_static/sphinx_immaterial_theme.ce3f826234c1e494c.min.js?v=6917d573"></script>
         <script src="../../../../_static/tabs.js?v=3ee01567"></script>
-        <script src="../../../../_static/design-tabs.js?v=f930bc37"></script>
+        <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../../../_static/design-tabs.js?v=fcb327ea"></script>
         <script src="https://cdn.datatables.net/2.1.8/js/dataTables.js"></script>
     
   </body>

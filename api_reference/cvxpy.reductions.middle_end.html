@@ -42,9 +42,9 @@
         <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
       
     
-        <link rel="stylesheet" type="text/css" href="../_static/sphinx_immaterial_theme.74c816e3f9967dd6e.min.css?v=6cfe2491" />
+        <link rel="stylesheet" type="text/css" href="../_static/sphinx_immaterial_theme.6efbe22605a23fcd6.min.css?v=b2ceb110" />
         <link rel="stylesheet" type="text/css" href="../_static/tabs.css?v=4c969af8" />
-        <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
+        <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
         <link rel="stylesheet" type="text/css" href="../_static/css/styling.css?v=84aacf86" />
         <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/2.1.8/css/dataTables.dataTables.css" />
     <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
@@ -4292,7 +4292,8 @@ split into real/imag parameter pairs during canonicalization; this
 method sets their values from the original complex parameter values.</p>
 <p>For Hermitian parameters, the imaginary part uses a compact
 representation (strict upper triangle only), so we extract those
-elements from the skew-symmetric imaginary part.</p>
+elements from the skew-symmetric imaginary part. Sparse parameters
+pass on only their stored entries.</p>
 </dd></dl>
 
 <dl class="py method objdesc">
@@ -4494,26 +4495,28 @@ this reduction can be used to convert geometric programs into convex form.</p>
 <p class="example rubric">Example</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">cvxpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cp</span>
 <span class="gp">&gt;&gt;&gt;</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">x1</span> <span class="o">=</span> <span class="n">cp</span><span class="o">.</span><span class="n">Variable</span><span class="p">(</span><span class="n">pos</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">x2</span> <span class="o">=</span> <span class="n">cp</span><span class="o">.</span><span class="n">Variable</span><span class="p">(</span><span class="n">pos</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">x3</span> <span class="o">=</span> <span class="n">cp</span><span class="o">.</span><span class="n">Variable</span><span class="p">(</span><span class="n">pos</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x_1</span> <span class="o">=</span> <span class="n">cp</span><span class="o">.</span><span class="n">Variable</span><span class="p">(</span><span class="n">pos</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s1">'x_1'</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x_2</span> <span class="o">=</span> <span class="n">cp</span><span class="o">.</span><span class="n">Variable</span><span class="p">(</span><span class="n">pos</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s1">'x_2'</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x_3</span> <span class="o">=</span> <span class="n">cp</span><span class="o">.</span><span class="n">Variable</span><span class="p">(</span><span class="n">pos</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s1">'x_3'</span><span class="p">)</span>
 <span class="gp">&gt;&gt;&gt;</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">monomial</span> <span class="o">=</span> <span class="mf">3.0</span> <span class="o">*</span> <span class="n">x_1</span><span class="o">**</span><span class="mf">0.4</span> <span class="o">*</span> <span class="n">x_2</span> <span class="o">**</span> <span class="mf">0.2</span> <span class="o">*</span> <span class="n">x_3</span> <span class="o">**</span> <span class="o">-</span><span class="mf">1.4</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">posynomial</span> <span class="o">=</span> <span class="n">monomial</span> <span class="o">+</span> <span class="mf">2.0</span> <span class="o">*</span> <span class="n">x_1</span> <span class="o">*</span> <span class="n">x_2</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">dgp_problem</span> <span class="o">=</span> <span class="n">cp</span><span class="o">.</span><span class="n">Problem</span><span class="p">(</span><span class="n">cp</span><span class="o">.</span><span class="n">Minimize</span><span class="p">(</span><span class="n">posynomial</span><span class="p">),</span> <span class="p">[</span><span class="n">monomial</span> <span class="o">==</span> <span class="mf">4.0</span><span class="p">])</span>
 <span class="gp">&gt;&gt;&gt;</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">dcp2cone</span> <span class="o">=</span> <span class="n">cvxpy</span><span class="o">.</span><span class="n">reductions</span><span class="o">.</span><span class="n">Dcp2Cone</span><span class="p">()</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">dcp2cone</span> <span class="o">=</span> <span class="n">cp</span><span class="o">.</span><span class="n">reductions</span><span class="o">.</span><span class="n">Dcp2Cone</span><span class="p">()</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="k">assert</span> <span class="ow">not</span> <span class="n">dcp2cone</span><span class="o">.</span><span class="n">accepts</span><span class="p">(</span><span class="n">dgp_problem</span><span class="p">)</span>
 <span class="gp">&gt;&gt;&gt;</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">gp2dcp</span> <span class="o">=</span> <span class="n">cvxpy</span><span class="o">.</span><span class="n">reductions</span><span class="o">.</span><span class="n">Dgp2Dcp</span><span class="p">(</span><span class="n">dgp_problem</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">gp2dcp</span> <span class="o">=</span> <span class="n">cp</span><span class="o">.</span><span class="n">reductions</span><span class="o">.</span><span class="n">Dgp2Dcp</span><span class="p">(</span><span class="n">dgp_problem</span><span class="p">)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">dcp_problem</span> <span class="o">=</span> <span class="n">gp2dcp</span><span class="o">.</span><span class="n">reduce</span><span class="p">()</span>
 <span class="gp">&gt;&gt;&gt;</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="k">assert</span> <span class="n">dcp2cone</span><span class="o">.</span><span class="n">accepts</span><span class="p">(</span><span class="n">dcp_problem</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">dcp_problem</span><span class="o">.</span><span class="n">solve</span><span class="p">()</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">_</span> <span class="o">=</span> <span class="n">dcp_problem</span><span class="o">.</span><span class="n">solve</span><span class="p">()</span>
 <span class="gp">&gt;&gt;&gt;</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">dgp_problem</span><span class="o">.</span><span class="n">unpack</span><span class="p">(</span><span class="n">gp2dcp</span><span class="o">.</span><span class="n">retrieve</span><span class="p">(</span><span class="n">dcp_problem</span><span class="o">.</span><span class="n">solution</span><span class="p">))</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="n">dgp_problem</span><span class="o">.</span><span class="n">value</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="n">dgp_problem</span><span class="o">.</span><span class="n">variables</span><span class="p">())</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">float</span><span class="p">(</span><span class="nb">round</span><span class="p">(</span><span class="n">dgp_problem</span><span class="o">.</span><span class="n">value</span><span class="p">,</span> <span class="mi">6</span><span class="p">))</span>
+<span class="go">4.0</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">dgp_problem</span><span class="o">.</span><span class="n">variables</span><span class="p">()</span>
+<span class="go">[Variable((), x_1, pos=True), Variable((), x_2, pos=True), Variable((), x_3, pos=True)]</span>
 </code></pre></div>
 </div>
 <dl class="py method objdesc">
@@ -4772,6 +4775,8 @@ Default: empty dict (no variables replaced).</p>
 <dt class="sig sig-object highlight py" id="cvxpy.reductions.flip_objective.FlipObjective.invert">
 <span class="sig-name descname"><span class="pre">invert</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.reductions.flip_objective.FlipObjective.invert.solution" title="cvxpy.reductions.flip_objective.FlipObjective.invert.solution (Python parameter) — A solution object."><span class="n"><span class="pre">solution</span></span></a></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#cvxpy.reductions.flip_objective.FlipObjective.invert.inverse_data" title="cvxpy.reductions.flip_objective.FlipObjective.invert.inverse_data (Python parameter) — The inverse data returned by an invocation to apply."><span class="n"><span class="pre">inverse_data</span></span></a></em></span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/cvxpy/reductions/flip_objective.html#FlipObjective.invert"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cvxpy.reductions.flip_objective.FlipObjective.invert" title="Link to this definition">¶</a></dt>
 <dd><p>Map the solution of the flipped problem to that of the original.</p>
+<p>The optimal value changes sign. The dual values retain the convention
+of the problem passed to the solver.</p>
 <dl class="field-list simple">
 <dt class="field-odd" id="cvxpy.reductions.flip_objective.FlipObjective.invert-parameters">Parameters<span class="colon">:</span><a class="headerlink" href="#cvxpy.reductions.flip_objective.FlipObjective.invert-parameters" title="Permalink to this headline">¶</a></dt>
 <dd class="field-odd"><dl class="simple api-field highlight">
@@ -4879,14 +4884,14 @@ Default: empty dict (no variables replaced).</p>
     </div>
     
     
-    <script id="__config" type="application/json">{"base": "..", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
+    <script id="__config" type="application/json">{"base": "..", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.10", "version": "https://www.cvxpy.org/version/1.10"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
     
       
         <script src="../_static/jquery.js?v=5d32c60e"></script>
         <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-        <script src="../_static/sphinx_immaterial_theme.32136f45f91ae6956.min.js?v=a7a9472a"></script>
+        <script src="../_static/sphinx_immaterial_theme.ce3f826234c1e494c.min.js?v=6917d573"></script>
         <script src="../_static/tabs.js?v=3ee01567"></script>
-        <script src="../_static/design-tabs.js?v=f930bc37"></script>
+        <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
         <script id="MathJax-script" src="../_static/mathjax/tex-mml-chtml.js"></script>
         <script src="https://cdn.datatables.net/2.1.8/js/dataTables.js"></script>
     

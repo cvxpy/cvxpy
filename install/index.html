@@ -42,9 +42,9 @@
         <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
       
     
-        <link rel="stylesheet" type="text/css" href="../_static/sphinx_immaterial_theme.74c816e3f9967dd6e.min.css?v=6cfe2491" />
+        <link rel="stylesheet" type="text/css" href="../_static/sphinx_immaterial_theme.6efbe22605a23fcd6.min.css?v=b2ceb110" />
         <link rel="stylesheet" type="text/css" href="../_static/tabs.css?v=4c969af8" />
-        <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
+        <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
         <link rel="stylesheet" type="text/css" href="../_static/css/styling.css?v=84aacf86" />
         <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/2.1.8/css/dataTables.dataTables.css" />
     <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
@@ -828,65 +828,65 @@ or a conda environment.</p>
 Instructions</div>
 <div class="tab-set docutils">
 <input checked="True" class="tab-input" id="tab-set--0-input--1" name="tab-set--0" type="radio" /><label class="tab-label" for="tab-set--0-input--1">pip</label><div class="tab-content docutils">
-<p class="sd-card-text">(Windows only) <a class="reference external" href="https://visualstudio.microsoft.com/thank-you-downloading-visual-studio/?sku=BuildTools&amp;rel=16">Download</a> the Visual Studio build tools for Python 3
+<p>(Windows only) <a class="reference external" href="https://visualstudio.microsoft.com/thank-you-downloading-visual-studio/?sku=BuildTools&amp;rel=16">Download</a> the Visual Studio build tools for Python 3
 (<a class="reference external" href="https://docs.google.com/presentation/d/e/2PACX-1vT-p04simYhorAdKstO9F1RK-k6npuyrKWliJ8Wy9uuQoQq_TiFdJA-DK3Kz0irkCEUlmNEH4JScbkwUflXv9c/pub?start=false&amp;loop=false&amp;delayms=3000&amp;resourcekey=0-HEezB2NFstz1GjKDkroJSQ&amp;slide=id.p1">instructions</a>).</p>
-<p class="sd-card-text">(macOS only) Install the Xcode command line tools.</p>
-<p class="sd-card-text">(optional) Create and activate a virtual environment.</p>
-<p class="sd-card-text">Install CVXPY using <a class="reference external" href="https://pip.pypa.io/">pip</a>:</p>
+<p>(macOS only) Install the Xcode command line tools.</p>
+<p>(optional) Create and activate a virtual environment.</p>
+<p>Install CVXPY using <a class="reference external" href="https://pip.pypa.io/">pip</a>:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><code><span class="n">pip</span> <span class="n">install</span> <span class="n">cvxpy</span>
 </code></pre></div>
 </div>
-<p class="sd-card-text">You can add solver names as “extras”; <cite>pip</cite> will then install the necessary
+<p>You can add solver names as “extras”; <cite>pip</cite> will then install the necessary
 additional Python packages.</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><code><span class="n">pip</span> <span class="n">install</span> <span class="s2">"cvxpy[CBC,CVXOPT,GLOP,GLPK,GUROBI,MOREAU,MOSEK,PDLP,SCIP,XPRESS,KNITRO]"</span>
 </code></pre></div>
 </div>
 </div>
 <input class="tab-input" id="tab-set--0-input--2" name="tab-set--0" type="radio" /><label class="tab-label" for="tab-set--0-input--2">conda</label><div class="tab-content docutils">
-<p class="sd-card-text"><a class="reference external" href="https://docs.conda.io/en/latest/">conda</a> is a system for package and environment management.</p>
-<p class="sd-card-text">(Windows only) Download the <a class="reference external" href="https://visualstudio.microsoft.com/thank-you-downloading-visual-studio/?sku=BuildTools&amp;rel=16">Visual Studio build tools for Python 3</a>.</p>
+<p><a class="reference external" href="https://docs.conda.io/en/latest/">conda</a> is a system for package and environment management.</p>
+<p>(Windows only) Download the <a class="reference external" href="https://visualstudio.microsoft.com/thank-you-downloading-visual-studio/?sku=BuildTools&amp;rel=16">Visual Studio build tools for Python 3</a>.</p>
 <ol class="arabic simple">
-<li><p class="sd-card-text">Install <a class="reference external" href="https://docs.conda.io/en/latest/">conda</a>.</p></li>
+<li><p>Install <a class="reference external" href="https://docs.conda.io/en/latest/">conda</a>.</p></li>
 </ol>
-<p class="sd-card-text">2. Create a new conda environment,</p>
+<p>2. Create a new conda environment,</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><code><span class="n">conda</span> <span class="n">create</span> <span class="o">--</span><span class="n">name</span> <span class="n">cvxpy_env</span>
 <span class="n">conda</span> <span class="n">activate</span> <span class="n">cvxpy_env</span>
 </code></pre></div>
 </div>
-<p class="sd-card-text">or activate an existing one</p>
-<p class="sd-card-text">3. Install <code class="docutils literal notranslate"><span class="pre">cvxpy</span></code> from <a class="reference external" href="https://conda-forge.org/">conda-forge</a></p>
+<p>or activate an existing one</p>
+<p>3. Install <code class="docutils literal notranslate"><span class="pre">cvxpy</span></code> from <a class="reference external" href="https://conda-forge.org/">conda-forge</a></p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><code><span class="n">conda</span> <span class="n">install</span> <span class="o">-</span><span class="n">c</span> <span class="n">conda</span><span class="o">-</span><span class="n">forge</span> <span class="n">cvxpy</span>
 </code></pre></div>
 </div>
 </div>
 <input class="tab-input" id="tab-set--0-input--3" name="tab-set--0" type="radio" /><label class="tab-label" for="tab-set--0-input--3">Install from source</label><div class="tab-content docutils">
-<p class="sd-card-text">We strongly recommend using a fresh virtual environment (virtualenv or conda) when installing CVXPY from source.</p>
-<p class="sd-card-text">CVXPY has the following dependencies:</p>
+<p>We strongly recommend using a fresh virtual environment (virtualenv or conda) when installing CVXPY from source.</p>
+<p>CVXPY has the following dependencies:</p>
 <ul class="simple">
-<li><p class="sd-card-text">Python &gt;= 3.11</p></li>
-<li><p class="sd-card-text"><a class="reference external" href="https://osqp.org/">OSQP</a> &gt;= 0.6.2</p></li>
-<li><p class="sd-card-text"><a class="reference external" href="https://oxfordcontrol.github.io/ClarabelDocs/">CLARABEL</a> &gt;= 0.6.0</p></li>
-<li><p class="sd-card-text"><a class="reference external" href="https://github.com/cvxgrp/scs">SCS</a> &gt;= 3.2.4.post1</p></li>
-<li><p class="sd-card-text"><a class="reference external" href="https://www.numpy.org/">NumPy</a> &gt;= 2.0.0</p></li>
-<li><p class="sd-card-text"><a class="reference external" href="https://www.scipy.org/">SciPy</a> &gt;= 1.13.0</p></li>
+<li><p>Python &gt;= 3.11</p></li>
+<li><p><a class="reference external" href="https://osqp.org/">OSQP</a> &gt;= 0.6.2</p></li>
+<li><p><a class="reference external" href="https://oxfordcontrol.github.io/ClarabelDocs/">CLARABEL</a> &gt;= 0.6.0</p></li>
+<li><p><a class="reference external" href="https://github.com/cvxgrp/scs">SCS</a> &gt;= 3.2.4.post1</p></li>
+<li><p><a class="reference external" href="https://www.numpy.org/">NumPy</a> &gt;= 2.0.0</p></li>
+<li><p><a class="reference external" href="https://www.scipy.org/">SciPy</a> &gt;= 1.13.0</p></li>
 </ul>
-<p class="sd-card-text">All required packages are installed automatically alongside CVXPY.</p>
-<p class="sd-card-text">Perform the following steps to install CVXPY from source:</p>
+<p>All required packages are installed automatically alongside CVXPY.</p>
+<p>Perform the following steps to install CVXPY from source:</p>
 <ol class="arabic simple">
-<li><p class="sd-card-text">Clone the official <a class="reference external" href="https://github.com/cvxpy/cvxpy">CVXPY git repository</a>, or a newly minted fork of the CVXPY repository.</p></li>
-<li><p class="sd-card-text">Navigate to the top-level of the cloned directory.</p></li>
+<li><p>Clone the official <a class="reference external" href="https://github.com/cvxpy/cvxpy">CVXPY git repository</a>, or a newly minted fork of the CVXPY repository.</p></li>
+<li><p>Navigate to the top-level of the cloned directory.</p></li>
 </ol>
-<p class="sd-card-text">3. If you want to use CVXPY with editable source code, run</p>
+<p>3. If you want to use CVXPY with editable source code, run</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><code><span class="n">pip</span> <span class="n">install</span> <span class="o">-</span><span class="n">e</span> <span class="o">.</span>
 </code></pre></div>
 </div>
-<p class="sd-card-text">otherwise, run</p>
+<p>otherwise, run</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><code><span class="n">pip</span> <span class="n">install</span> <span class="o">.</span>
 </code></pre></div>
 </div>
 </div>
 <input class="tab-input" id="tab-set--0-input--4" name="tab-set--0" type="radio" /><label class="tab-label" for="tab-set--0-input--4">Using Codespaces</label><div class="tab-content docutils">
-<p class="sd-card-text">We provide support for <a class="reference external" href="https://github.com/features/codespaces">GitHub Codespaces</a> with
+<p>We provide support for <a class="reference external" href="https://github.com/features/codespaces">GitHub Codespaces</a> with
 preconfigured environments for CVXPY development via <a class="reference external" href="https://containers.dev/">devcontainers</a>.
 To get started, click the “Code” button on the CVXPY repository and select “Open with Codespaces”.</p>
 </div>
@@ -999,8 +999,8 @@ See the <a class="reference external" href="https://github.com/SCIP-Interfaces/P
 This requires the <a class="reference external" href="https://www.scipy.org/">SciPy</a> package in Python, which should already be installed, as it is a requirement for CVXPY.
 <a class="reference external" href="https://www.scipy.org/">SciPy</a>’s “interior-point” and “revised-simplex” implementations are written in Python and are always available.
 However, the main advantage of this solver is its ability to use the <a href="#id6"><span class="problematic" id="id7">`HiGHS`_</span></a> LP and MIP solvers (which are written in C++).
-<a href="#id8"><span class="problematic" id="id9">`HiGHS`_</span></a> LP solvers come bundled with <a class="reference external" href="https://www.scipy.org/">SciPy</a> version 1.6.1 and higher.
-The <a href="#id10"><span class="problematic" id="id11">`HiGHS`_</span></a> MIP solver comes bundled with version 1.9.0 and higher.</p>
+<a href="#id8"><span class="problematic" id="id9">`HiGHS`_</span></a> LP solvers come bundled with SciPy and are used by default when you solve an LP with CVXPY’s SCIPY interface.
+The <a href="#id10"><span class="problematic" id="id11">`HiGHS`_</span></a> MIP solver is likewise available through SciPy’s <code class="docutils literal notranslate"><span class="pre">scipy.optimize.milp</span></code> (used automatically for mixed-integer LPs).</p>
 </details>
 <details class="info admonition">
 <summary class="admonition-title">PIQP</summary><p>CVXPY supports the PIQP solver.
@@ -1056,8 +1056,12 @@ conda<span class="w"> </span>install<span class="w"> </span>-c<span class="w"> <
 <p>See the <a class="reference external" href="https://coin-or.github.io/Ipopt/INSTALL.html">IPOPT</a> website for additional instructions.</p>
 </details>
 <details class="info admonition">
-<summary class="admonition-title">UNO</summary><p>CVXPY supports the UNO solver (for nonlinear programming).
-Follow the installation instructions for <a class="reference external" href="https://unosolver.readthedocs.io/en/latest/installation">UNO</a>.</p>
+<summary class="admonition-title">UNO</summary><p>CVXPY supports the UNO solver (for nonlinear programming) with <code class="docutils literal notranslate"><span class="pre">unopy</span></code> version 0.5.0 or newer.
+Install it with:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"cvxpy[UNO]"</span>
+</code></pre></div>
+</div>
+<p>See the <a class="reference external" href="https://unosolver.readthedocs.io/en/latest/installation">UNO documentation</a> for additional instructions.</p>
 </details>
 <details class="info admonition">
 <summary class="admonition-title">KNITRO</summary><p>CVXPY supports the KNITRO solver.
@@ -1178,14 +1182,14 @@ If installed from source, navigate to the root of the repository and run</p>
     </div>
     
     
-    <script id="__config" type="application/json">{"base": "..", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
+    <script id="__config" type="application/json">{"base": "..", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.10", "version": "https://www.cvxpy.org/version/1.10"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
     
       
         <script src="../_static/jquery.js?v=5d32c60e"></script>
         <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-        <script src="../_static/sphinx_immaterial_theme.32136f45f91ae6956.min.js?v=a7a9472a"></script>
+        <script src="../_static/sphinx_immaterial_theme.ce3f826234c1e494c.min.js?v=6917d573"></script>
         <script src="../_static/tabs.js?v=3ee01567"></script>
-        <script src="../_static/design-tabs.js?v=f930bc37"></script>
+        <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
         <script src="https://cdn.datatables.net/2.1.8/js/dataTables.js"></script>
     
   </body>

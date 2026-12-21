@@ -42,9 +42,9 @@
         <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
       
     
-        <link rel="stylesheet" type="text/css" href="../_static/sphinx_immaterial_theme.74c816e3f9967dd6e.min.css?v=6cfe2491" />
+        <link rel="stylesheet" type="text/css" href="../_static/sphinx_immaterial_theme.6efbe22605a23fcd6.min.css?v=b2ceb110" />
         <link rel="stylesheet" type="text/css" href="../_static/tabs.css?v=4c969af8" />
-        <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
+        <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
         <link rel="stylesheet" type="text/css" href="../_static/css/styling.css?v=84aacf86" />
         <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/2.1.8/css/dataTables.dataTables.css" />
     <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
@@ -73,7 +73,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#cvxpy-1-9" class="md-skip">
+        <a href="#cvxpy-1-10" class="md-skip">
           Skip to content
         </a>
       
@@ -660,6 +660,92 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#cvxpy-1-10" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span title="cvxpy 1.10 (reference label)"><span>CVXPY 1.<wbr>10</span></span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="CVXPY 1.10">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#repeated-solves-with-changing-data" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span title="repeated solves with changing data (reference label)"><span>Repeated solves with changing data</span></span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#checking-a-solution" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span title="checking a solution (reference label)"><span>Checking a solution</span></span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#modeling-highlights" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span title="modeling highlights (reference label)"><span>Modeling highlights</span></span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#solver-options-and-diagnostics" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span title="solver options and diagnostics (reference label)"><span>Solver options and diagnostics</span></span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#numerical-and-modeling-fixes" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span title="numerical and modeling fixes (reference label)"><span>Numerical and modeling fixes</span></span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cvxcore-is-no-longer-the-default" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span title="cvxcore is no longer the default (reference label)"><span>cvxcore is no longer the default</span></span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#other-upgrade-notes" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span title="other upgrade notes (reference label)"><span>Other upgrade notes</span></span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#cvxpy-1-9" class="md-nav__link">
     
     <span class="md-ellipsis">
@@ -777,7 +863,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#id1" class="md-nav__link">
+  <a href="#id2" class="md-nav__link">
     
     <span class="md-ellipsis">
       <span>New features</span>
@@ -833,7 +919,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#id2" class="md-nav__link">
+  <a href="#id3" class="md-nav__link">
     
     <span class="md-ellipsis">
       <span>New features</span>
@@ -915,7 +1001,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#id3" class="md-nav__link">
+  <a href="#id4" class="md-nav__link">
     
     <span class="md-ellipsis">
       <span>New features</span>
@@ -951,7 +1037,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#id4" class="md-nav__link">
+  <a href="#id5" class="md-nav__link">
     
     <span class="md-ellipsis">
       <span>New features</span>
@@ -977,7 +1063,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#id5" class="md-nav__link">
+  <a href="#id6" class="md-nav__link">
     
     <span class="md-ellipsis">
       <span title="new features (reference label)"><span>New features</span></span>
@@ -987,7 +1073,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#id6" class="md-nav__link">
+  <a href="#id7" class="md-nav__link">
     
     <span class="md-ellipsis">
       <span title="ecos deprecation (reference label)"><span>ECOS deprecation</span></span>
@@ -1079,7 +1165,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#id8" class="md-nav__link">
+  <a href="#id9" class="md-nav__link">
     
     <span class="md-ellipsis">
       <span title="constraints and atoms (reference label)"><span>Constraints and atoms</span></span>
@@ -1089,7 +1175,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#id9" class="md-nav__link">
+  <a href="#id10" class="md-nav__link">
     
     <span class="md-ellipsis">
       <span title="solver interfaces (reference label)"><span>Solver interfaces</span></span>
@@ -1099,7 +1185,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#id10" class="md-nav__link">
+  <a href="#id11" class="md-nav__link">
     
     <span class="md-ellipsis">
       <span title="general system improvements (reference label)"><span>General system improvements</span></span>
@@ -1358,6 +1444,92 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#cvxpy-1-10" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span title="cvxpy 1.10 (reference label)"><span>CVXPY 1.<wbr>10</span></span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="CVXPY 1.10">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#repeated-solves-with-changing-data" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span title="repeated solves with changing data (reference label)"><span>Repeated solves with changing data</span></span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#checking-a-solution" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span title="checking a solution (reference label)"><span>Checking a solution</span></span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#modeling-highlights" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span title="modeling highlights (reference label)"><span>Modeling highlights</span></span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#solver-options-and-diagnostics" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span title="solver options and diagnostics (reference label)"><span>Solver options and diagnostics</span></span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#numerical-and-modeling-fixes" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span title="numerical and modeling fixes (reference label)"><span>Numerical and modeling fixes</span></span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cvxcore-is-no-longer-the-default" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span title="cvxcore is no longer the default (reference label)"><span>cvxcore is no longer the default</span></span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#other-upgrade-notes" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span title="other upgrade notes (reference label)"><span>Other upgrade notes</span></span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#cvxpy-1-9" class="md-nav__link">
     
     <span class="md-ellipsis">
@@ -1475,7 +1647,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#id1" class="md-nav__link">
+  <a href="#id2" class="md-nav__link">
     
     <span class="md-ellipsis">
       <span>New features</span>
@@ -1531,7 +1703,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#id2" class="md-nav__link">
+  <a href="#id3" class="md-nav__link">
     
     <span class="md-ellipsis">
       <span>New features</span>
@@ -1613,7 +1785,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#id3" class="md-nav__link">
+  <a href="#id4" class="md-nav__link">
     
     <span class="md-ellipsis">
       <span>New features</span>
@@ -1649,7 +1821,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#id4" class="md-nav__link">
+  <a href="#id5" class="md-nav__link">
     
     <span class="md-ellipsis">
       <span>New features</span>
@@ -1675,7 +1847,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#id5" class="md-nav__link">
+  <a href="#id6" class="md-nav__link">
     
     <span class="md-ellipsis">
       <span title="new features (reference label)"><span>New features</span></span>
@@ -1685,7 +1857,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#id6" class="md-nav__link">
+  <a href="#id7" class="md-nav__link">
     
     <span class="md-ellipsis">
       <span title="ecos deprecation (reference label)"><span>ECOS deprecation</span></span>
@@ -1777,7 +1949,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#id8" class="md-nav__link">
+  <a href="#id9" class="md-nav__link">
     
     <span class="md-ellipsis">
       <span title="constraints and atoms (reference label)"><span>Constraints and atoms</span></span>
@@ -1787,7 +1959,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#id9" class="md-nav__link">
+  <a href="#id10" class="md-nav__link">
     
     <span class="md-ellipsis">
       <span title="solver interfaces (reference label)"><span>Solver interfaces</span></span>
@@ -1797,7 +1969,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#id10" class="md-nav__link">
+  <a href="#id11" class="md-nav__link">
     
     <span class="md-ellipsis">
       <span title="general system improvements (reference label)"><span>General system improvements</span></span>
@@ -1971,7 +2143,110 @@
 
 <h1 id="changes-to-cvxpy"><span id="updates"></span>Changes to CVXPY<a class="headerlink" href="#changes-to-cvxpy" title="Link to this heading">¶</a></h1>
 <p>This page details changes made to CVXPY over time, in reverse chronological order.
-CVXPY’s project maintainers currently provide support for CVXPY 1.9.</p>
+CVXPY’s project maintainers currently provide support for CVXPY 1.10.</p>
+<h2 id="cvxpy-1-10"><span id="release-1-10"></span>CVXPY 1.10<a class="headerlink" href="#cvxpy-1-10" title="Link to this heading">¶</a></h2>
+<h3 id="repeated-solves-with-changing-data">Repeated solves with changing data<a class="headerlink" href="#repeated-solves-with-changing-data" title="Link to this heading">¶</a></h3>
+<p>CVXPY can now reuse the compiled form of some problems that fail the
+<a class="reference internal" href="../tutorial/dpp/index.html#dpp"><span class="std std-ref">disciplined parametrized programming (DPP)</span></a> check. For example,
+if <code class="docutils literal notranslate"><span class="pre">p</span></code> is a scalar parameter and <code class="docutils literal notranslate"><span class="pre">x</span></code> is a scalar variable, the objective
+<code class="docutils literal notranslate"><span class="pre">cp.Minimize(cp.square(x</span> <span class="pre">-</span> <span class="pre">p*p))</span></code> violates DPP because of the product
+<code class="docutils literal notranslate"><span class="pre">p*p</span></code>. With the new DIFFENGINE backend, you can change <code class="docutils literal notranslate"><span class="pre">p.value</span></code> and
+solve the same problem again without repeating canonicalization. This also
+works for eligible problems with <code class="docutils literal notranslate"><span class="pre">ignore_dpp=True</span></code>. Differentiating
+through a solve still requires DPP.</p>
+<p>Kronecker products such as <code class="docutils literal notranslate"><span class="pre">cp.kron(P,</span> <span class="pre">X)</span></code> and <code class="docutils literal notranslate"><span class="pre">cp.kron(X,</span> <span class="pre">P)</span></code> now satisfy
+DPP when <code class="docutils literal notranslate"><span class="pre">P</span></code> is a matrix parameter and <code class="docutils literal notranslate"><span class="pre">X</span></code> is a matrix variable. Sparse
+and diagonal complex parameters retain their structure through
+canonicalization and differentiation.</p>
+<h3 id="checking-a-solution">Checking a solution<a class="headerlink" href="#checking-a-solution" title="Link to this heading">¶</a></h3>
+<p>After a solve that returns primal and dual values, you can check feasibility
+and complementarity for individual constraints. Consider the vector
+inequality <code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">(A</span> <span class="pre">&#64;</span> <span class="pre">x</span> <span class="pre">&lt;=</span> <span class="pre">b)</span></code>.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">c.violation()</span></code> gives the largest violation among the inequalities.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">c.dual_violation()</span></code> gives the largest violation of nonnegativity among
+the multipliers. Use <code class="docutils literal notranslate"><span class="pre">c.is_dual_feasible(tolerance=1e-6)</span></code> to check a tolerance.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">c.complementarity_violation()</span></code> gives the absolute inner product of
+the slack <code class="docutils literal notranslate"><span class="pre">b</span> <span class="pre">-</span> <span class="pre">A</span> <span class="pre">&#64;</span> <span class="pre">x</span></code> and the multipliers.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">c.violation()</span></code> now returns a scalar.
+For elementwise equalities and inequalities, <code class="docutils literal notranslate"><span class="pre">c.residual</span></code> gives the signed
+correction to feasibility. For example, if <code class="docutils literal notranslate"><span class="pre">c</span></code> is <code class="docutils literal notranslate"><span class="pre">x</span> <span class="pre">==</span> <span class="pre">0</span></code> and <code class="docutils literal notranslate"><span class="pre">x.value</span></code>
+is <code class="docutils literal notranslate"><span class="pre">[3,</span> <span class="pre">-4]</span></code>, then <code class="docutils literal notranslate"><span class="pre">c.residual</span></code> is <code class="docutils literal notranslate"><span class="pre">[-3,</span> <span class="pre">4]</span></code> and <code class="docutils literal notranslate"><span class="pre">c.violation()</span></code> is <code class="docutils literal notranslate"><span class="pre">4</span></code>.</p>
+<div class="warning admonition">
+<p class="admonition-title">Warning</p>
+<p>In <strong>1.10.0</strong>, CVXPY can return incorrect dual values for Hermitian
+positive semidefinite constraints. The dual feasibility check can also
+miss a negative eigenvalue of a complex Hermitian multiplier. See
+<a class="reference external" href="https://github.com/cvxpy/cvxpy/pull/3803">#3803</a> for examples and the fix.</p>
+</div>
+<h3 id="modeling-highlights">Modeling highlights<a class="headerlink" href="#modeling-highlights" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p>For <code class="docutils literal notranslate"><span class="pre">X</span></code> of shape <code class="docutils literal notranslate"><span class="pre">(b,</span> <span class="pre">m,</span> <span class="pre">n)</span></code>, <code class="docutils literal notranslate"><span class="pre">cp.norm(X,</span> <span class="pre">2,</span> <span class="pre">axis=(1,</span> <span class="pre">2))</span></code> gives the
+spectral norm of each of the <code class="docutils literal notranslate"><span class="pre">b</span></code> matrices. You can also compute Frobenius,
+nuclear, and induced 1- and infinity norms over two axes.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">cp.cvar</span></code> and <code class="docutils literal notranslate"><span class="pre">cp.std</span></code> accept tuples of axes and support <code class="docutils literal notranslate"><span class="pre">keepdims=True</span></code>.
+If the rows of <code class="docutils literal notranslate"><span class="pre">losses</span></code> index scenarios and the columns index portfolios,
+<code class="docutils literal notranslate"><span class="pre">cp.cvar(losses,</span> <span class="pre">0.95,</span> <span class="pre">axis=0)</span></code> averages the worst 5% of losses for each
+portfolio separately.</p></li>
+<li><p>Assemble multidimensional arrays with <code class="docutils literal notranslate"><span class="pre">cp.block</span></code> using the same nesting
+rules as <code class="docutils literal notranslate"><span class="pre">numpy.block</span></code>.</p></li>
+<li><p>Use <code class="docutils literal notranslate"><span class="pre">cp.RSOC(t,</span> <span class="pre">u,</span> <span class="pre">x)</span></code> to model a rotated second-order cone directly.</p></li>
+<li><p>Use <code class="docutils literal notranslate"><span class="pre">cp.huber(x,</span> <span class="pre">M,</span> <span class="pre">t)</span></code> to estimate the residual scale <code class="docutils literal notranslate"><span class="pre">t</span></code> along with
+the coefficients in robust regression.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">cp.suppfunc</span></code> now supports sets described by power cones. You can choose
+the solver for evaluating a support function <code class="docutils literal notranslate"><span class="pre">sigma</span></code> and its gradient
+with <code class="docutils literal notranslate"><span class="pre">sigma(y,</span> <span class="pre">value_solve_kwargs={&quot;solver&quot;:</span> <span class="pre">cp.SCS})</span></code>.</p></li>
+<li><p><a class="reference internal" href="../tutorial/dnlp/index.html#dnlp"><span class="std std-ref">Nonlinear programs</span></a> can use <code class="docutils literal notranslate"><span class="pre">cp.nlp.atan(x)</span></code> and
+<code class="docutils literal notranslate"><span class="pre">cp.nlp.atan2(y,</span> <span class="pre">x)</span></code>.</p></li>
+</ul>
+<h3 id="solver-options-and-diagnostics">Solver options and diagnostics<a class="headerlink" href="#solver-options-and-diagnostics" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p>SCIP accepts partial starting solutions for mixed-integer problems.
+Set <code class="docutils literal notranslate"><span class="pre">.value</span></code> on the variables you want to initialize and solve with
+<code class="docutils literal notranslate"><span class="pre">warm_start=True</span></code>.</p></li>
+<li><p>When a solver returns an error status with statistics, you can inspect
+<code class="docutils literal notranslate"><span class="pre">problem.solver_stats</span></code> after catching <code class="docutils literal notranslate"><span class="pre">SolverError</span></code>. The Gurobi, CPLEX,
+COPT, and CVXOPT interfaces now include more of the solver’s own error
+messages, such as the reason a license check failed.</p></li>
+<li><p>CVXOPT reports iteration counts and native solver statistics. CuClarabel
+now honors solver options and exposes the solution through
+<code class="docutils literal notranslate"><span class="pre">problem.solver_stats.extra_stats[&quot;solution&quot;]</span></code>.</p></li>
+</ul>
+<h3 id="numerical-and-modeling-fixes">Numerical and modeling fixes<a class="headerlink" href="#numerical-and-modeling-fixes" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p>CVXPY uses pivoted Cholesky with an eigenvalue fallback to check dense
+matrices for positive semidefiniteness. It also verifies the dense LDL
+factorization used to represent quadratic forms. Previously, inaccurate
+factors could change a quadratic constraint for some singular matrices.</p></li>
+<li><p>CVXPY now distinguishes weighted geometric means, perspectives, and
+support functions that could previously be mistaken for identical
+subexpressions. For example, two support functions evaluated at the same
+point could share an auxiliary variable even when their sets differed.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">cp.trace(A</span> <span class="pre">&#64;</span> <span class="pre">B)</span></code> preserves batch dimensions. CVXPY also checks which
+affine operations preserve positive semidefiniteness and examines the
+constraints inside <code class="docutils literal notranslate"><span class="pre">indicator</span></code> and <code class="docutils literal notranslate"><span class="pre">partial_optimize</span></code> during DCP and DPP
+analysis. Some previously accepted models now fail these checks.</p></li>
+</ul>
+<h3 id="cvxcore-is-no-longer-the-default">cvxcore is no longer the default<a class="headerlink" href="#cvxcore-is-no-longer-the-default" title="Link to this heading">¶</a></h3>
+<p>Default canonicalization no longer requires <code class="docutils literal notranslate"><span class="pre">_cvxcore</span></code>. CVXPY uses DIFFENGINE
+for eligible parameter-free problems, non-DPP problems, and solves with
+<code class="docutils literal notranslate"><span class="pre">ignore_dpp=True</span></code>. For parameterized DPP problems, it uses SCIPY below
+1,000 total scalar parameter entries and COO at or above that threshold.</p>
+<p>CPP is deprecated but still available in standard builds. To use automatic
+selection, omit <code class="docutils literal notranslate"><span class="pre">canon_backend</span></code> and leave <code class="docutils literal notranslate"><span class="pre">CVXPY_DEFAULT_CANON_BACKEND</span></code>
+unset. See <a class="reference internal" href="../tutorial/advanced/index.html#canonicalization-backends"><span class="std std-ref">Canonicalization backends</span></a> for explicit alternatives.</p>
+<h3 id="other-upgrade-notes">Other upgrade notes<a class="headerlink" href="#other-upgrade-notes" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p>For a vector <code class="docutils literal notranslate"><span class="pre">x</span></code> in <code class="docutils literal notranslate"><span class="pre">cp.SOC(t,</span> <span class="pre">x)</span></code>, the corresponding dual now has
+shape <code class="docutils literal notranslate"><span class="pre">(n,)</span></code> instead of <code class="docutils literal notranslate"><span class="pre">(n,</span> <span class="pre">1)</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">project()</span></code> and <code class="docutils literal notranslate"><span class="pre">project_and_assign()</span></code> now handle combinations of
+entrywise attributes such as integrality and numeric bounds. They raise
+by default for unsupported combinations involving structural attributes.
+Passing <code class="docutils literal notranslate"><span class="pre">strict=False</span></code> can leave the input unprojected.</p></li>
+<li><p>Custom <code class="docutils literal notranslate"><span class="pre">AffAtom</span></code> subclasses must define <code class="docutils literal notranslate"><span class="pre">is_incr</span></code> and <code class="docutils literal notranslate"><span class="pre">is_decr</span></code>.</p></li>
+<li><p>The UNO extra requires <code class="docutils literal notranslate"><span class="pre">unopy</span> <span class="pre">&gt;=</span> <span class="pre">0.5.0</span></code>.</p></li>
+</ul>
 <h2 id="cvxpy-1-9">CVXPY 1.9<a class="headerlink" href="#cvxpy-1-9" title="Link to this heading">¶</a></h2>
 <p>This release is consistent with our semantic versioning guarantee. It
 comes packed with many new features, bug fixes, and performance improvements.
@@ -2035,7 +2310,7 @@ whether CVXPY canonicalizes the atom using many SOCs or one power cone. Feel fre
 <code class="docutils literal notranslate"><span class="pre">cp.logic</span></code> module. The new atoms are <code class="docutils literal notranslate"><span class="pre">cp.logic.AND</span></code>, <code class="docutils literal notranslate"><span class="pre">cp.logic.OR</span></code>,
 <code class="docutils literal notranslate"><span class="pre">cp.logic.NOT</span></code>, and <code class="docutils literal notranslate"><span class="pre">cp.logic.XOR</span></code>. See the <a class="reference internal" href="../tutorial/constraints/index.html#boolean-logic"><span class="std std-ref">Boolean logic operations</span></a> tutorial
 for more details.</p>
-<h3 id="id1">New features<a class="headerlink" href="#id1" title="Link to this heading">¶</a></h3>
+<h3 id="id2">New features<a class="headerlink" href="#id2" title="Link to this heading">¶</a></h3>
 <blockquote>
 <div><ul class="simple">
 <li><p>DPP with complex expressions</p></li>
@@ -2081,7 +2356,7 @@ if the order was not specified in CVXPY 1.7, and switch the default order to ‘
 However, we have decided to postpone these changes to CVXPY 2.0, the next major release.
 We believe that raising errors could break existing code and cause confusion among users.
 We encourage users to continue explicitly specifying the order when using reshape, vec, and flatten atoms.</p>
-<h3 id="id2">New features<a class="headerlink" href="#id2" title="Link to this heading">¶</a></h3>
+<h3 id="id3">New features<a class="headerlink" href="#id3" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p><a class="reference internal" href="../tutorial/constraints/index.html#multiple-attributes"><span class="std std-ref">Multiple attributes</span></a> for variables and parameters</p></li>
 <li><p>New <a class="reference external" href="https://qoco-org.github.io/qoco/">QOCO</a> solver interface</p></li>
@@ -2126,14 +2401,14 @@ match NumPy’s behavior.</p>
 removing ECOS as a dependency in 1.6. Despite some regressions in certain DQCP tests, we are
 moving forward with dropping ECOS in this release. If you are experiencing any issues with Clarabel
 we encourage you to try using SCS or add ECOS as a dependency to your project.</p>
-<h3 id="id3">New features<a class="headerlink" href="#id3" title="Link to this heading">¶</a></h3>
+<h3 id="id4">New features<a class="headerlink" href="#id4" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>Added Python 3.13 support and dropped Python 3.8 support</p></li>
 <li><p>New HiGHS solver interface</p></li>
 <li><p>New atom: <a class="reference internal" href="../api_reference/cvxpy.atoms.other_atoms.html#cvar"><span class="std std-ref">cvar</span></a></p></li>
 <li><p>New atom: <a class="reference internal" href="../api_reference/cvxpy.atoms.other_atoms.html#cumprod"><span class="std std-ref">cumprod</span></a></p></li>
-<li><p>New atom: <span class="xref std std-ref">quantum_rel_entr</span></p></li>
-<li><p>New atom: <span class="xref std std-ref">quantum_cond_entr</span></p></li>
+<li><p>New atom: <a class="reference internal" href="../api_reference/cvxpy.atoms.other_atoms.html#quantum-rel-entr"><span class="std std-ref">quantum_rel_entr</span></a></p></li>
+<li><p>New atom: <a class="reference internal" href="../api_reference/cvxpy.atoms.other_atoms.html#quantum-cond-entr"><span class="std std-ref">quantum_cond_entr</span></a></p></li>
 <li><p>New atom: <span class="xref std std-ref">concatenate</span></p></li>
 <li><dl class="simple">
 <dt>Support for <a class="reference internal" href="../tutorial/advanced/index.html#n-dimensional"><span class="std std-ref">N-dimensional variables</span></a> and expressions for the following operations:</dt><dd><ul>
@@ -2170,7 +2445,7 @@ We have no plans to remove support for calling ECOS as a solver.</p>
 <p>We encourage you to try and use Clarabel instead, but if you’re
 dependent on ECOS’s exact behavior please explicitly specify it as a
 solver and as a dependency for your project.</p>
-<h3 id="id4">New features<a class="headerlink" href="#id4" title="Link to this heading">¶</a></h3>
+<h3 id="id5">New features<a class="headerlink" href="#id5" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><dl class="simple">
 <dt>Major updates to the documentation, adding a number of new sections to the</dt><dd><p>User Guide and breaking up the monolithic Advanced features page</p>
@@ -2197,7 +2472,7 @@ comes packed with many new features, bug fixes, and performance
 improvements. This version of CVXPY supports Python 3.8 through 3.12,
 and is our first release that supports Python 3.12. While working on the
 next release, we continue to officially support CVXPY 1.3 and 1.4.</p>
-<h3 id="id5">New features<a class="headerlink" href="#id5" title="Link to this heading">¶</a></h3>
+<h3 id="id6">New features<a class="headerlink" href="#id6" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>New atom: <a class="reference internal" href="../api_reference/cvxpy.atoms.affine.html#convolve"><span class="std std-ref">convolve</span></a></p></li>
 <li><p>New atom: <a class="reference internal" href="../api_reference/cvxpy.atoms.affine.html#mean"><span class="std std-ref">mean</span></a></p></li>
@@ -2223,7 +2498,7 @@ error</p></li>
 <li><p>Performance improvements for quadratic forms with sparse matrices</p></li>
 <li><p>Greater support for static typing</p></li>
 </ul>
-<h3 id="id6">ECOS deprecation<a class="headerlink" href="#id6" title="Link to this heading">¶</a></h3>
+<h3 id="id7">ECOS deprecation<a class="headerlink" href="#id7" title="Link to this heading">¶</a></h3>
 <p>CVXPY has used ECOS as the default solver for many years; however, it
 has known issues with performance and numerical stability in edge cases.
 Recently, a new solver, Clarabel, that improves the algorithm and
@@ -2288,7 +2563,7 @@ API-breaking changes will require incrementing the major version number (i.e., m
 Many new features were added <em>after</em> CVXPY 1.1.0 but <em>before</em> CVXPY 1.2.0.
 These features accumulated over the course of CVXPY 1.1.1 and 1.1.18.
 We review those features and the new features in CVXPY 1.2.0 below.</p>
-<h3 id="id8">Constraints and atoms<a class="headerlink" href="#id8" title="Link to this heading">¶</a></h3>
+<h3 id="id9">Constraints and atoms<a class="headerlink" href="#id9" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>1.2.0: added atoms for <a class="reference external" href="https://en.wikipedia.org/wiki/Partial_trace">partial trace</a> and partial transpose,
 which are important linear operators in quantum information</p></li>
@@ -2300,7 +2575,7 @@ provided the other argument is constant. We previously required that <code class
 <li><p>1.1.8: added <code class="docutils literal notranslate"><span class="pre">log_normcdf</span></code>: an atom that approximates the log of the Gaussian distribution’s CDF</p></li>
 <li><p>1.1.8: added power cone constraints</p></li>
 </ul>
-<h3 id="id9">Solver interfaces<a class="headerlink" href="#id9" title="Link to this heading">¶</a></h3>
+<h3 id="id10">Solver interfaces<a class="headerlink" href="#id10" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>1.2.0: support PDLP and GLOP, via OR-Tools</p></li>
 <li><p>1.1.17: support for SCS 3.0</p></li>
@@ -2313,7 +2588,7 @@ provided the other argument is constant. We previously required that <code class
 <li><p>1.1.2: support for SCIP</p></li>
 <li><p>1.1.2: users can provide their own implementation of a KKT solver for use with CVXOPT</p></li>
 </ul>
-<h3 id="id10">General system improvements<a class="headerlink" href="#id10" title="Link to this heading">¶</a></h3>
+<h3 id="id11">General system improvements<a class="headerlink" href="#id11" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>1.1.18: A problem status “infeasible or unbounded”, for use by specific solvers in rare situations</p></li>
 <li><p>1.1.11: verbose logging</p></li>
@@ -2555,14 +2830,14 @@ the constraints hold and <span class="math notranslate nohighlight">\(\infty\)</
     </div>
     
     
-    <script id="__config" type="application/json">{"base": "..", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
+    <script id="__config" type="application/json">{"base": "..", "features": ["header.autohide", "toc.follow", "navigation.path", "navigation.instant", "navigation.top", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.expand", "search.highlight", "search.share", "content.tabs.link", "announce.dismiss", "content.code.copy"], "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike", "staticVersions": [{"aliases": [], "title": "latest", "version": "https://www.cvxpy.org"}, {"aliases": [], "title": "1.10", "version": "https://www.cvxpy.org/version/1.10"}, {"aliases": [], "title": "1.9", "version": "https://www.cvxpy.org/version/1.9"}, {"aliases": [], "title": "1.8", "version": "https://www.cvxpy.org/version/1.8"}, {"aliases": [], "title": "1.7", "version": "https://www.cvxpy.org/version/1.7"}, {"aliases": [], "title": "1.6", "version": "https://www.cvxpy.org/version/1.6"}, {"aliases": [], "title": "1.5", "version": "https://www.cvxpy.org/version/1.5"}, {"aliases": [], "title": "1.4", "version": "https://www.cvxpy.org/version/1.4"}], "versionPath": null}}</script>
     
       
         <script src="../_static/jquery.js?v=5d32c60e"></script>
         <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-        <script src="../_static/sphinx_immaterial_theme.32136f45f91ae6956.min.js?v=a7a9472a"></script>
+        <script src="../_static/sphinx_immaterial_theme.ce3f826234c1e494c.min.js?v=6917d573"></script>
         <script src="../_static/tabs.js?v=3ee01567"></script>
-        <script src="../_static/design-tabs.js?v=f930bc37"></script>
+        <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
         <script id="MathJax-script" src="../_static/mathjax/tex-mml-chtml.js"></script>
         <script src="https://cdn.datatables.net/2.1.8/js/dataTables.js"></script>
     
