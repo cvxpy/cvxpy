@@ -695,6 +695,24 @@ class TestBoundsUtilityFunctions:
         assert np.allclose(lb, [-np.inf, -np.inf])
         assert np.allclose(ub, [3.0, -2.0])
 
+    @pytest.mark.parametrize("shape", [(4,), (4, 5), (2, 4, 5)],
+                             ids=["vector", "matrix", "batched-matrix"])
+    def test_matmul_bounds_batched_constant_right(self, shape) -> None:
+        """Multiply a batch of intervals by a nonnegative right operand.
+
+        The lower bound is the ordinary product. An infinite upper bound
+        contributes only to outputs reached by a nonzero coefficient.
+        """
+        lo = np.arange(24.0).reshape(2, 3, 4)
+        hi = np.full_like(lo, np.inf)
+        coeffs = np.arange(np.prod(shape), dtype=float).reshape(shape)
+        coeffs[..., 0] = 0
+
+        lb, ub = matmul_bounds(lo, hi, coeffs, coeffs)
+        np.testing.assert_allclose(lb, lo @ coeffs)
+        reached = (np.ones_like(lo) @ coeffs) > 0
+        np.testing.assert_array_equal(ub, np.where(reached, np.inf, 0.0))
+
     def test_matmul_bounds_finite_bounds_unchanged(self) -> None:
         """Finite bounds still give the exact split formula."""
         A = np.array([[1.0, -2.0], [0.0, 3.0]])

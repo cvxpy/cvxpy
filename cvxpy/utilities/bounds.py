@@ -149,8 +149,8 @@ def _inf_indicator(bounds, value):
     return (np.asarray(bounds) == value).astype(float)
 
 
-def _safe_matmul(coeffs, bounds, coeff_sign: int):
-    """Compute ``coeffs @ bounds`` with ``0 * inf = 0``.
+def _safe_matmul(coeffs, bounds, coeff_sign: int, *, reverse: bool = False):
+    """Compute ``coeffs @ bounds`` or, if reversed, ``bounds @ coeffs`` with ``0 * inf = 0``.
 
     ``coeffs`` has a single sign: every entry times ``coeff_sign`` (+1 or -1)
     is nonnegative. A sparse ``coeffs`` stores no zeros, as the output of
@@ -163,15 +163,19 @@ def _safe_matmul(coeffs, bounds, coeff_sign: int):
     infinite bounds set to 0, and an entry becomes ``+-inf`` where a nonzero
     coefficient meets an infinite bound.
     """
+    def product(values):
+        # .T reverses batch axes as well. Keep the original operand order.
+        return values @ coeffs if reverse else coeffs @ values
+
     if sp_sparse.issparse(coeffs) or not _any_isinf(bounds):
-        return coeffs @ bounds
+        return product(bounds)
     bounds = _compressed(bounds)
     if sp_sparse.issparse(bounds):
         finite = bounds.astype(float)
         finite.data = np.where(np.isinf(finite.data), 0.0, finite.data)
     else:
         finite = np.where(np.isinf(bounds), 0.0, bounds)
-    result = _ensure_dense(coeffs @ finite)
+    result = _ensure_dense(product(finite))
     result = result.astype(np.result_type(result.dtype, float))
     infinite_terms = np.zeros(result.shape)
     with np.errstate(invalid="ignore"):
@@ -181,15 +185,15 @@ def _safe_matmul(coeffs, bounds, coeff_sign: int):
                 continue
             # The coefficients share one sign, so a sum of coefficients is 0
             # only when every one of them is 0.
-            reached = _ensure_dense(coeffs @ hits) != 0
+            reached = _ensure_dense(product(hits)) != 0
             # +inf + -inf in one entry has no value and stays NaN.
             infinite_terms = infinite_terms + np.where(reached, coeff_sign * value, 0.0)
         return result + infinite_terms
 
 
 def _safe_rmatmul(bounds, coeffs, coeff_sign: int):
-    """Compute ``bounds @ coeffs`` with ``0 * inf = 0``, as ``(coeffs.T @ bounds.T).T``."""
-    return _safe_matmul(coeffs.T, bounds.T, coeff_sign).T
+    """Compute ``bounds @ coeffs`` with ``0 * inf = 0``."""
+    return _safe_matmul(coeffs, bounds, coeff_sign, reverse=True)
 
 
 def unbounded(shape: tuple[int, ...]) -> Bounds:
