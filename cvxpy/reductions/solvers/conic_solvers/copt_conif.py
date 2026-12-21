@@ -6,6 +6,7 @@ import scipy.sparse as sp
 
 import cvxpy.settings as s
 from cvxpy.constraints import SOC, ExpCone, SvecPSD
+from cvxpy.error import SolverError
 from cvxpy.reductions.solution import Solution, failure_solution
 from cvxpy.reductions.solvers import utilities
 from cvxpy.reductions.solvers.conic_solvers.conic_solver import (
@@ -325,13 +326,20 @@ class COPT(ConicSolver):
 
             # Load cone data
             if dims[s.SOC_DIM]:
-                model.loadCone(ncone, None, dims[s.SOC_DIM],
-                               range(A.shape[1] - nconedim - nexpconedim, A.shape[1] - nexpconedim))
+                model.loadCone(
+                    ncone,
+                    [copt.COPT.CONE_QUAD] * ncone,
+                    dims[s.SOC_DIM],
+                    range(A.shape[1] - nconedim - nexpconedim, A.shape[1] - nexpconedim),
+                )
 
             # Load exponential cone data
             if dims[s.EXP_DIM]:
-                model.loadExpCone(nexpcone, None,
-                                  range(A.shape[1] - nexpconedim, A.shape[1]))
+                model.loadExpCone(
+                    nexpcone,
+                    [copt.COPT.EXPCONE_PRIMAL] * nexpcone,
+                    range(A.shape[1] - nexpconedim, A.shape[1]),
+                )
 
         # Request a dual Farkas ray so an infeasibility certificate is available
         # for infeasible problems (not the dualized PSD path, and not MIPs). Set
@@ -386,6 +394,11 @@ class COPT(ConicSolver):
                     solution['y'] = -np.array(model.getDuals())
                     solution[s.EQ_DUAL] = solution['y'][0:dims[s.EQ_DIM]]
                     solution[s.INEQ_DUAL] = solution['y'][dims[s.EQ_DIM]:]
+        except copt.CoptError as e:
+            # Report COPT's own message (e.g. a size-limited license)
+            # unless a solution was found before the error.
+            if not (model.haslpsol or model.hasmipsol):
+                raise SolverError(f"Solver '{self.name()}' failed: {e}") from e
         except Exception:
             pass
 

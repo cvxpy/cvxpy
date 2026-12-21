@@ -205,8 +205,7 @@ one_minus_pos
 perspective
 ------------------------------
 
-.. autoclass:: cvxpy.atoms.perspective.perspective
-    :show-inheritance:
+.. autofunction:: cvxpy.atoms.perspective.perspective
 
 .. _pf-eigenvalue:
 

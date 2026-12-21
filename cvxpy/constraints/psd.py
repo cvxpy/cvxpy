@@ -135,11 +135,11 @@ class PSD(Cone):
         dv = self.dual_variables[0].value
         if dv is None:
             return None
-        sym = (dv + np.swapaxes(np.conj(dv), -2, -1)) / 2
-        eigvals, eigvecs = np.linalg.eigh(sym)
+        herm = (dv + np.swapaxes(dv, -2, -1).conj()) / 2
+        eigvals, eigvecs = np.linalg.eigh(herm)
         # proj_PSD(S) - S = V diag(max(w, 0) - w) V^H = V diag(-min(w, 0)) V^H.
         scaled = np.expand_dims(-np.minimum(eigvals, 0.0), -1) \
-            * np.swapaxes(eigvecs.conj(), -2, -1)
+            * np.swapaxes(eigvecs, -2, -1).conj()
         return eigvecs @ scaled
 
     def dual_violation(self):

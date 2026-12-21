@@ -20,18 +20,18 @@ import cvxpy.lin_ops.lin_op as lo
 import cvxpy.lin_ops.lin_utils as lu
 from cvxpy.atoms.affine.affine_atom import AffAtom
 from cvxpy.constraints.constraint import Constraint
-from cvxpy.expressions.expression import Expression
+from cvxpy.expressions.expression import Expression, ExpressionLike
 from cvxpy.utilities import bounds as bounds_utils
 from cvxpy.utilities import performance_utils as perf
 
 
-def promote(expr: Expression, shape: tuple[int, ...]) -> Expression:
-    """ Promote a scalar expression to a vector/matrix.
+def promote(expr: ExpressionLike, shape: tuple[int, ...]) -> Expression:
+    """Promote a scalar or scalar expression to the given shape.
 
     Parameters
     ----------
-    expr : Expression
-        The expression to promote.
+    expr : ExpressionLike
+        The scalar constant or expression to promote.
     shape : tuple
         The shape to promote to.
 

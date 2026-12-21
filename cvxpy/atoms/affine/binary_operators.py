@@ -562,6 +562,31 @@ class DivExpression(BinaryOperator):
                 values[i] = values[i].toarray()
         return np.divide(values[0], values[1])
 
+    def _grad(self, values):
+        """Gives the (sub/super)gradient of elementwise division.
+
+        For z = x / y, we have z[i] = x[i] / y[i].
+        Gradient is diagonal: grad_x = diag(1 / y), grad_y = diag(-x / y**2).
+        CVXPY convention: grad[i, j] = d(output[j]) / d(input[i])
+
+        Args:
+            values: A list of numeric values for the arguments.
+
+        Returns:
+            A list of SciPy CSC sparse matrices or None.
+        """
+        if self.args[1].is_constant():
+            return super(DivExpression, self)._grad(values)
+
+        values = [v.toarray() if sp.issparse(v) else v for v in values]
+        x_flat = np.asarray(values[0], dtype=float).flatten(order='F')
+        y_flat = np.asarray(values[1], dtype=float).flatten(order='F')
+
+        DX = sp.diags_array(1.0 / y_flat, format='csc')
+        DY = sp.diags_array(-x_flat / y_flat**2, format='csc')
+
+        return [DX, DY]
+
     def is_quadratic(self) -> bool:
         return self.args[0].is_quadratic() and self.args[1].is_constant()
 
