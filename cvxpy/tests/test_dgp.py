@@ -2,6 +2,7 @@ import numpy as np
 import scipy.sparse as sp
 
 import cvxpy
+from cvxpy import error
 from cvxpy.tests.base_test import BaseTest
 
 
@@ -411,3 +412,41 @@ class TestDgp(BaseTest):
         # minimized at x1^2 = sqrt(24) with optimum 8 + 8*sqrt(6).
         self.assertAlmostEqual(prob.value, 8 + 8 * np.sqrt(6), places=4)
         self.assertAlmostEqual(x.value @ P @ x.value, prob.value, places=4)
+
+    def test_diag_vec_is_not_dgp(self) -> None:
+        """Build a diagonal matrix from a positive vector and check its log-log curvature.
+
+        The entries off the diagonal are zero, so the matrix has no log transform
+        and is not DGP. This must hold for variables, parameters, and offset
+        diagonals. A 1-by-1 result has no zero entries and stays log-log affine,
+        as does extracting the diagonal of a positive matrix.
+        """
+        d = cvxpy.Variable(2, pos=True)
+        p = cvxpy.Parameter(2, pos=True, value=[2.0, 5.0])
+        for expr in (cvxpy.diag(d), cvxpy.diag(p), cvxpy.diag(d, k=1)):
+            self.assertFalse(expr.is_log_log_convex())
+            self.assertFalse(expr.is_log_log_concave())
+
+        self.assertTrue(cvxpy.diag(cvxpy.Variable(1, pos=True)).is_log_log_affine())
+        self.assertTrue(cvxpy.diag(cvxpy.Variable((2, 2), pos=True)).is_log_log_affine())
+
+    def test_diag_vec_product_raises(self) -> None:
+        """Bound the sum of diag(d) @ M with d fixed, which should be 41.
+
+        Canonicalization used to read the zeros of diag(d) as ones and solve
+        to 51 with an optimal status. Check that the problem is now rejected and
+        that scaling the rows with multiply gives the hand-computed value.
+        """
+        M = np.array([[1.0, 2.0], [3.0, 4.0]])
+        d = cvxpy.Variable(2, pos=True)
+        y = cvxpy.Variable(pos=True)
+        fixed = d == np.array([2.0, 5.0])
+
+        problem = cvxpy.Problem(cvxpy.Minimize(y), [cvxpy.sum(cvxpy.diag(d) @ M) <= y, fixed])
+        with self.assertRaises(error.DGPError):
+            problem.solve(gp=True, solver=cvxpy.CLARABEL)
+
+        scaled = cvxpy.multiply(cvxpy.reshape(d, (2, 1), order="F"), M)
+        problem = cvxpy.Problem(cvxpy.Minimize(y), [cvxpy.sum(scaled) <= y, fixed])
+        problem.solve(gp=True, solver=cvxpy.CLARABEL)
+        self.assertAlmostEqual(y.value, 41.0, places=3)

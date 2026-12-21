@@ -587,13 +587,6 @@ and returns a vector or matrix.
      - |affine| log-log affine
      - |incr| incr.
 
-   * - :ref:`diag(x) <diag>`
-
-     - :math:`\left[\begin{matrix}x_1  & &  \\& \ddots & \\& & x_n\end{matrix}\right]`
-     - :math:`x \in\mathbf{R}^{n}_{++}`
-     - |affine| log-log affine
-     - |incr| incr.
-
    * - :ref:`diag(X) <diag>`
      - :math:`\left[\begin{matrix}X_{11}  \\\vdots \\X_{nn}\end{matrix}\right]`
      - :math:`X \in\mathbf{R}^{n \times n}_{++}`
