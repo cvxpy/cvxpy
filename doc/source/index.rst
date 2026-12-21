@@ -111,10 +111,11 @@ guide </contributing/index>` and join us `on Discord <https://discord.gg/4urRQeG
 
 **News.**
 
-CVXPY 1.10 no longer uses cvxcore, its C++ canonicalization backend, by
-default. You can still select CPP explicitly, but that option is deprecated.
-See the :ref:`1.10 release notes <release-1-10>` for the new defaults and
-migration advice.
+CVXPY 1.10 can reuse a compiled problem in more cases when you change
+parameter values. You can also check dual feasibility and complementarity
+on individual constraints and compute matrix norms over batches of matrices.
+See the :ref:`1.10 release notes <release-1-10>` for examples, the new
+canonicalization defaults, and advice on migrating from cvxcore.
 
 .. _Clarabel: https://github.com/oxfordcontrol/Clarabel.rs
 .. _OSQP: https://osqp.org/
