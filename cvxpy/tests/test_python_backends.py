@@ -3674,3 +3674,29 @@ class TestSumOfScalarBroadcasts:
         np.testing.assert_array_equal(data["A"].toarray(), [[4, -1, -1]])
         np.testing.assert_array_equal(data["b"], [16])
         np.testing.assert_array_equal(data["c"], [4, -1, -1])
+
+    @pytest.mark.parametrize("backend", [cp.SCIPY_CANON_BACKEND, cp.COO_CANON_BACKEND])
+    @pytest.mark.parametrize("form", ["nested_negation", "intermediate_addition"])
+    def test_nested_scalar_broadcasts_preserve_solver_data(self, backend, form):
+        n = 4
+        x = cp.Variable(n)
+        p = cp.Parameter()
+        q = cp.Parameter()
+        weights = np.array([2., 3., 5., 7.])
+        weighted = cp.multiply(weights, x)
+        promoted = cp.promote(p * cp.sum(x), (n,))
+        if form == "nested_negation":
+            vector = x - weighted - (-promoted)
+        else:
+            vector = x - (weighted - promoted)
+        expr = cp.sum(vector + q)
+        problem = cp.Problem(cp.Minimize(expr), [expr <= 16])
+        assert problem.is_dpp()
+        for multiplier, offset in [(-2, 4), (0, -3), (3, 0)]:
+            p.value = multiplier
+            q.value = offset
+            data, _, _ = problem.get_problem_data(cp.CLARABEL, canon_backend=backend)
+            expected = 1 - weights + n * multiplier
+            np.testing.assert_array_equal(data["A"].toarray(), expected[None, :])
+            np.testing.assert_array_equal(data["b"], [16 - n * offset])
+            np.testing.assert_array_equal(data["c"], expected)
