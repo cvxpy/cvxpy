@@ -11,26 +11,122 @@ CVXPY's project maintainers currently provide support for CVXPY 1.10.
 CVXPY 1.10
 ----------
 
+Repeated solves with changing data
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+CVXPY can now reuse the compiled form of some problems that fail the
+:ref:`disciplined parametrized programming (DPP) <dpp>` check. For example,
+if ``p`` is a scalar parameter and ``x`` is a scalar variable, the objective
+``cp.Minimize(cp.square(x - p*p))`` violates DPP because of the product
+``p*p``. With the new DIFFENGINE backend, you can change ``p.value`` and
+solve the same problem again without repeating canonicalization. This also
+works for eligible problems with ``ignore_dpp=True``. Differentiating
+through a solve still requires DPP.
+
+Kronecker products such as ``cp.kron(P, X)`` and ``cp.kron(X, P)`` now satisfy
+DPP when ``P`` is a matrix parameter and ``X`` is a matrix variable. Sparse
+and diagonal complex parameters retain their structure through
+canonicalization and differentiation.
+
+Checking a solution
+~~~~~~~~~~~~~~~~~~~
+
+After a solve that returns primal and dual values, you can check feasibility
+and complementarity for individual constraints. Consider the vector
+inequality ``c = (A @ x <= b)``.
+
+- ``c.violation()`` gives the largest violation among the inequalities.
+- ``c.dual_violation()`` gives the largest violation of nonnegativity among
+  the multipliers. Use ``c.is_dual_feasible(tolerance=1e-6)`` to check a tolerance.
+- ``c.complementarity_violation()`` gives the absolute inner product of
+  the slack ``b - A @ x`` and the multipliers.
+
+``c.violation()`` now returns a scalar.
+For elementwise equalities and inequalities, ``c.residual`` gives the signed
+correction to feasibility. For example, if ``c`` is ``x == 0`` and ``x.value``
+is ``[3, -4]``, then ``c.residual`` is ``[-3, 4]`` and ``c.violation()`` is ``4``.
+
+.. warning::
+
+   In **1.10.0**, CVXPY can return incorrect dual values for Hermitian
+   positive semidefinite constraints. The dual feasibility check can also
+   miss a negative eigenvalue of a complex Hermitian multiplier. See
+   `#3803 <https://github.com/cvxpy/cvxpy/pull/3803>`_ for examples and the fix.
+
+Modeling highlights
+~~~~~~~~~~~~~~~~~~~
+
+- For ``X`` of shape ``(b, m, n)``, ``cp.norm(X, 2, axis=(1, 2))`` gives the
+  spectral norm of each of the ``b`` matrices. You can also compute Frobenius,
+  nuclear, and induced 1- and infinity norms over two axes.
+- ``cp.cvar`` and ``cp.std`` accept tuples of axes and support ``keepdims=True``.
+  If the rows of ``losses`` index scenarios and the columns index portfolios,
+  ``cp.cvar(losses, 0.95, axis=0)`` averages the worst 5% of losses for each
+  portfolio separately.
+- Assemble multidimensional arrays with ``cp.block`` using the same nesting
+  rules as ``numpy.block``.
+- Use ``cp.RSOC(t, u, x)`` to model a rotated second-order cone directly.
+- Use ``cp.huber(x, M, t)`` to estimate the residual scale ``t`` along with
+  the coefficients in robust regression.
+- ``cp.suppfunc`` now supports sets described by power cones. You can choose
+  the solver for evaluating a support function ``sigma`` and its gradient
+  with ``sigma(y, value_solve_kwargs={"solver": cp.SCS})``.
+- :ref:`Nonlinear programs <dnlp>` can use ``cp.nlp.atan(x)`` and
+  ``cp.nlp.atan2(y, x)``.
+
+Solver options and diagnostics
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+- SCIP accepts partial starting solutions for mixed-integer problems.
+  Set ``.value`` on the variables you want to initialize and solve with
+  ``warm_start=True``.
+- When a solver returns an error status with statistics, you can inspect
+  ``problem.solver_stats`` after catching ``SolverError``. The Gurobi, CPLEX,
+  COPT, and CVXOPT interfaces now include more of the solver's own error
+  messages, such as the reason a license check failed.
+- CVXOPT reports iteration counts and native solver statistics. CuClarabel
+  now honors solver options and exposes the solution through
+  ``problem.solver_stats.extra_stats["solution"]``.
+
+Numerical and modeling fixes
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+- CVXPY uses pivoted Cholesky with an eigenvalue fallback to check dense
+  matrices for positive semidefiniteness. It also verifies the dense LDL
+  factorization used to represent quadratic forms. Previously, inaccurate
+  factors could change a quadratic constraint for some singular matrices.
+- CVXPY now distinguishes weighted geometric means, perspectives, and
+  support functions that could previously be mistaken for identical
+  subexpressions. For example, two support functions evaluated at the same
+  point could share an auxiliary variable even when their sets differed.
+- ``cp.trace(A @ B)`` preserves batch dimensions. CVXPY also checks which
+  affine operations preserve positive semidefiniteness and examines the
+  constraints inside ``indicator`` and ``partial_optimize`` during DCP and DPP
+  analysis. Some previously accepted models now fail these checks.
+
 cvxcore is no longer the default
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Default canonicalization no longer requires ``_cvxcore``. CVXPY uses DIFFENGINE
 for eligible parameter-free problems, non-DPP problems, and solves with
-``ignore_dpp=True``. For parameterized :ref:`DPP <dpp>` problems, it uses SCIPY
-below 1,000 total scalar parameter entries and COO at or above that threshold.
+``ignore_dpp=True``. For parameterized DPP problems, it uses SCIPY below
+1,000 total scalar parameter entries and COO at or above that threshold.
 
 CPP is deprecated but still available in standard builds. To use automatic
 selection, omit ``canon_backend`` and leave ``CVXPY_DEFAULT_CANON_BACKEND``
 unset. See :ref:`canonicalization-backends` for explicit alternatives.
 
-Modeling highlights
+Other upgrade notes
 ~~~~~~~~~~~~~~~~~~~
 
-- Use ``cp.RSOC(t, u, x)`` to model a rotated second-order cone directly.
-- Use ``cp.huber(x, M, t)`` to estimate the residual scale ``t`` along with
-  the coefficients in robust regression.
-- Kronecker products such as ``cp.kron(P, X)`` now support :ref:`DPP <dpp>`
-  when ``P`` is a matrix parameter and ``X`` is a matrix variable.
+- For a vector ``x`` in ``cp.SOC(t, x)``, the corresponding dual now has
+  shape ``(n,)`` instead of ``(n, 1)``.
+- ``project()`` and ``project_and_assign()`` now handle combinations of
+  entrywise attributes such as integrality and numeric bounds. They raise
+  by default for unsupported combinations involving structural attributes.
+  Passing ``strict=False`` can leave the input unprojected.
+- Custom ``AffAtom`` subclasses must define ``is_incr`` and ``is_decr``.
+- The UNO extra requires ``unopy >= 0.5.0``.
 
 CVXPY 1.9
 ---------
