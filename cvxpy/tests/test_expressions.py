@@ -1778,6 +1778,28 @@ class TestExpressions(BaseTest):
         expr = x.T.__matmul__(M).__matmul__(x)
         assert not isinstance(expr, cp.QuadForm)
 
+    def test_hermitian_quad_form_matmul(self) -> None:
+        """Check that x.H @ A @ x is convex for positive definite A and agrees with NumPy."""
+        x = Variable(2, complex=True)
+        A = np.array([[2, 1j], [-1j, 2]])
+        expr = x.H @ A @ x
+        x.value = np.array([1j, 2])
+
+        assert expr.is_real()
+        assert expr.is_convex()
+        np.testing.assert_allclose(expr.value, x.value.conj() @ A @ x.value)
+
+    def test_matmul_repeated_matrix(self) -> None:
+        """Check that X @ I @ X keeps its matrix shape for square X."""
+        X = Variable((2, 2))
+        assert (X @ np.eye(2) @ X).shape == (2, 2)
+
+    def test_matmul_after_multiply(self) -> None:
+        """Check that scaling x elementwise before taking its dot product weights each square."""
+        x = Variable(2)
+        x.value = np.array([1, 2])
+        assert (cp.multiply(x, [2, 3]) @ x).value == 14
+
     def test_matmul_scalars(self) -> None:
         """Test evaluating a matmul that reduces one argument internally to a scalar.
         """
