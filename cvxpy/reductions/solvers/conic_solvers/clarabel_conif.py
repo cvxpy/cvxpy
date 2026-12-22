@@ -223,7 +223,10 @@ class CLARABEL(ConicSolver):
 
         P = sp.triu(P).tocsc()
 
-        cones = dims_to_solver_cones(data[ConicSolver.DIMS])
+        dims = data[ConicSolver.DIMS]
+        cones = dims_to_solver_cones(dims)
+        # update() cannot change the cones, e.g. power cone exponents.
+        cones_key = str(dims)
 
         def new_solver():
 
@@ -236,9 +239,11 @@ class CLARABEL(ConicSolver):
             if (not warm_start) or (solver_cache is None) or (self.name() not in solver_cache):
                 return None
 
-            _solver = solver_cache[self.name()]
+            _solver, old_cones_key = solver_cache[self.name()]
 
-            if not hasattr(_solver, "update"):
+            if old_cones_key != cones_key:
+                return None
+            elif not hasattr(_solver, "update"):
                 return None
             elif not _solver.is_data_update_allowed():
                 # disallow when presolve or chordal decomposition is used
@@ -268,7 +273,7 @@ class CLARABEL(ConicSolver):
         results = solver.solve()
 
         if solver_cache is not None:
-            solver_cache[self.name()] = solver
+            solver_cache[self.name()] = (solver, cones_key)
 
         return results
 

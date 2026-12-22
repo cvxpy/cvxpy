@@ -10,6 +10,8 @@ import cvxpy.settings as s
 from cvxpy.constraints import (
     SOC,
     FiniteSet,
+    PowCone3D,
+    PowConeND,
 )
 from cvxpy.error import DPPError, SolverError
 from cvxpy.problems.objective import Maximize
@@ -112,6 +114,15 @@ def _fallback_solver(problem_form: ProblemForm) -> Solver:
     )
 
 
+def _has_parametric_exponent(node) -> bool:
+    """Whether a power cone at or below ``node`` has a parametric ``alpha``."""
+    if isinstance(node, list):  # Problem.args holds the list of constraints.
+        return any(map(_has_parametric_exponent, node))
+    if isinstance(node, (PowCone3D, PowConeND)) and node.alpha.parameters():
+        return True
+    return _has_parametric_exponent(list(node.args))
+
+
 def _diffengine_eligible(problem, gp: bool, solver_instance) -> bool:
     """Whether the DIFFENGINE backend can canonicalize this problem at all.
 
@@ -124,6 +135,8 @@ def _diffengine_eligible(problem, gp: bool, solver_instance) -> bool:
       ``ParamConeProg``, so the solver would lose its direct cones.
     * ``REQUIRES_PARAM_TENSORS``: diffcp reads the parameter tensors, which a
       re-extracted program lacks.
+    * parametric power cone ``alpha`` next to other parameters: the cached
+      program keeps the old exponents, which are not in the constraint args.
     * ``_supports_diffengine``: an atom has no converter, or its canonicalizer
       consumes parameter values.
     """
@@ -133,6 +146,7 @@ def _diffengine_eligible(problem, gp: bool, solver_instance) -> bool:
             and not _has_parametric_bounds(problem.variables())
             and not solver_instance.DIR_CONE_KINDS
             and not solver_instance.REQUIRES_PARAM_TENSORS
+            and not (problem.parameters() and _has_parametric_exponent(problem.args))
             and problem._supports_diffengine())
 
 

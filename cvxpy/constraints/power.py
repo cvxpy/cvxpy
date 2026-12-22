@@ -113,7 +113,7 @@ class PowCone3D(Cone):
         if dpp:
             with scopes.dpp_scope():
                 args_ok = all(arg.is_affine() for arg in self.args)
-                exps_ok = not isinstance(self.alpha, cvxtypes.parameter())
+                exps_ok = not self.alpha.parameters()
                 return args_ok and exps_ok
         return all(arg.is_affine() for arg in self.args)
 
@@ -288,7 +288,7 @@ class PowConeND(Cone):
         if dpp:
             with scopes.dpp_scope():
                 args_ok = self.args[0].is_affine() and self.args[1].is_affine()
-                exps_ok = not isinstance(self.alpha, cvxtypes.parameter())
+                exps_ok = not self.alpha.parameters()
                 return args_ok and exps_ok
         return self.args[0].is_affine() and self.args[1].is_affine()
 

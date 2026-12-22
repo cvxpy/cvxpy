@@ -1109,3 +1109,63 @@ class TestComposedParametricRefresh(BaseTest):
         self._sweep(
             prob, p, (1.0, 1000.0, 1.0),
             lambda val: self.assertAlmostEqual(x.value, -val / 2.0, places=3))
+
+
+@pytest.mark.parametrize("solver", [cp.CLARABEL, cp.SCS])
+@pytest.mark.parametrize("make_cone", [
+    lambda x, t, a: cp.PowCone3D(x[0], x[1], t, a),
+    lambda x, t, a: cp.PowConeND(x, t, cp.hstack([a, 1 - a])),
+], ids=["PowCone3D", "PowConeND"])
+@pytest.mark.parametrize("parametric_bound", [False, True])
+def test_power_cone_parametric_alpha_resolve(solver, make_cone, parametric_bound) -> None:
+    """Change the exponent of a power cone between two solves of one problem.
+
+    Maximizing t subject to t <= x0^a * x1^(1-a) and x <= (2, 5) gives
+    2^a * 5^(1-a). A second parameter in the bound covers the path where
+    other parameters are present besides the exponent.
+    """
+    x = cp.Variable(2)
+    t = cp.Variable()
+    a = cp.Parameter(value=0.2)
+    scale = cp.Parameter(value=1.0) if parametric_bound else 1.0
+    prob = cp.Problem(cp.Maximize(t), [make_cone(x, t, a), x <= scale * np.array([2, 5])])
+    assert not prob.is_dpp()
+    for alpha in (0.2, 0.8):
+        a.value = alpha
+        prob.solve(solver=solver)
+        assert np.isclose(prob.value, 2**alpha * 5**(1 - alpha), atol=1e-3)
+
+
+def test_power_cone_parametric_alpha_inside_indicator() -> None:
+    """A power cone inside indicator() is recompiled when its exponent changes.
+
+    The bound is a second parameter. The maximum of x0^a * x1^(1-a) over
+    x <= (2, 5) is 2^a * 5^(1-a).
+    """
+    x = cp.Variable(2)
+    t = cp.Variable()
+    a = cp.Parameter(value=0.2)
+    scale = cp.Parameter(value=1.0)
+    cone = cp.PowCone3D(x[0], x[1], t, a)
+    prob = cp.Problem(cp.Maximize(t - cp.transforms.indicator([cone])),
+                      [x <= scale * np.array([2, 5])])
+    for alpha in (0.2, 0.8):
+        a.value = alpha
+        prob.solve(solver=cp.CLARABEL)
+        assert np.isclose(t.value, 2**alpha * 5**(1 - alpha), atol=1e-3)
+
+
+def test_clarabel_warm_start_new_power_cone_exponents() -> None:
+    """Resolve with Clarabel after changing only the exponents of a PowConeND.
+
+    The exponents are part of the cones rather than of P, q, A or b. The maximum
+    of x0^a * x1^(1-a) over x <= (2, 5) is 2^a * 5^(1-a).
+    """
+    x = cp.Variable(2)
+    t = cp.Variable()
+    a = cp.Parameter(2, value=[0.2, 0.8])
+    prob = cp.Problem(cp.Maximize(t), [cp.PowConeND(x, t, a), x <= [2, 5]])
+    for alpha in (0.2, 0.8):
+        a.value = [alpha, 1 - alpha]
+        prob.solve(solver=cp.CLARABEL)
+        assert np.isclose(prob.value, 2**alpha * 5**(1 - alpha), atol=1e-3)
