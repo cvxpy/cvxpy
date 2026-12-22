@@ -241,6 +241,32 @@ class TestParametricBoundsDPP:
         problem.solve(solver=SOLVER, gp=gp)
         assert problem.status == cp.INFEASIBLE
 
+    def test_non_dpp_signed_bounds(self):
+        """HiGHS must enforce both evaluated bounds and detect infeasibility on re-solve."""
+        p = cp.Parameter(value=2)
+        x = cp.Variable(nonneg=True, bounds=[p * p, 6])
+        y = cp.Variable(nonpos=True, bounds=[-6, -p * p])
+        problem = cp.Problem(cp.Minimize(x - y))
+        with pytest.warns(UserWarning, match="not DPP"):
+            problem.solve(solver=cp.HIGHS)
+        assert x.value == pytest.approx(4)
+        assert y.value == pytest.approx(-4)
+        p.value = 3
+        problem.solve(solver=cp.HIGHS)
+        assert problem.status == cp.INFEASIBLE
+
+    def test_dpp_signed_bounds(self):
+        """Changing the parameter swaps which entries are limited by the sign attribute."""
+        p = cp.Parameter(2)
+        x = cp.Variable(2, nonneg=True, bounds=[p, None])
+        y = cp.Variable(2, nonpos=True, bounds=[None, -p])
+        problem = cp.Problem(cp.Minimize(cp.sum(x - y)))
+        for value, expected in [([-1, 2], [0, 2]), ([3, -4], [3, 0])]:
+            p.value = value
+            problem.solve(solver=cp.HIGHS, enforce_dpp=True)
+            np.testing.assert_allclose(x.value, expected)
+            np.testing.assert_allclose(y.value, np.negative(expected))
+
     def _make_prob(self):
         lb, ub = cp.Parameter(), cp.Parameter()
         x = cp.Variable(bounds=[lb, ub])

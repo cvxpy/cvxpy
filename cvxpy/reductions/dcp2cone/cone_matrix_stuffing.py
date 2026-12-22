@@ -346,6 +346,19 @@ class ParamConeProg(ConeProg):
         # Sparse tensors for parametric bounds (param_vec -> bounds_vec).
         self.lb_tensor = lb_tensor
         self.ub_tensor = ub_tensor
+        # Intersecting explicit bounds with sign attributes is not affine in
+        # the parameters. Remember the affected slices for each evaluation.
+        self._nonneg_slices = []
+        self._nonpos_slices = []
+        if lb_tensor is not None or ub_tensor is not None:
+            for var in variables:
+                if var.bounds is None:
+                    continue
+                start = var_id_to_col[var.id]
+                if var.is_nonneg():
+                    self._nonneg_slices.append(slice(start, start + var.size))
+                if var.is_nonpos():
+                    self._nonpos_slices.append(slice(start, start + var.size))
 
         self.dir_cones: list[DirectCone] = dir_cones if dir_cones is not None else []
 
@@ -425,12 +438,16 @@ class ParamConeProg(ConeProg):
             else:
                 self.lower_bounds = np.asarray(
                     self.lb_tensor @ param_vec).flatten()
+            for idx in self._nonneg_slices:
+                np.maximum(self.lower_bounds[idx], 0, out=self.lower_bounds[idx])
         if self.ub_tensor is not None:
             if param_vec is None:
                 self.upper_bounds = self.ub_tensor.toarray().flatten()
             else:
                 self.upper_bounds = np.asarray(
                     self.ub_tensor @ param_vec).flatten()
+            for idx in self._nonpos_slices:
+                np.minimum(self.upper_bounds[idx], 0, out=self.upper_bounds[idx])
 
         if quad_obj:
             self.reduced_P.cache(keep_zeros)

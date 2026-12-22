@@ -172,13 +172,8 @@ def extract_bounds_tensor(
 
     op_list = []
     for x in variables:
-        bound_expr = None
-        if which == 'lower' and x.is_nonneg():
-            bound_expr = Constant(np.zeros(x.size))
-        elif which == 'upper' and x.is_nonpos():
-            bound_expr = Constant(np.zeros(x.size))
-        elif x.attributes["bounds"] is not None:
-            b = x.attributes['bounds'][bound_idx]
+        if x.bounds is not None:
+            b = x.bounds[bound_idx]
             if isinstance(b, Expression):
                 # Flatten in Fortran order to match variable layout.
                 if b.is_scalar() and x.size > 1:
@@ -193,6 +188,8 @@ def extract_bounds_tensor(
                 b_broadcast = np.broadcast_to(b, x.shape)
                 flattened = np.reshape(b_broadcast, x.size, order="F")
                 bound_expr = Constant(flattened)
+        elif (which == 'lower' and x.is_nonneg()) or (which == 'upper' and x.is_nonpos()):
+            bound_expr = Constant(np.zeros(x.size))
         else:
             bound_expr = Constant(np.full(x.size, default_val))
 
