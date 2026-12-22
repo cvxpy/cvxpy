@@ -74,16 +74,6 @@ class diag_vec(AffAtom):
                 "Argument to diag_vec must be a 1-d array"
             )
 
-    def is_atom_log_log_convex(self) -> bool:
-        """Is the atom log-log convex?
-        """
-        return True
-
-    def is_atom_log_log_concave(self) -> bool:
-        """Is the atom log-log concave?
-        """
-        return True
-
     def numeric(self, values):
         """Convert the vector constant into a diagonal matrix.
         """

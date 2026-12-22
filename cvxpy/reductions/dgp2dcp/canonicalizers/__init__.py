@@ -3,8 +3,18 @@ import numpy as np
 from cvxpy.atoms.affine.add_expr import AddExpression
 from cvxpy.atoms.affine.binary_operators import (DivExpression, MulExpression,
                                                  multiply,)
+from cvxpy.atoms.affine.broadcast_to import broadcast_to
+from cvxpy.atoms.affine.concatenate import Concatenate
+from cvxpy.atoms.affine.diag import diag_mat
+from cvxpy.atoms.affine.hstack import Hstack
+from cvxpy.atoms.affine.index import index, special_index
+from cvxpy.atoms.affine.promote import Promote
+from cvxpy.atoms.affine.reshape import reshape
 from cvxpy.atoms.affine.sum import Sum
 from cvxpy.atoms.affine.trace import Trace
+from cvxpy.atoms.affine.transpose import transpose
+from cvxpy.atoms.affine.upper_tri import upper_tri
+from cvxpy.atoms.affine.vstack import Vstack
 from cvxpy.atoms.cumprod import cumprod
 from cvxpy.atoms.elementwise.exp import exp
 from cvxpy.atoms.elementwise.log import log
@@ -26,8 +36,10 @@ from cvxpy.atoms.prod import Prod
 from cvxpy.atoms.quad_form import QuadForm
 from cvxpy.atoms.quad_over_lin import quad_over_lin
 from cvxpy.constraints.finite_set import FiniteSet
+from cvxpy.error import ParameterError
 from cvxpy.expressions.constants.constant import Constant
 from cvxpy.expressions.constants.parameter import Parameter
+from cvxpy.expressions.expression import Expression
 from cvxpy.expressions.variable import Variable
 from cvxpy.reductions.dgp2dcp.canonicalizers.add_canon import add_canon
 from cvxpy.reductions.dgp2dcp.canonicalizers.constant_canon import (
@@ -67,10 +79,19 @@ from cvxpy.reductions.dgp2dcp.canonicalizers.xexp_canon import xexp_canon
 from cvxpy.reductions.eliminate_pwl.canonicalizers import (
     CANON_METHODS as PWL_METHODS,)
 
+
+def copy_canon(expr, args):
+    """Copy atoms that commute with the elementwise logarithm."""
+    return expr.copy(args), []
+
+
 CANON_METHODS = {
     AddExpression : add_canon,
+    broadcast_to : copy_canon,
+    Concatenate : copy_canon,
     Constant : constant_canon,
     cumprod : cumprod_canon,
+    diag_mat : copy_canon,
     DivExpression : div_canon,
     exp : exp_canon,
     eye_minus_inv : eye_minus_inv_canon,
@@ -78,6 +99,8 @@ CANON_METHODS = {
     GeoMean : geo_mean_canon,
     GeoMeanApprox : geo_mean_canon,
     gmatmul : gmatmul_canon,
+    Hstack : copy_canon,
+    index : copy_canon,
     log : log_canon,
     MulExpression : mulexpression_canon,
     multiply : mul_canon,
@@ -90,10 +113,16 @@ CANON_METHODS = {
     Power : power_canon,
     PowerApprox : power_canon,
     Prod : prod_canon,
+    Promote : copy_canon,
     QuadForm : quad_form_canon,
     quad_over_lin : quad_over_lin_canon,
+    reshape : copy_canon,
+    special_index : copy_canon,
     Trace : trace_canon,
+    transpose : copy_canon,
     Sum : sum_canon,
+    upper_tri : copy_canon,
+    Vstack : copy_canon,
     xexp : xexp_canon,
     Variable : None,
     Parameter : None,
@@ -141,9 +170,7 @@ class DgpCanonMethods(dict):
         constraints : list
             Auxiliary constraints from canonicalization (for Expression bounds).
         """
-        from cvxpy.expressions.expression import Expression as Expr
-        from cvxpy.expressions.constants.constant import Constant
-        if isinstance(bound, Expr):
+        if isinstance(bound, Expression):
             if bound.parameters() and self._reduction is not None:
                 # Parametric bound: canonicalize through the DGP tree
                 # to get the log-space expression.
@@ -192,6 +219,11 @@ class DgpCanonMethods(dict):
         dim_attrs = self._validate_dgp_attrs(variable)
         bounds = variable.attributes.get('bounds')
         if bounds is not None:
+            # EvalParams does not visit variable bounds.
+            if not variable.is_dpp('dgp'):
+                bounds = [b.value if isinstance(b, Expression) else b for b in bounds]
+                if any(b is None for b in bounds):
+                    raise ParameterError("Problem contains unspecified parameters.")
             log_lb, aux_lb = self._log_transform_bound(bounds[0])
             constrs.extend(aux_lb)
             log_ub, aux_ub = self._log_transform_bound(bounds[1])
