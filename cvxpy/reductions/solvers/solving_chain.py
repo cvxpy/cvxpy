@@ -117,7 +117,7 @@ def _diffengine_eligible(problem, gp: bool, solver_instance) -> bool:
 
     * ``gp``: ``Dgp2Dcp`` introduces parameters after ``EvalParams`` has run.
     * ndim > 2: the engine represents every expression as a 2-D matrix.
-    * parametric bounds: ``EvalParams`` does not substitute variable bounds.
+    * parametric bounds: ``CallbackParamFold`` leaves variable bounds symbolic.
     * complex: ``CallbackParamFold`` cannot fold a complex-valued subtree into
       a (real) ``CallbackParam``.
     * ``DIR_CONE_KINDS``: ``ExtractDirectCones`` only acts on a

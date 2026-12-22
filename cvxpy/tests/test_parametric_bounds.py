@@ -214,6 +214,33 @@ class TestParametricBoundsEdgeCases:
 class TestParametricBoundsDPP:
     """DPP tests for parametric bounds."""
 
+    def test_eval_params_bounds(self):
+        """Substitute a nonlinear bound once per variable without changing the original."""
+        p = cp.Parameter(value=2)
+        x = cp.Variable(bounds=[p * p, None])
+        problem = cp.Problem(cp.Minimize(x), [x <= 10])
+        reduced, _ = cp.reductions.EvalParams().apply(problem)
+        y = reduced.objective.expr
+        assert reduced.parameters() == []
+        assert y is reduced.constraints[0].args[0]
+        assert y.id == x.id
+        p.value = 3
+        assert y.bounds[0].value == 4
+        assert x.bounds[0].value == 9
+
+    @pytest.mark.parametrize("gp", [False, True])
+    def test_non_dpp_bound_re_solve(self, gp):
+        """A changing lower bound can make the problem infeasible on the second solve."""
+        p = cp.Parameter(pos=True, value=2)
+        x = cp.Variable(pos=gp, bounds=[p * p + 1, 6])
+        problem = cp.Problem(cp.Minimize(x))
+        with pytest.warns(UserWarning, match="not DPP"):
+            problem.solve(solver=SOLVER, gp=gp)
+        assert x.value == pytest.approx(5)
+        p.value = 3
+        problem.solve(solver=SOLVER, gp=gp)
+        assert problem.status == cp.INFEASIBLE
+
     def _make_prob(self):
         lb, ub = cp.Parameter(), cp.Parameter()
         x = cp.Variable(bounds=[lb, ub])
