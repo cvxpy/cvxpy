@@ -36,10 +36,8 @@ from cvxpy.atoms.prod import Prod
 from cvxpy.atoms.quad_form import QuadForm
 from cvxpy.atoms.quad_over_lin import quad_over_lin
 from cvxpy.constraints.finite_set import FiniteSet
-from cvxpy.error import ParameterError
 from cvxpy.expressions.constants.constant import Constant
 from cvxpy.expressions.constants.parameter import Parameter
-from cvxpy.expressions.expression import Expression
 from cvxpy.expressions.variable import Variable
 from cvxpy.reductions.dgp2dcp.canonicalizers.add_canon import add_canon
 from cvxpy.reductions.dgp2dcp.canonicalizers.constant_canon import (
@@ -170,7 +168,9 @@ class DgpCanonMethods(dict):
         constraints : list
             Auxiliary constraints from canonicalization (for Expression bounds).
         """
-        if isinstance(bound, Expression):
+        from cvxpy.expressions.expression import Expression as Expr
+        from cvxpy.expressions.constants.constant import Constant
+        if isinstance(bound, Expr):
             if bound.parameters() and self._reduction is not None:
                 # Parametric bound: canonicalize through the DGP tree
                 # to get the log-space expression.
@@ -219,11 +219,6 @@ class DgpCanonMethods(dict):
         dim_attrs = self._validate_dgp_attrs(variable)
         bounds = variable.attributes.get('bounds')
         if bounds is not None:
-            # EvalParams does not visit variable bounds.
-            if not variable.is_dpp('dgp'):
-                bounds = [b.value if isinstance(b, Expression) else b for b in bounds]
-                if any(b is None for b in bounds):
-                    raise ParameterError("Problem contains unspecified parameters.")
             log_lb, aux_lb = self._log_transform_bound(bounds[0])
             constrs.extend(aux_lb)
             log_ub, aux_ub = self._log_transform_bound(bounds[1])

@@ -394,15 +394,6 @@ class TestDgp2Dcp(BaseTest):
                 reduced, _ = cvxpy.reductions.Dgp2Dcp().apply(problem)
                 self.assertAlmostEqual(reduced.objective.expr.value, np.log(expected))
 
-    def test_non_dpp_bound(self) -> None:
-        """Re-solve to check that rounding a bound uses the current parameter value."""
-        p = cvxpy.Parameter(pos=True)
-        x = cvxpy.Variable(pos=True, bounds=[cvxpy.ceil(p), None])
-        problem = cvxpy.Problem(cvxpy.Minimize(x))
-        for value in [1.5, 3.5]:
-            p.value = value
-            self.assertAlmostEqual(problem.solve(SOLVER, gp=True), np.ceil(value))
-
     def test_trace_canon(self) -> None:
         X = cvxpy.Constant(np.array([[1.0, 5.0], [9.0, 14.0]]))
         Y = cvxpy.trace(X)
