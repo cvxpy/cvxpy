@@ -2497,6 +2497,30 @@ class TestAtoms(BaseTest):
                     prob.solve()
                 self.assertEqual(str(cm.exception).splitlines()[-1], expected)
 
+    def test_partial_optimize_dcp_error_multiple_constraints(self) -> None:
+        """Solve problems whose inner problem has several constraints.
+
+        Each case lists which of the three constraints inside partial_optimize
+        are not DCP. The test checks that solve raises DCPError and that the
+        message names exactly those constraints, in order.
+        """
+        x, y = Variable(), Variable()
+        dcp1, dcp2 = x >= y, x <= 5
+        non_dcp1, non_dcp2 = cp.square(x) == y, cp.sqrt(x) <= y
+        cases = [
+            ("middle", [dcp1, non_dcp1, dcp2], [1]),
+            ("last", [dcp1, dcp2, non_dcp1], [2]),
+            ("first and last", [non_dcp1, dcp1, non_dcp2], [0, 2]),
+        ]
+        for name, constraints, non_dcp in cases:
+            with self.subTest(name):
+                g = partial_optimize(Problem(cp.Minimize(x), constraints), opt_vars=[x])
+                with self.assertRaises(cp.error.DCPError) as cm:
+                    Problem(cp.Minimize(g)).solve()
+                inner = g.args[0].constraints
+                self.assertEqual(
+                    str(cm.exception).splitlines()[2:], [str(inner[i]) for i in non_dcp])
+
     def test_partial_optimize_dgp_error(self) -> None:
         """Solve with gp=True a problem that is not DGP and contains
         partial_optimize. h(b) = min_{a >= 2} a * b is log-log convex, but
