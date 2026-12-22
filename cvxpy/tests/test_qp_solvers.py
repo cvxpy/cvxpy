@@ -84,6 +84,8 @@ def _solver_marks(solver):
         marks.append(pytest.mark.knitro)
         if not is_knitro_available():
             marks.append(pytest.mark.skip(reason='KNITRO not available'))
+    if solver == cp.PDLP:
+        marks.append(pytest.mark.ortools)
     return marks
 
 
