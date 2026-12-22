@@ -116,6 +116,23 @@ COMMERCIAL_SOLVERS = [
     "MOSEK", "GUROBI", "CPLEX", "COPT", "XPRESS", "NAG", "KNITRO",
 ]
 
+# Open-source solvers distributed under copyleft or weak-copyleft licenses
+# (e.g., GPL, LGPL, EPL).
+COPYLEFT_SOLVERS = [
+    "ECOS", "ECOS_BB", "SDPA", "GLPK", "GLPK_MI",
+    "CVXOPT", "CBC", "QPALM", "IPOPT",
+]
+
+# Open-source solvers distributed under permissive licenses
+# (e.g., MIT, Apache-2.0, BSD).
+PERMISSIVE_SOLVERS = [
+    "CLARABEL", "SCS", "MOREAU", "DIFFCP", "SCIP", "SCIPY", "HIGHS",
+    "GLOP", "PDLP", "QOCO", "CUCLARABEL", "CUOPT", "COSMO", "PDCS",
+    "OSQP", "PIQP", "PROXQP", "DAQP", "MPAX", "UNO",
+]
+
+OPEN_SOURCE_SOLVERS = frozenset(COPYLEFT_SOLVERS) | frozenset(PERMISSIVE_SOLVERS)
+
 
 def installed_solvers():
     """List the installed solvers."""
