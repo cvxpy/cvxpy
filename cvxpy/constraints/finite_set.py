@@ -78,13 +78,20 @@ class FiniteSet(Constraint):
     def get_data(self):
         return [self._ineq_form, self.id]
 
+    def _supports_diffengine(self) -> bool:
+        # finite_set_canon consumes the numeric values of vec.
+        return not self.vec.parameters()
+
     def is_dcp(self, dpp: bool = False) -> bool:
         """
         A FiniteSet constraint is DCP if the constrained expression is affine.
+
+        It is never DPP when ``vec`` has parameters, since its canonicalization
+        depends on the numeric values of ``vec``.
         """
         if dpp:
             with scopes.dpp_scope():
-                return self.args[0].is_affine()
+                return self.args[0].is_affine() and not self.vec.parameters()
         return self.args[0].is_affine()
 
     def is_dgp(self, dpp: bool = False) -> bool:
