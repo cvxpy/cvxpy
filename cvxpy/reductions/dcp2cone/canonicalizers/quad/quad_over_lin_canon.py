@@ -19,7 +19,21 @@ from numpy.lib.array_utils import normalize_axis_index, normalize_axis_tuple
 from scipy.sparse import eye_array
 
 from cvxpy.atoms.quad_form import SymbolicQuadForm
+from cvxpy.expressions.expression import Expression
 from cvxpy.expressions.variable import Variable
+
+
+def can_use_quad_over_lin(y: Expression) -> bool:
+    """Whether the denominator can be replaced by a reciprocal quadratic cost."""
+    if not y.is_constant():
+        return False
+    if y.parameters():
+        if y.is_pos():
+            return True
+        if y.value is not None and not (y.value > 0):
+            return False
+        return True
+    return bool(y.value > 0)
 
 
 def quad_over_lin_canon(expr, args, solver_context=None):
