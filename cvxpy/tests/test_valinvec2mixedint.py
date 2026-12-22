@@ -408,3 +408,24 @@ def test_default_argument():
     problem = cp.Problem(objective, constraints)
     problem.solve(solver=cp.GLPK_MI)
     assert np.allclose(x.value, 4)
+
+
+@pytest.mark.skipif(cp.HIGHS not in INSTALLED_SOLVERS, reason="Required solver not installed")
+@pytest.mark.parametrize("ineq_form", [True, False])
+def test_parametric_vec_resolve(ineq_form):
+    """Solve, change the parameter holding the set, and solve the same problem again.
+
+    Every entry of x may be at most 10, so the maximum of sum(x) is twice the
+    largest element of the current set.
+    """
+    x = cp.Variable(2)
+    set_vals = cp.Parameter(3, value=[1, 2, 3])
+    problem = cp.Problem(cp.Maximize(cp.sum(x)),
+                         [FiniteSet(x, set_vals, ineq_form=ineq_form), x <= 10])
+    assert not problem.is_dpp()
+    problem.solve(solver=cp.HIGHS)
+    assert np.allclose(x.value, 3)
+
+    set_vals.value = [4, 9, 5]
+    problem.solve(solver=cp.HIGHS)
+    assert np.allclose(x.value, 9)
