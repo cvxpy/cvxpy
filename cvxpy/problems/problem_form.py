@@ -37,6 +37,7 @@ from cvxpy.constraints import (
     SOC,
     Equality,
     ExpCone,
+    FiniteSet,
     Inequality,
     NonNeg,
     NonPos,
@@ -137,6 +138,17 @@ def _expr_cone_atoms(expr: Expression, eval_params: bool = False) -> list[type]:
     return result
 
 
+def _finite_set_cones(constraints: list[Constraint]) -> set[type]:
+    """Return the cone types introduced by Valinvec2mixedint for nonempty expressions."""
+    cones: set[type] = set()
+    for c in constraints:
+        if isinstance(c, FiniteSet) and c.size > 0:
+            cones.add(Zero)
+            if c.ineq_form and c.vec.size > 2:
+                cones.add(NonNeg)
+    return cones
+
+
 class ProblemForm:
     """Analyzes a CVXPY Problem to determine its structural properties.
 
@@ -194,11 +206,13 @@ class ProblemForm:
         problem = self._problem
         eval_params = self._eval_params
 
-        # When eval_params is set, constraints that are entirely
-        # parameter-determined (no variables) will become trivial after
-        # EvalParams runs, so exclude them from cone analysis.
+        # Parameter-only constraints normally become trivial after EvalParams,
+        # but a non-singleton FiniteSet still introduces binary variables.
         if eval_params:
-            relevant_constrs = [c for c in problem.constraints if c.variables()]
+            relevant_constrs = [
+                c for c in problem.constraints
+                if c.variables() or (isinstance(c, FiniteSet) and c.size > 0 and c.vec.size > 1)
+            ]
         else:
             relevant_constrs = problem.constraints
 
@@ -256,6 +270,8 @@ class ProblemForm:
             cones.add(NonPos)
         if Equality in constr_types or Zero in constr_types:
             cones.add(Zero)
+        if FiniteSet in constr_types:
+            cones.update(_finite_set_cones(relevant_constrs))
         if PSD in constr_types \
                 or any(atom in PSD_ATOMS for atom in atoms) \
                 or any(v.is_psd() or v.is_nsd() for v in problem.variables()):
@@ -305,6 +321,8 @@ class ProblemForm:
             cones.add(NonNeg)
         if Equality in constr_types or Zero in constr_types:
             cones.add(Zero)
+        if FiniteSet in constr_types:
+            cones.update(_finite_set_cones(problem.constraints))
         if PSD in constr_types \
                 or any(v.is_psd() or v.is_nsd() for v in problem.variables()):
             cones.add(PSD)
@@ -317,7 +335,7 @@ class ProblemForm:
         self._cones_full = cones
 
     def is_mixed_integer(self) -> bool:
-        """Whether the problem has integer or boolean variables."""
+        """Whether the problem has explicit or FiniteSet-induced integer variables."""
         if self._is_mixed_integer is None:
             self._is_mixed_integer = self._problem.is_mixed_integer()
         return self._is_mixed_integer
