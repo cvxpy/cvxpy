@@ -408,3 +408,44 @@ def test_default_argument():
     problem = cp.Problem(objective, constraints)
     problem.solve(solver=cp.GLPK_MI)
     assert np.allclose(x.value, 4)
+
+
+@pytest.mark.parametrize("ineq_form", [True, False])
+def test_finiteset_default_solver_lp(ineq_form: bool, monkeypatch):
+    """Default solver must select a MIP solver for linear FiniteSet problems."""
+    monkeypatch.setattr(cp.settings, "DEFAULT_TO_COMMERCIAL_SOLVERS", False)
+    x = cp.Variable()
+    constr = FiniteSet(x, [1, 3, 5], ineq_form=ineq_form)
+    problem = cp.Problem(cp.Minimize(x), [constr])
+    assert problem.is_mixed_integer()
+    problem.solve()
+    assert problem.status == cp.OPTIMAL
+    assert np.isclose(problem.value, 1.0)
+    assert np.isclose(x.value, 1.0)
+    assert np.isclose(constr.residual, 0.0)
+
+
+@pytest.mark.skipif(cp.SCIP not in INSTALLED_SOLVERS, reason="SCIP not installed")
+@pytest.mark.parametrize("ineq_form", [True, False])
+def test_finiteset_default_solver_qp(ineq_form: bool, monkeypatch):
+    """Default solver must select a MIQP-capable solver rather than relaxing via OSQP."""
+    monkeypatch.setattr(cp.settings, "DEFAULT_TO_COMMERCIAL_SOLVERS", False)
+    x = cp.Variable()
+    constr = FiniteSet(x, [1, 3, 5], ineq_form=ineq_form)
+    problem = cp.Problem(cp.Minimize(cp.square(x - 2)), [constr])
+    assert problem.is_mixed_integer()
+    problem.solve()
+    assert problem.status == cp.OPTIMAL
+    assert np.isclose(problem.value, 1.0, atol=1e-4)
+    assert np.isclose(constr.residual, 0.0, atol=1e-4)
+
+
+def test_finiteset_singleton_allows_continuous_solver():
+    """Singleton FiniteSet reduces to equality and can be solved by continuous solvers."""
+    x = cp.Variable()
+    problem = cp.Problem(cp.Minimize(cp.abs(x - 3)), [FiniteSet(x, [1])])
+    assert not problem.is_mixed_integer()
+    problem.solve(solver=cp.CLARABEL)
+    assert problem.status == cp.OPTIMAL
+    assert np.isclose(problem.value, 2.0, atol=1e-4)
+    assert np.isclose(x.value, 1.0, atol=1e-4)

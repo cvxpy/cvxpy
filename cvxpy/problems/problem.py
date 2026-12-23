@@ -31,7 +31,7 @@ import cvxpy.utilities.performance_utils as perf
 from cvxpy import Constant, error
 from cvxpy import settings as s
 from cvxpy.atoms.atom import Atom
-from cvxpy.constraints import Equality, Inequality, NonNeg, NonPos, Zero
+from cvxpy.constraints import Equality, FiniteSet, Inequality, NonNeg, NonPos, Zero
 from cvxpy.constraints.constraint import Constraint
 from cvxpy.error import DPPError
 from cvxpy.expressions import cvxtypes
@@ -459,8 +459,12 @@ class Problem(u.Canonical):
 
     @perf.compute_once
     def is_mixed_integer(self) -> bool:
-        return any(v.attributes['boolean'] or v.attributes['integer']
-                   for v in self.variables())
+        return (
+            any(v.attributes['boolean'] or v.attributes['integer']
+                for v in self.variables())
+            or any(isinstance(c, FiniteSet) and c.size > 0 and c.vec.size > 1
+                   for c in self.constraints)
+        )
 
     @perf.compute_once
     def variables(self) -> list[Variable]:
