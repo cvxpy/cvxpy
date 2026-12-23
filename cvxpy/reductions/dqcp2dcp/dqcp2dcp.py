@@ -146,7 +146,7 @@ class Dqcp2Dcp(Canonicalization):
     def _canonicalize_constraint(self, constr):
         """Recursively canonicalize a constraint.
 
-        The DQCP grammar has expresions of the form
+        The DQCP grammar has expressions of the form
 
             INCR* QCVX DCP
 
