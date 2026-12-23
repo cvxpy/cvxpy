@@ -32,6 +32,7 @@ def mean(x, axis=None, keepdims=False) -> Expression:
     """
     Returns the mean of x.
     """
+    x = Expression.cast(x)
     return cvxpy_sum(x, axis=axis, keepdims=keepdims) / axis_size(x, axis)
 
 
@@ -41,6 +42,7 @@ def std(x, axis=None, keepdims=False, ddof=0) -> Expression:
 
     `ddof` is the quantity to use in the Bessel correction.
     """
+    x = Expression.cast(x)
     if axis is None:
         return norm((x - mean(x)).flatten(order='F'), 2) / np.sqrt(x.size - ddof)
 
@@ -67,6 +69,7 @@ def var(x, axis=None, keepdims=False, ddof=0) -> Expression:
 
     `ddof` is the quantity to use in the Bessel correction.
     """
+    x = Expression.cast(x)
     return sum_squares(
         x - mean(x, axis, True),
         axis=axis,

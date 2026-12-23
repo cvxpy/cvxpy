@@ -3833,3 +3833,15 @@ def test_geo_mean_rejects_invalid_weights(approx, weights) -> None:
     """Check that constructing either mean rejects negative and all-zero weights."""
     with pytest.raises(ValueError, match="powers must be nonnegative and not all zero"):
         cp.geo_mean(cp.Variable(3), weights, approx=approx)
+
+
+@pytest.mark.parametrize("name", ["mean", "var", "std"])
+def test_stats_of_sparse_constant(name) -> None:
+    """The zeros of a SciPy sparse matrix count in its mean, variance and deviation.
+
+    The matrix has 6 entries and stores 3 of them, so dividing by the number of
+    stored entries doubles the mean. NumPy on the dense array is the reference.
+    """
+    dense = np.array([[1., 0., 2.], [0., 3., 0.]])
+    expr = getattr(cp, name)(sp.csr_array(dense))
+    np.testing.assert_allclose(expr.value, getattr(np, name)(dense))
