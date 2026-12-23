@@ -16,6 +16,7 @@ limitations under the License.
 
 from cvxpy.atoms import *
 from cvxpy.atoms.affine.index import special_index
+from cvxpy.atoms.perspective import PerspectiveAtom
 from cvxpy.atoms.suppfunc import SuppFuncAtom
 from cvxpy.reductions.cone2cone.approx import (
     von_neumann_entr_canon_dispatch,)
@@ -97,7 +98,7 @@ CANON_METHODS = {
     logistic : logistic_canon,
     maximum : maximum_canon,
     minimum : minimum_canon,
-    perspective : perspective_canon,
+    PerspectiveAtom : perspective_canon,
     Power : power_exact_canon,
     PowerApprox : power_approx_canon,
     rel_entr : rel_entr_canon,

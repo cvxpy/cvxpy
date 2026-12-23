@@ -26,6 +26,7 @@ from cvxpy.atoms.quad_form import QuadForm
 from cvxpy.atoms.quad_over_lin import quad_over_lin
 from cvxpy.expressions.constants.parameter import is_param_free
 from cvxpy.reductions.solvers.nlp_solvers.diff_engine.helpers import (
+    make_constant_quad_form,
     make_dense_left_matmul,
     make_dense_right_matmul,
     make_sparse_left_matmul,
@@ -52,6 +53,38 @@ def _matmul_children(expr, var_dict, n_vars, param_dict):
             for i, arg in enumerate(expr.args)]
 
 
+def _uniform_vector_value(arg, free_axis):
+    """Return c if ``arg`` is a constant vector c * 1 along the contracted axis, else None."""
+    if (not is_param_free(arg) or arg.size == 0
+            or (arg.ndim == 2 and arg.shape[free_axis] != 1)):
+        return None
+    x = to_dense_float(arg.value).ravel()
+    return x[0] if np.all(x == x[0]) else None
+
+
+def _uniform_matmul_as_sum(expr, children, n_vars):
+    """Lower c 1' @ X and X @ c 1 to c * sum(X), skipping the per-column matmul blocks."""
+    left_arg, right_arg = expr.args
+    if left_arg.is_constant() and not right_arg.is_constant():
+        c = _uniform_vector_value(left_arg, 0)
+        child, axis = children[1], 0 if right_arg.ndim == 2 else -1
+    elif right_arg.is_constant() and not left_arg.is_constant():
+        c = _uniform_vector_value(right_arg, 1)
+        child, axis = children[0], 1 if left_arg.ndim == 2 else -1
+    else:
+        return None
+    if c is None or c == 0:
+        return None
+    node = _diffengine.make_sum(child, axis)
+    if axis == 1 and expr.ndim == 2:
+        # The engine returns axis sums as a row; reshape to the (m, 1) column.
+        node = _diffengine.make_reshape(node, *expr.shape)
+    if c != 1:
+        c_node = _diffengine.make_parameter(1, 1, -1, n_vars, np.array([c]))
+        node = _diffengine.make_param_scalar_mult(c_node, node)
+    return node
+
+
 def convert_matmul(expr, children, var_dict, n_vars, param_dict):
     """Convert matrix multiplication A @ f(x), f(x) @ A, or X @ Y.
 
@@ -59,30 +92,38 @@ def convert_matmul(expr, children, var_dict, n_vars, param_dict):
     """
     left_arg, right_arg = expr.args
 
+    uniform_sum = _uniform_matmul_as_sum(expr, children, n_vars)
+    if uniform_sum is not None:
+        return uniform_sum
+
     if left_arg.is_constant():
         A = left_arg.value
         if A.ndim == 1:
             A = A.reshape(1, -1)
         param_node = children[0] if left_arg.parameters() else None
+        if param_node is not None:
+            return make_dense_left_matmul(param_node, children[1], to_dense_float(A))
         if sparse.issparse(A):
-            return make_sparse_left_matmul(param_node, children[1], A)
+            return make_sparse_left_matmul(children[1], A)
         # A constant dense matrix that is mostly zeros: route it to the sparse CSR binding
         # to avoid building a dense Jacobian/Hessian. Restricted to constants
         # (param_node is None) because sparsifying a parametric matrix would freeze its
         # sparsity pattern to the current value.
         density = np.count_nonzero(A) / A.size if A.size else 1.0
-        if param_node is None and density < s.SPARSE_DENSITY_THRESHOLD:
-            return make_sparse_left_matmul(None, children[1], sparse.csr_array(A))
-        return make_dense_left_matmul(param_node, children[1], A)
+        if density < s.SPARSE_DENSITY_THRESHOLD:
+            return make_sparse_left_matmul(children[1], sparse.csr_array(A))
+        return make_dense_left_matmul(None, children[1], A)
 
     elif right_arg.is_constant():
         A = right_arg.value
         if A.ndim == 1:
             A = A.reshape(-1, 1)
         param_node = children[1] if right_arg.parameters() else None
+        if param_node is not None:
+            return make_dense_right_matmul(param_node, children[0], to_dense_float(A))
         if sparse.issparse(A):
-            return make_sparse_right_matmul(param_node, children[0], A)
-        return make_dense_right_matmul(param_node, children[0], A)
+            return make_sparse_right_matmul(children[0], A)
+        return make_dense_right_matmul(None, children[0], A)
 
     else:
         # The diffengine doesn't natively support a 1D right operand in matmul,
@@ -115,9 +156,11 @@ def convert_symbolic_quad_form(expr, var_dict, n_vars, param_dict):
     """Convert a SymbolicQuadForm (Dcp2Cone quadratic-objective placeholder).
 
     Scalar x'Px (QuadForm / quad_over_lin / sum_squares) uses the native quad_form
-    binding, routed by how P is stored: the sparse CSR path for a sparse P, the
-    dense path otherwise. power/PowerApprox is the elementwise square, lowered
-    to multiply.
+    binding. A symbolic P becomes a matrix-valued child the engine re-evaluates
+    each solve; a constant P is routed by its content as in the NLP path
+    (``make_constant_quad_form``): a sparse or mostly-zero P takes the sparse CSR
+    binding, a genuinely dense P the dense one. power/PowerApprox is the
+    elementwise square, lowered to multiply.
     """
     if expr.block_indices is not None:
         raise NotImplementedError(
@@ -129,25 +172,16 @@ def convert_symbolic_quad_form(expr, var_dict, n_vars, param_dict):
     if isinstance(orig, (QuadForm, quad_over_lin)):
         x = expr.args[0]
         P = expr.args[1]
-        if P.parameters():
-            # Unreachable through the gated DIFFENGINE backend (the stuffing
-            # rejects parametric problems); fail loud for direct callers.
-            raise NotImplementedError(
-                "SymbolicQuadForm with a parametric P is not supported by "
-                "the diff engine.")
         x_c = convert_expr(x, var_dict, n_vars, param_dict)
-        P_val = P.value
-        if sparse.issparse(P_val):
-            P_csr = P_val.tocsr()
-            return _diffengine.make_quad_form(
-                None, x_c, "sparse",
-                P_csr.data.astype(np.float64),
-                P_csr.indices.astype(np.int32),
-                P_csr.indptr.astype(np.int32),
-                P_csr.shape[0], P_csr.shape[1])
-        P_dense = to_dense_float(P_val)
-        return _diffengine.make_quad_form(
-            None, x_c, "dense", P_dense.flatten(order='F'), x.size)
+        if P.parameters():
+            # A symbolic P (quad_over_lin's eye/y, say) is independent of x, so
+            # the Hessian is still 2P: feed it as a matrix-valued child the
+            # engine re-evaluates each solve. A parametric quad_form never
+            # reaches here -- QuadForm._supports_diffengine keeps it off this
+            # backend, because its cone canon needs a concrete P.
+            P_c = convert_expr(P, var_dict, n_vars, param_dict)
+            return _diffengine.make_quad_form(P_c, x_c, "dense", None, x.size)
+        return make_constant_quad_form(x_c, P.value, x.size)
 
     if isinstance(orig, Power):  # PowerApprox subclasses Power; canon only p == 2
         # The elementwise square, rebuilt over the leaf arg: the engine's
@@ -216,8 +250,14 @@ def convert_expr(expr, var_dict, n_vars, param_dict=None):
     d1_Python, d2_Python = normalize_shape(expr.shape)
 
     if d1_C != d1_Python or d2_C != d2_Python:
-        # 1D shape (n,) normalizes to (1, n) but C may produce (n, 1); reshape.
-        if len(expr.shape) <= 1 and d1_C * d2_C == d1_Python * d2_Python:
+        # A row and a column of the same length hold the same entries in the
+        # same order, so a reshape only relabels them. This covers a 1-D shape
+        # (n,), which normalizes to (1, n) while C may produce (n, 1), and an
+        # axis reduction with keepdims=True: the engine returns sum or prod
+        # over axis=1 as a row, but CVXPY expects a column.
+        same_size = d1_C * d2_C == d1_Python * d2_Python
+        both_vectors = 1 in (d1_C, d2_C) and 1 in (d1_Python, d2_Python)
+        if same_size and (len(expr.shape) <= 1 or both_vectors):
             C_expr = _diffengine.make_reshape(C_expr, d1_Python, d2_Python)
         else:
             raise ValueError(

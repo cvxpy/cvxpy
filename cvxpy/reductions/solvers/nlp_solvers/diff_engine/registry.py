@@ -86,21 +86,31 @@ def convert_kron(expr, children):
 
 
 def convert_div(expr, children):
-    """Convert x / c by multiplying x by the elementwise reciprocal of c.
+    """Convert x / d by multiplying x by the elementwise reciprocal of d.
 
-    Matches coo_backend.div: parametrized divisors are rejected and any
-    zero entry in the divisor raises explicitly.
+    A constant divisor folds ``1/d`` into a parameter node (rejecting zero
+    entries, matching coo_backend.div); a parametric divisor uses a
+    ``make_power(d, -1)`` node the engine re-evaluates each solve.
     """
     divisor_expr = expr.args[1]
     if divisor_expr.parameters():
-        raise NotImplementedError("div doesn't support parametrized divisor")
-    divisor = to_dense_float(divisor_expr.value)
-    if np.any(divisor == 0):
-        raise ValueError("Division by zero encountered in divisor")
-    recip = 1.0 / divisor
-    d1, d2 = normalize_shape(recip.shape)
-    recip_node = _diffengine.make_parameter(d1, d2, -1, 0, recip.flatten(order='F'))
-    if recip.size == 1:
+        # Reject a zero divisor at conversion, like the constant branch.
+        # TODO(diffengine): a later parameter update to zero gives inf; the
+        # engine's power node should reject a zero base with a negative exponent.
+        div_val = divisor_expr.value
+        if div_val is not None and np.any(to_dense_float(div_val) == 0):
+            raise ValueError("Division by zero encountered in divisor")
+        recip_node = _diffengine.make_power(children[1], -1.0)
+        size = divisor_expr.size
+    else:
+        divisor = to_dense_float(divisor_expr.value)
+        if np.any(divisor == 0):
+            raise ValueError("Division by zero encountered in divisor")
+        recip = 1.0 / divisor
+        d1, d2 = normalize_shape(recip.shape)
+        recip_node = _diffengine.make_parameter(d1, d2, -1, 0, recip.flatten(order='F'))
+        size = recip.size
+    if size == 1:
         return _diffengine.make_param_scalar_mult(recip_node, children[0])
     return _diffengine.make_param_vector_mult(recip_node, children[0])
 
@@ -234,6 +244,11 @@ def convert_transpose(expr, children):
     if len(expr.args[0].shape) <= 1:
         return children[0]
 
+    # Explicit axes can be the identity permutation, e.g. moveaxis(x, 0, 0)
+    # inside geo_mean(x, axis=0). That leaves the expression unchanged.
+    if expr.axes is not None and [ax % 2 for ax in expr.axes] == [0, 1]:
+        return children[0]
+
     # If the child is a vector (shape (n,1) or (1,n), use reshape to transpose
     child_shape = normalize_shape(expr.args[0].shape)
     if 1 in child_shape:
@@ -303,6 +318,7 @@ ATOM_CONVERTERS = {
     "cos": lambda _expr, children: _diffengine.make_cos(children[0]),
     "tan": lambda _expr, children: _diffengine.make_tan(children[0]),
     "atan": lambda _expr, children: _diffengine.make_atan(children[0]),
+    "atan2": lambda _expr, children: _diffengine.make_atan2(children[0], children[1]),
     # Hyperbolic
     "sinh": lambda _expr, children: _diffengine.make_sinh(children[0]),
     "tanh": lambda _expr, children: _diffengine.make_tanh(children[0]),

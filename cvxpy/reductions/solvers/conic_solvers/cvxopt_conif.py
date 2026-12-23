@@ -23,6 +23,7 @@ from scipy.sparse.linalg import eigsh
 import cvxpy.interface as intf
 import cvxpy.settings as s
 from cvxpy.constraints import PSD, SOC, NonNeg, Zero
+from cvxpy.error import SolverError
 from cvxpy.reductions.solvers.conic_solvers.conic_solver import ConicSolver
 from cvxpy.reductions.solvers.kktsolver import setup_ldl_factor
 from cvxpy.reductions.solvers.openmp_conflict import warn_if_omp_conflict
@@ -224,7 +225,11 @@ class CVXOPT(ConicSolver):
     def invert(self, solution, inverse_data):
         """Returns the solution to the original problem given the inverse_data.
         """
-        return super(CVXOPT, self).invert(solution, inverse_data)
+        result = super(CVXOPT, self).invert(solution, inverse_data)
+        for key in (s.NUM_ITERS, s.EXTRA_STATS):
+            if key in solution:
+                result.attr[key] = solution[key]
+        return result
 
     @classmethod
     def _prepare_cvxopt_matrices(cls, data) -> dict:
@@ -292,14 +297,17 @@ class CVXOPT(ConicSolver):
             results_dict = cvxopt.solvers.conelp(c, G, h, dims, A, b,
                                                  kktsolver=kktsolver)
         # Catch exceptions in CVXOPT and convert them to solver errors.
-        except ValueError:
-            results_dict = {"status": "unknown"}
-
-        # Restore original cvxopt solver options.
-        self._restore_solver_options(old_options)
+        except ValueError as e:
+            raise SolverError(f"Solver '{self.name()}' failed: {e}") from e
+        finally:
+            # Restore original cvxopt solver options.
+            self._restore_solver_options(old_options)
 
         # Construct solution.
-        solution = {}
+        solution = {
+            s.NUM_ITERS: results_dict.get("iterations"),
+            s.EXTRA_STATS: results_dict,
+        }
         status = self.STATUS_MAP[results_dict['status']]
         solution[s.STATUS] = status
         if solution[s.STATUS] in s.SOLUTION_PRESENT:

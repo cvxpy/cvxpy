@@ -1,6 +1,7 @@
 import warnings
 
 import numpy as np
+import scipy.sparse as sp
 
 import cvxpy as cp
 import cvxpy.settings as s
@@ -468,6 +469,59 @@ class TestBackwardComplex(BaseTest):
 
         # x.delta should be scalar (perturbation of max eigenvalue)
         self.assertTrue(np.isscalar(x.delta) or x.delta.size == 1)
+
+    def _check_free_entry_derivatives(self, p, free, gradient_to_dense) -> None:
+        """Differentiate X* = real(p), Y* = imag(p) for a 2x2 parameter ``p``
+        whose free entries are ``free``.
+
+        Backward must map the variable gradients G, H to p.gradient = G + 1j*H
+        on the free entries and zero elsewhere, and forward must map p.delta
+        to X.delta = real(p.delta), Y.delta = imag(p.delta).
+        """
+        X = cp.Variable((2, 2))
+        Y = cp.Variable((2, 2))
+        prob = cp.Problem(cp.Minimize(cp.sum_squares(X - cp.real(p))
+                                      + cp.sum_squares(Y - cp.imag(p))))
+        prob.solve(solver=cp.DIFFCP, requires_grad=True)
+
+        G = np.array([[1.0, 2.0], [3.0, 4.0]])
+        H = np.array([[-1.0, 0.5], [2.0, -2.0]])
+        X.gradient = G
+        Y.gradient = H
+        prob.backward()
+        on_free = np.zeros((2, 2), dtype=bool)
+        on_free[free] = True
+        np.testing.assert_allclose(gradient_to_dense(p.gradient),
+                                   np.where(on_free, G + 1j * H, 0), atol=1e-4)
+
+        delta = np.zeros((2, 2), dtype=complex)
+        delta[free] = [1 - 2j, 0.5 + 1j]
+        p.delta = delta
+        prob.derivative()
+        np.testing.assert_allclose(X.delta, np.real(delta), atol=1e-4)
+        np.testing.assert_allclose(Y.delta, np.imag(delta), atol=1e-4)
+
+    def test_sparse_complex_param(self) -> None:
+        """Backward and forward differentiation through a sparse complex
+        parameter. Its gradient is a dense array that is zero outside the
+        sparsity pattern, as for a real sparse parameter."""
+        free = ([0, 1], [1, 1])
+        p = cp.Parameter((2, 2), complex=True, sparsity=free)
+        p.value_sparse = sp.coo_array(([1 + 2j, -3 + 0.5j], free), shape=(2, 2))
+        self._check_free_entry_derivatives(p, free, np.asarray)
+
+    def test_diag_complex_param(self) -> None:
+        """Backward and forward differentiation through a diagonal complex
+        parameter. Its gradient is a SciPy sparse diagonal array, as for a
+        real diagonal parameter."""
+        p = cp.Parameter((2, 2), complex=True, diag=True)
+        p.value = np.diag([1 + 2j, -3 + 0.5j])
+
+        def gradient_to_dense(gradient):
+            assert sp.issparse(gradient)
+            return gradient.toarray()
+
+        self._check_free_entry_derivatives(p, ([0, 1], [0, 1]), gradient_to_dense)
 
     def test_derivative_complex_variable_imag_param(self) -> None:
         """Forward diff: perturbing param that affects imaginary part of complex variable.

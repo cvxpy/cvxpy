@@ -9,7 +9,7 @@ Solve method options
 The ``solve`` method takes optional arguments that let you change how CVXPY
 parses and solves the problem.
 
-.. function:: solve(solver=None, verbose=False, gp=False, qcp=False, requires_grad=False, enforce_dpp=False, ignore_dpp=False, **kwargs)
+.. function:: solve(solver=None, warm_start=True, verbose=False, gp=False, qcp=False, requires_grad=False, enforce_dpp=False, ignore_dpp=False, **kwargs)
 
    Solves the problem using the specified method.
 
@@ -21,7 +21,10 @@ parses and solves the problem.
    :param solver_path:  The solvers to use with optional arguments.
             The function tries the solvers in the given order and
             returns the first solver's solution that succeeds.
-   :type solver_path: list of (str, dict) tuples or strings, optional   
+   :type solver_path: list of (str, dict) tuples or strings, optional
+   :param warm_start: Allow the solver to reuse information from a previous solve when
+        supported. Defaults to ``True``. See :ref:`solver-warm-start` for details.
+   :type warm_start: bool, optional
    :param verbose:  Overrides the default of hiding solver output.
    :type verbose: bool, optional
    :param gp:  If ``True``, parses the problem as a disciplined geometric program instead of a disciplined convex program.
@@ -246,6 +249,8 @@ For example, ``problem.solver_stats.solve_time`` gives the time it took the solv
     For example, if we use ``MOSEK``, ``problem.solver_stats.num_iters`` includes the following: ``iinfitem.intpnt_iter``, ``liinfitem.simplex_iter``
     or ``iinfitem.mio_num_relax``. In addition, ``problem.solver_stats.extra_stats`` includes ``liinfitem.mio_intpnt_iter`` and ``liinfitem.mio_simplex_iter``.
     For more information, please visit https://docs.mosek.com/latest/pythonapi/constants.html
+
+.. _solver-warm-start:
 
 Warm start
 ----------
@@ -625,22 +630,24 @@ Here is the complete list of solver options.
     ``'max_iters'``
         maximum number of iterations (default: 2500).
 
+    ``'eps_abs'``
+        absolute convergence tolerance (default: 1e-5).
+
+    ``'eps_rel'``
+        relative convergence tolerance (default: 1e-5).
+
     ``'eps'``
-        convergence tolerance (default: 1e-4).
+        legacy alias for setting both ``eps_abs`` and ``eps_rel`` at once
+        (SCS < 3.0 exposed a single tolerance). Prefer ``eps_abs`` and
+        ``eps_rel``.
 
     ``'alpha'``
         relaxation parameter (default: 1.8).
 
     ``'acceleration_lookback'``
-        Anderson Acceleration parameter for SCS 2.0 and higher. This can be any positive or negative integer;
-        its default value is 10. See `this page of the SCS documentation <https://www.cvxgrp.org/scs/algorithm/acceleration.html#in-scs>`_
+        Anderson Acceleration parameter for SCS. This can be any positive or negative integer;
+        its default value is 10. See `the SCS documentation <https://www.cvxgrp.org/scs/algorithm/acceleration.html#in-scs>`_
         for more information.
-
-    .. warning::
-        The value of this parameter often effects whether or not SCS 2.X will converge to an accurate solution.
-        If you don't *explicitly* set ``acceleration_lookback`` and SCS 2.X fails to converge, then CVXPY
-        will raise a warning and try to re-solve the problem with ``acceleration_lookback=0``.
-        No attempt will be made to re-solve with problem if you have SCS version 3.0 or higher.
 
     ``'scale'``
         balance between minimizing primal and dual residual (default: 5.0).
@@ -823,7 +830,7 @@ Here is the complete list of solver options.
     ``'eps_rel'``
         relative accuracy (default: 1e-9).
 
-    For others see `PIQP documentation <https://predict-epfl.github.io/piqp/interfaces/settings>`_.
+    For others see `PIQP documentation <https://predict-epfl.github.io/piqp/api/settings>`_.
 
 
 .. info:: `HIGHS`_ options:

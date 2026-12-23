@@ -82,6 +82,13 @@ You can use CVXPY to find the optimal dual variables for a problem. When you cal
 
 The dual variable for ``x - y >= 1`` is 2. By complementarity this implies that ``x - y`` is 1, which we can see is true. The fact that the dual variable is non-zero also tells us that if we tighten ``x - y >= 1``, (i.e., increase the right-hand side), the optimal value of the problem will increase.
 
+For a maximization objective :math:`f(x)`, the returned dual variables
+use the Lagrangian of the equivalent minimization of :math:`-f(x)`.
+For constraints written as :math:`g(x) \leq 0` and :math:`h(x) = 0`,
+this is :math:`-f(x) + \lambda^T g(x) + \nu^T h(x)`, with
+:math:`\lambda \geq 0`. The reported optimal value is for the
+original maximization objective.
+
 .. _transforms:
 
 Transforms
@@ -271,10 +278,15 @@ Users can select from multiple canonicalization backends by adding the ``canon_b
 keyword argument to the ``.solve()`` call, e.g. ``problem.solve(canon_backend=cp.SCIPY_CANON_BACKEND)``
 (Introduced in CVXPY 1.3).
 This can speed up the canonicalization time significantly for some problems.
+Selecting CPP explicitly is deprecated; use SCIPY if you need a tensor backend.
 Currently, the following canonicalization backends are supported:
 
-*  CPP (default): The original C++ implementation, also referred to as CVXCORE.
+*  | DIFFENGINE (default for eligible parameter-free, ``ignore_dpp=True`` and non-DPP
+   | solves): a C autodiff engine that
+   | evaluates the expression trees directly and keeps parameters symbolic, rather than
+   | building parameter tensors.
+*  CPP: The original C++ implementation, also referred to as CVXCORE.
 *  | SCIPY: A pure Python implementation based on the SciPy sparse module.
-   | Generally fast for problems that are already vectorized.
+   | Default for parameterized DPP problems with fewer than 1,000 total parameter entries.
 *  | COO: A pure Python implementation using 3D COO sparse tensors with O(nnz) operations.
-   | Necessary for DPP-compliant problems with large parameters.
+   | Default for DPP problems with at least 1,000 total parameter entries.

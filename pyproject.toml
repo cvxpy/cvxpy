@@ -24,6 +24,7 @@ select = [
     "UP007",  # Use X | Y for union types instead of Union/Optional
     "UP035",  # Use collections.abc / builtins instead of deprecated typing imports
     "W605",  # Check for invalid escape sequences in docstrings (errors in py >= 3.11)
+    "RUF013",  # Implicit Optional: PEP 484 prohibits `x: int = None`
 ]
 
 ignore = [
@@ -90,7 +91,7 @@ dependencies = [
     # triangle (which highs_qpif.py passes). See test_highs_dense_quad_form.
     "highspy >= 1.14.0",
     "qdldl >= 0.1.7.post0",
-    "sparsediffpy >= 0.7.0, < 0.8.0",
+    "sparsediffpy >= 0.10.0, < 0.11.0",
 ]
 requires-python = ">=3.11"
 urls = {Homepage = "https://github.com/cvxpy/cvxpy"}
@@ -136,7 +137,7 @@ SCS = []
 XPRESS = ["xpress>=9.5"]
 DAQP = ["daqp"]
 KNITRO = ["knitro"]
-UNO = ["unopy"]
+UNO = ["unopy>=0.5.0"]
 # IPOPT = ["cyipopt"]  # requires system IPOPT; excluded from --all-extras
 testing = ["pytest", "hypothesis"]
 doc = ["sphinx",

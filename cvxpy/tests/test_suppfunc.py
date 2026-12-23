@@ -63,6 +63,31 @@ class TestSupportFunctions(BaseTest):
         cvxpy.reductions.dcp2cone.canonicalizers.suppfunc_canon
     """
 
+    def test_distinct_support_functions(self) -> None:
+        """Minimize the sum of two support functions with different domains on the same y.
+
+        Solve with Clarabel at y == 1 so the intervals [0, 1] and [0, 10] evaluate
+        to 1 and 10 (total 11); a cache collision collapses both terms to 1 + 1 = 2.
+        """
+        x, y = cp.Variable(), cp.Variable()
+        first = cp.suppfunc(x, [x >= 0, x <= 1])(y)
+        second = cp.suppfunc(x, [x >= 0, x <= 10])(y)
+        problem = cp.Problem(cp.Minimize(first + second), [y == 1])
+        problem.solve(solver=cp.CLARABEL)
+        np.testing.assert_allclose(problem.value, 11.0, atol=1e-4)
+
+    def test_copy_preserves_support_set_and_value_options(self) -> None:
+        """Copy an interval support function onto a new direction and check its metadata."""
+        x, y, z = cp.Variable(), cp.Variable(), cp.Variable()
+        support = cp.suppfunc(x, [x >= 0, x <= 1])
+        atom = support(y, value_solve_kwargs={"solver": cp.SCS, "eps": 1e-7})
+        copied = atom.copy(args=[z])
+
+        assert copied.args[0] is z
+        assert copied._parent is support
+        assert copied._value_solve_kwargs == atom._value_solve_kwargs
+        assert copied._value_solve_kwargs is not atom._value_solve_kwargs
+
     def test_Rn(self) -> None:
         np.random.seed(0)
         n = 5
