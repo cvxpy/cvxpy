@@ -29,6 +29,17 @@ from cvxpy.utilities import key_utils as ku
 from cvxpy.utilities import performance_utils as perf
 
 
+def _indexable(value):
+    """Return ``value`` in a form that supports indexing.
+
+    The value of a ``diag=True`` leaf is a DIA sparse array, which SciPy
+    cannot index. Convert it to CSC, the format CVXPY uses for sparse constants.
+    """
+    if sp.issparse(value) and value.format == "dia":
+        return value.tocsc()
+    return value
+
+
 class index(AffAtom):
     """Indexing/slicing into an Expression.
 
@@ -109,7 +120,7 @@ class index(AffAtom):
 
     def numeric(self, values):
         """Returns the index/slice into the given value."""
-        return values[0][self._orig_key]
+        return _indexable(values[0])[self._orig_key]
 
     def is_incr(self, idx) -> bool:
         return True
@@ -193,7 +204,7 @@ class special_index(AffAtom):
     def numeric(self, values):
         """Returns the index/slice into the given value.
         """
-        return values[0][self.key]
+        return _indexable(values[0])[self.key]
 
     def is_incr(self, idx) -> bool:
         return True
