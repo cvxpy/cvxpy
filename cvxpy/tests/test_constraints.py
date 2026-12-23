@@ -779,6 +779,39 @@ class TestConstraints(BaseTest):
         for dv, dvf in zip(con.dual_value, con_f.dual_value):
             np.testing.assert_allclose(dv, dvf.reshape((m, k), order='F'), atol=1e-6)
 
+    def test_exp_cone_residual_matrix_args(self) -> None:
+        """The residual of an ExpCone with matrix args is the l2 distance over all cones.
+
+        Each point (0, 0, -a) is nearest to the origin of the exponential
+        cone, so the residual of the stacked points is the l2 norm of a.
+        The residual used to take the spectral norm of the hstacked
+        matrix, which understated it for column and matrix args.
+        """
+        a = np.array([1.0, 2.0, 3.0, 4.0])
+        expected = np.linalg.norm(a)
+        for shape in [(4,), (4, 1), (2, 2)]:
+            x = cp.Constant(np.zeros(shape))
+            y = cp.Constant(np.zeros(shape))
+            z = cp.Constant(-a.reshape(shape, order='F'))
+            con = cp.constraints.ExpCone(x, y, z)
+            self.assertAlmostEqual(con.residual, expected, places=4)
+
+    def test_pow_cone_3d_residual_matrix_args(self) -> None:
+        """The residual of a PowCone3D with matrix args is the l2 distance over all cones.
+
+        Each point (-b, -b, 0) is nearest to the origin of the power cone,
+        since x and y must be nonnegative, so the residual of the stacked
+        points is sqrt(2) times the l2 norm of b.
+        """
+        b = np.array([1.0, 2.0, 3.0, 4.0])
+        expected = np.sqrt(2) * np.linalg.norm(b)
+        for shape in [(4,), (4, 1), (2, 2)]:
+            x = cp.Constant(-b.reshape(shape, order='F'))
+            y = cp.Constant(-b.reshape(shape, order='F'))
+            z = cp.Constant(np.zeros(shape))
+            con = PowCone3D(x, y, z, 0.3)
+            self.assertAlmostEqual(con.residual, expected, places=4)
+
     def test_pow_cone_3d_matrix_arg_duals(self) -> None:
         """Duals of a PowCone3D with matrix args must match the flattened problem.
 
