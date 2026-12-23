@@ -10,6 +10,7 @@ These examples show many different ways to use CVXPY.
 * The :ref:`dgp-examples` section shows how to solve log-log convex programs.
 * The :ref:`dqcp-examples` section has examples on quasiconvex programming.
 * The :ref:`derivative-examples` section shows how to compute sensitivity analyses and gradients of solutions.
+* The :ref:`nd-examples` section demonstrates modeling with N-dimensional variables, broadcasting, and batched operations.
 
 There are also application-specific sections.
 
@@ -104,6 +105,13 @@ Derivatives
 - :doc:`Fundamentals <derivatives/fundamentals>` `[.ipynb] <https://colab.research.google.com/github/cvxpy/examples/blob/master/notebooks/derivatives/fundamentals.ipynb>`_
 - :doc:`Queuing design <derivatives/queuing_design>` `[.ipynb] <https://colab.research.google.com/github/cvxpy/examples/blob/master/notebooks/derivatives/queuing_design.ipynb>`_
 - :doc:`Structured prediction <derivatives/structured_prediction>` `[.ipynb] <https://colab.research.google.com/github/cvxpy/examples/blob/master/notebooks/derivatives/structured_prediction.ipynb>`_
+
+.. _nd-examples:
+
+N-dimensional expressions
+-------------------------
+- :doc:`Multi-region energy dispatch <nd/energy_dispatch>`
+- :doc:`Multi-scenario portfolio optimization <nd/multi_scenario_portfolio>`
 
 .. _machine-learning:
 
