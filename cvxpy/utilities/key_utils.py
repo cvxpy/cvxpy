@@ -89,7 +89,7 @@ def format_slice(key_val, dim, axis) -> slice | None:
             stop = np.clip(wrap_neg_index(to_int(key_val.stop, dim), dim), 0, dim)
         else:
             start = np.clip(wrap_neg_index(to_int(key_val.start, dim-1), dim), -1, dim-1)
-            stop = np.clip(wrap_neg_index(to_int(key_val.stop, -dim-1), dim, True), -1, dim-1)
+            stop = np.clip(wrap_neg_index(to_int(key_val.stop, -dim-1), dim), -1, dim-1)
         return slice(start, stop, step)
     else:
         # Convert to int.
@@ -115,20 +115,19 @@ def to_int(val, none_val=None):
 
 
 @overload
-def wrap_neg_index(index: int, dim, neg_step: bool = ...) -> int: ...
+def wrap_neg_index(index: int, dim) -> int: ...
 @overload
-def wrap_neg_index(index: None, dim, neg_step: bool = ...) -> None: ...
+def wrap_neg_index(index: None, dim) -> None: ...
 
 
-def wrap_neg_index(index, dim, neg_step: bool = False):
+def wrap_neg_index(index, dim):
     """Converts a negative index into a positive index.
 
     Args:
         index: The index to convert. Can be None.
         dim: The length of the dimension being indexed.
     """
-    if index is not None and index < 0 and \
-       not (neg_step and index == -1):
+    if index is not None and index < 0:
         index += dim
     return index
 
