@@ -691,3 +691,21 @@ class TestDgp2Dcp(BaseTest):
         self.assertAlmostEqual(p.solve(gp=True), 5)
         self.assertAlmostEqual(p.solution.opt_val, 5)
         self.assertItemsAlmostEqual(x.value, c.value)
+
+    def test_sum_squares_axis(self) -> None:
+        """sum_squares and quad_over_lin reduce over the given axis under DGP."""
+        X = np.arange(1.0, 7.0).reshape(2, 3)
+        x = cvxpy.Variable((2, 3), pos=True)
+        for axis in [None, 0, 1, (0, 1)]:
+            for keepdims in [False, True]:
+                expr = cvxpy.sum_squares(x, axis=axis, keepdims=keepdims)
+                expected = np.sum(X**2, axis=axis, keepdims=keepdims)
+                t = cvxpy.Variable(expr.shape, pos=True)
+                p = cvxpy.Problem(cvxpy.Minimize(cvxpy.sum(t)), [x >= X, expr <= t])
+                p.solve(solver=cvxpy.CLARABEL, gp=True)
+                np.testing.assert_allclose(t.value, expected, rtol=1e-4)
+
+        p = cvxpy.Problem(cvxpy.Minimize(cvxpy.max(cvxpy.quad_over_lin(x, 2.0, axis=1))),
+                          [x >= X])
+        self.assertAlmostEqual(p.solve(solver=cvxpy.CLARABEL, gp=True),
+                               np.max(np.sum(X**2, axis=1)) / 2.0, places=3)
