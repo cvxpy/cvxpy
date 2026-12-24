@@ -119,6 +119,7 @@ jobs:
       PYPI_SERVER: ${{ secrets.PYPI_SERVER }}
       PYPI_USER: ${{ secrets.PYPI_USER }}
       PYPI_PASSWORD: ${{ matrix.build-cvxpy-base && secrets.PYPI_BASE_PASSWORD || secrets.PYPI_PASSWORD }}
+      DEPLOY: ${{ startsWith(github.ref, 'refs/tags/v') && 'True' || 'False' }}
 
     steps:
       - uses: actions/checkout@v7
@@ -145,7 +146,7 @@ jobs:
           twine check wheelhouse/*
 
       - name: Release to pypi
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: ${{env.DEPLOY == 'True'}}
         shell: bash
         run: |
           twine upload --skip-existing --repository-url $PYPI_SERVER wheelhouse/* -u $PYPI_USER -p $PYPI_PASSWORD
