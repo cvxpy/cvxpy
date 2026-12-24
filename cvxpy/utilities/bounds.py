@@ -17,6 +17,8 @@ limitations under the License.
 import numpy as np
 import scipy.sparse as sp_sparse
 
+from cvxpy.utilities.shape import mul_shapes
+
 # Type alias for bounds: (lower_bound, upper_bound)
 Bounds = tuple[np.ndarray, np.ndarray]
 
@@ -765,7 +767,8 @@ def matmul_bounds(lb1, ub1, lb2, ub2) -> Bounds:
     Returns
     -------
     Bounds
-        Bounds for the matrix product.
+        Bounds for the matrix product, with the shape np.matmul gives
+        for the operand shapes.
     """
     # The split formula (A_pos @ B_l + A_neg @ B_u) is only valid when
     # one operand is a known point (lb == ub). When both are intervals
@@ -801,9 +804,9 @@ def matmul_bounds(lb1, ub1, lb2, ub2) -> Bounds:
         return (new_lb, new_ub)
 
     # Both operands are intervals — no efficient exact formula.
-    shape = (np.shape(lb1)[0],) if np.ndim(lb2) == 1 else (
-        np.shape(lb1)[0], np.shape(lb2)[1])
-    return unbounded(shape)
+    # The product follows np.matmul shape rules: a 1-D operand contributes
+    # no axis to the result, and leading batch axes broadcast.
+    return unbounded(mul_shapes(np.shape(lb1), np.shape(lb2)))
 
 
 def get_expr_bounds_if_supported(expr, solver_context) -> list | None:
