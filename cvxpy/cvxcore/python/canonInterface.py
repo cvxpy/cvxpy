@@ -23,16 +23,7 @@ import scipy.sparse as sp
 import cvxpy.settings as s
 from cvxpy.lin_ops.backends import get_backend
 from cvxpy.lin_ops.tensor_utils import (
-    A_mapping_nonzero_rows as A_mapping_nonzero_rows,
-)
-from cvxpy.lin_ops.tensor_utils import (
-    get_matrix_from_tensor as get_matrix_from_tensor,
-)
-from cvxpy.lin_ops.tensor_utils import (
     get_parameter_vector as get_parameter_vector,
-)
-from cvxpy.lin_ops.tensor_utils import (
-    nonzero_csc_array as nonzero_csc_array,
 )
 from cvxpy.lin_ops.tensor_utils import (
     reduce_problem_data_tensor as reduce_problem_data_tensor,

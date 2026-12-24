@@ -63,7 +63,7 @@ class DIFFCP(scs_conif.SCS):
         return False
 
     # Differentiation needs a parameter tensor with a stable sparsity
-    # pattern (keep_zeros below), so this interface cannot take a program
+    # pattern, so this interface cannot take a program
     # that re-extracts its matrices.
     REQUIRES_PARAM_TENSORS = True
 
@@ -73,8 +73,8 @@ class DIFFCP(scs_conif.SCS):
         # Apply parameter values.
         # Obtain A, b such that Ax + s = b, s \in cones.
         #
-        # Keep zeros in A that are affected by parameters
-        c, d, A, b = problem.apply_parameters(keep_zeros=True)
+        # A keeps the zeros that are affected by parameters.
+        c, d, A, b = problem.apply_parameters()
         data[s.C] = c
         inv_data[s.OFFSET] = d
         data[s.A] = -A
