@@ -21,22 +21,14 @@ from cvxpy.utilities.warn import CvxpyDeprecationWarning
 class TestBackendSelectionDPP:
     """Tests for DPP-based backend selection."""
 
-    def test_large_dpp_selects_coo(self):
-        """DPP problem with >= 1000 params should select COO backend."""
-        A = cp.Parameter((100, 20))  # 2000 params
-        x = cp.Variable(20)
-        prob = cp.Problem(cp.Minimize(cp.sum_squares(A @ x)))
+    @pytest.mark.parametrize("shape", [(3, 2), (100, 20)], ids=["small", "large"])
+    @pytest.mark.parametrize("override", [None, s.SCIPY_CANON_BACKEND])
+    def test_dpp_backend(self, monkeypatch, shape, override):
+        """Compile a parameterized DPP problem and record which tensor backend runs.
 
-        assert prob.is_dpp()
-        assert sum(p.size for p in prob.parameters()) >= s.DPP_PARAM_THRESHOLD
-
-        chain = prob._construct_chain(solver=cp.CLARABEL)
-        stuffing = [r for r in chain.reductions if isinstance(r, ConeMatrixStuffing)][0]
-        assert stuffing.canon_backend == s.COO_CANON_BACKEND
-
-    @pytest.mark.parametrize("override", [None, s.COO_CANON_BACKEND])
-    def test_small_dpp_backend(self, monkeypatch, override):
-        """Compile a scalar DPP problem and check which tensor backend builds its data."""
+        Every parameter size must use COO by default, and an environment override
+        must be honored at every size.
+        """
         if override is None:
             monkeypatch.delenv("CVXPY_DEFAULT_CANON_BACKEND", raising=False)
         else:
@@ -49,27 +41,14 @@ class TestBackendSelectionDPP:
             return get_backend(name, *args)
 
         monkeypatch.setattr(canonInterface, "get_backend", record_backend)
-        x = cp.Variable()
-        problem = cp.Problem(cp.Minimize(x), [x >= cp.Parameter(value=2)])
+        x = cp.Variable(shape[1])
+        A = cp.Parameter(shape, value=np.ones(shape))
+        problem = cp.Problem(cp.Minimize(cp.sum(x)), [A @ x >= 1])
         problem.get_problem_data(cp.CLARABEL)
-        assert set(calls) == {override or s.SCIPY_CANON_BACKEND}
-
-    def test_exactly_threshold_selects_coo(self):
-        """DPP problem with exactly DPP_PARAM_THRESHOLD params should select COO."""
-        # Create parameter with exactly 1000 elements
-        A = cp.Parameter((50, 20))  # 1000 params
-        x = cp.Variable(20)
-        prob = cp.Problem(cp.Minimize(cp.sum_squares(A @ x)))
-
-        assert prob.is_dpp()
-        assert sum(p.size for p in prob.parameters()) == s.DPP_PARAM_THRESHOLD
-
-        chain = prob._construct_chain(solver=cp.CLARABEL)
-        stuffing = [r for r in chain.reductions if isinstance(r, ConeMatrixStuffing)][0]
-        assert stuffing.canon_backend == s.COO_CANON_BACKEND
+        assert set(calls) == {override or s.COO_CANON_BACKEND}
 
     def test_large_non_dpp(self, monkeypatch):
-        """A large parameter product uses DIFFENGINE, not the DPP-only COO heuristic."""
+        """A parameter product uses DIFFENGINE, not the DPP-only COO default."""
         monkeypatch.delenv("CVXPY_DEFAULT_CANON_BACKEND", raising=False)
         A = cp.Parameter((100, 20))  # 2000 params
         B = cp.Parameter((20, 20))  # 400 more params
@@ -78,7 +57,6 @@ class TestBackendSelectionDPP:
         prob = cp.Problem(cp.Minimize(cp.sum_squares(A @ B @ x)))
 
         assert not prob.is_dpp()
-        assert sum(p.size for p in prob.parameters()) >= s.DPP_PARAM_THRESHOLD
 
         chain = prob._construct_chain(solver=cp.CLARABEL)
         stuffing = [r for r in chain.reductions if isinstance(r, ConeMatrixStuffing)][0]

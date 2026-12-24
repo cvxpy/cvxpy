@@ -198,11 +198,8 @@ Explicit CPP selection is deprecated. The available backends are:
 - **CPP**: The original C++ implementation.
 - **SCIPY**: A pure Python implementation using SciPy sparse matrices. Often faster for
   already-vectorized problems.
-- **COO**: A pure Python implementation using 3D COO sparse tensors. Best for
-  DPP-compliant problems with large parameters.
-
-For parameterized DPP problems, the default is SCIPY below 1,000 total parameter
-entries and COO at or above 1,000. The cutoff counts entries, not parameter objects.
+- **COO** (default for parameterized DPP problems): A pure Python implementation using
+  3D COO sparse tensors. Much faster than SCIPY when parameters are matrices.
 
 For eligible parameter-free problems, ``solve()`` and ``get_problem_data()``
 use DIFFENGINE to extract the matrices directly without building parameter tensors.

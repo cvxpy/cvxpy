@@ -212,10 +212,6 @@ DIFFENGINE_CANON_BACKEND = "DIFFENGINE"
 # Tensor fallback when the solving chain has not chosen a backend.
 DEFAULT_CANON_BACKEND = SCIPY_CANON_BACKEND
 
-# DPP parameter threshold for auto-selecting COO backend
-# When problem is DPP and total parameter size >= this threshold, use COO backend
-DPP_PARAM_THRESHOLD = 1000
-
 # Nonzero fraction at/below which an array counts as sparse: the diff engine routes a
 # constant operand below it to its sparse binding, and Leaf flags a sparsity attribute as
 # worth value_sparse.

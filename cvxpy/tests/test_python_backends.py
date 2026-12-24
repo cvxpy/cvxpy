@@ -3232,9 +3232,10 @@ class TestCooBackend:
         assert data["dims"].zero == expected.size
         np.testing.assert_allclose(data["A"] @ expected, data["b"])
 
-    def test_batched_lambda_max_auto_backend(self):
+    def test_batched_lambda_max_auto_backend(self, monkeypatch):
         # Batched lambda_max creates a sparse identity during compilation.
-        # The large parameter selects COO automatically.
+        # The parameter selects COO automatically.
+        monkeypatch.delenv("CVXPY_DEFAULT_CANON_BACKEND", raising=False)
         shape = (50, 5, 5)
         target = cp.Parameter(shape, value=np.broadcast_to(np.eye(shape[-1]), shape).copy())
         var = cp.Variable(shape, symmetric=True)
