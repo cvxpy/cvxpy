@@ -105,4 +105,5 @@ class Concatenate(AffAtom):
         tuple
             (LinOp for the objective, list of constraints)
         """
+        assert data is not None
         return (lu.concatenate(arg_objs, shape, data[0]), [])

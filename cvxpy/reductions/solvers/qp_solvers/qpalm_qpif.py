@@ -120,7 +120,7 @@ class QPALM(QpSolver):
             except AttributeError as e:
                 raise TypeError(f"QPALM: Unrecognized solver setting '{k}'.") from e
 
-        if warm_start and self.name() in solver_cache:
+        if warm_start and solver_cache is not None and self.name() in solver_cache:
             solver, old_data = solver_cache[self.name()]
             def sp_neq(a, b):
                 return a.data.shape != b.data.shape or any(a.data != b.data)
