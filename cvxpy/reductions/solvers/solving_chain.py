@@ -253,6 +253,10 @@ def _build_solving_chain(
     # the automatic DIFFENGINE selection below.
     requested_backend = (canon_backend if canon_backend is not None
                          else os.environ.get('CVXPY_DEFAULT_CANON_BACKEND'))
+    if canon_backend is None and requested_backend == DIFFENGINE_CANON_BACKEND:
+        # As an environment-wide default, DIFFENGINE is a preference: automatic
+        # selection already uses it wherever it applies.
+        requested_backend = None
 
     if ignore_dpp or not is_dpp:
         if not ignore_dpp and enforce_dpp:

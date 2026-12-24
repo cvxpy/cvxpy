@@ -252,10 +252,12 @@ def get_matrix_from_tensor(problem_data_tensor, param_vec,
 
 def get_default_canon_backend() -> str:
     """
-    Returns the default canonicalization backend, which can be set globally using an
-    environment variable.
+    Returns the default tensor backend, which can be set globally using an
+    environment variable. DIFFENGINE does not build tensors, so naming it there
+    leaves the built-in tensor default in place.
     """
-    return os.environ.get('CVXPY_DEFAULT_CANON_BACKEND', s.DEFAULT_CANON_BACKEND)
+    backend = os.environ.get('CVXPY_DEFAULT_CANON_BACKEND', s.DEFAULT_CANON_BACKEND)
+    return s.DEFAULT_CANON_BACKEND if backend == s.DIFFENGINE_CANON_BACKEND else backend
 
 
 def get_problem_matrix(linOps,
