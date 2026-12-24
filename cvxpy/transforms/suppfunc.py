@@ -55,6 +55,7 @@ def scs_coniclift(x, constraints):
     # empty list, then the support function is the standard
     # support function for R^n.
     data, chain, invdata = prob.get_problem_data(solver='SCS')
+    assert isinstance(data, dict)
     # The variable offsets come from the stuffing step; find it by reduction
     # rather than by position, since the chain's tail is not fixed.
     stuffing = next(i for i, r in enumerate(chain.reductions)

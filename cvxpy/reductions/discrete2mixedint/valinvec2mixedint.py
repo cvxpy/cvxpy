@@ -63,6 +63,9 @@ def get_exprval_in_vec_func(ineq_form: bool) -> Callable:
 
 def finite_set_canon(con: FiniteSet, _args) -> tuple[Constraint, list]:
     vec = con.vec.value
+    if vec is None:
+        raise ValueError("Cannot canonicalize FiniteSet with unset parameter value.")
+    vec = np.asarray(vec)
     if vec.size == 1:
         # handling for when vec only has a single element
         return con.expre == vec[0], []
