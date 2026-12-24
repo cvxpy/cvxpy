@@ -86,7 +86,7 @@ The table below shows the types of problems the supported solvers can handle.
 +----------------+----+----+------+-----+-----+-----+-----+
 | `QPALM`_       | X  | X  |      |     |     |     |     |
 +----------------+----+----+------+-----+-----+-----+-----+
-| `PDLP`_        | X  |    |      |     |     |     |     |
+| `PDLP`_        | X  | X  |      |     |     |     |     |
 +----------------+----+----+------+-----+-----+-----+-----+
 | `QOCO`_        | X  | X  | X    |     |     |     |     |
 +----------------+----+----+------+-----+-----+-----+-----+
@@ -136,6 +136,7 @@ The table below shows the types of problems the supported solvers can handle.
 LP - Linear Programming refers to problems with a linear objective function and linear constraints.
 
 QP - Quadratic Programming refers to problems with a quadratic objective function and linear constraints.
+PDLP's QP support is limited to diagonal quadratic objectives.
 
 SOCP - Second-Order Cone Programming refers to problems with second-order cone constraints.
 
@@ -746,6 +747,13 @@ Here is the complete list of solver options.
 
 .. info:: `PDLP`_ options:
     :collapsible:
+
+    PDLP handles linear programs and convex quadratic programs whose
+    canonicalized quadratic objective matrix is diagonal. For instance,
+    ``sum_squares(A @ x - b)`` is supported via an auxiliary residual
+    variable; a general non-diagonal ``quad_form(x, P)`` requires a
+    different solver. GLOP presolve is enabled by default for linear
+    objectives only.
 
     ``'time_limit_sec'``
         Time limit for the solve, in seconds.
