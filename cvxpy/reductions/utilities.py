@@ -23,7 +23,7 @@ from cvxpy.atoms.affine.reshape import reshape
 from cvxpy.atoms.affine.vec import vec
 from cvxpy.constraints.nonpos import NonNeg
 from cvxpy.constraints.zero import Zero
-from cvxpy.cvxcore.python import canonInterface
+from cvxpy.lin_ops import tensor_utils
 
 
 def lower_ineq_to_nonneg(inequality):
@@ -127,7 +127,7 @@ class ReducedMat:
             # for faster application of parameters.
             if np.prod(self.matrix_data.shape) != 0:
                 reduced_mat, indices, indptr, shape = (
-                    canonInterface.reduce_problem_data_tensor(
+                    tensor_utils.reduce_problem_data_tensor(
                         self.matrix_data, self.var_len, self.quad_form))
                 self.reduced_mat = reduced_mat
                 self.problem_data_index = (indices, indptr, shape)
@@ -136,12 +136,12 @@ class ReducedMat:
                 self.problem_data_index = None
 
         if keep_zeros and self.mapping_nonzero is None:
-            self.mapping_nonzero = canonInterface.A_mapping_nonzero_rows(
+            self.mapping_nonzero = tensor_utils.A_mapping_nonzero_rows(
                 self.matrix_data, self.var_len)
 
     def get_matrix_from_tensor(self, param_vec: np.ndarray, with_offset: bool = True
                                ) -> tuple[sp.csc_array, np.ndarray | None]:
-        """Wraps get_matrix_from_tensor in canonInterface.
+        """Wraps get_matrix_from_tensor in tensor_utils.
 
         Parameters
         ----------
@@ -154,7 +154,7 @@ class ReducedMat:
             and b is a flattened NumPy array representing the constant offset.
             If with_offset=False, returned b is None.
         """
-        return canonInterface.get_matrix_from_tensor(
+        return tensor_utils.get_matrix_from_tensor(
             self.reduced_mat, param_vec, self.var_len,
             nonzero_rows=self.mapping_nonzero,
             with_offset=with_offset,
