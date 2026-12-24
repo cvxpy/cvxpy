@@ -29,6 +29,10 @@ def weighted_sum(objectives: list[Minimize | Maximize], weights) -> Minimize | M
     Returns:
       A Minimize/Maximize objective.
     """
+    if len(objectives) != len(weights):
+        raise ValueError("Number of objectives and weights must match.")
+    if len(objectives) == 0:
+        raise ValueError("objectives must be non-empty.")
     num_objs = len(objectives)
     return sum(objectives[i]*weights[i] for i in range(num_objs))
 
@@ -129,6 +133,10 @@ def max(objectives: list[Minimize | Maximize], weights) -> Minimize:
     Returns:
       A Minimize objective.
     """
+    if len(objectives) != len(weights):
+        raise ValueError("Number of objectives and weights must match.")
+    if len(objectives) == 0:
+        raise ValueError("objectives must be non-empty.")
     num_objs = len(objectives)
     expr = atoms.maximum(*[(objectives[i]*weights[i]).args[0] for i in range(num_objs)])
     return Minimize(expr)
@@ -153,6 +161,12 @@ def log_sum_exp(
     Returns:
       A Minimize objective.
     """
+    if len(objectives) != len(weights):
+        raise ValueError("Number of objectives and weights must match.")
+    if len(objectives) == 0:
+        raise ValueError("objectives must be non-empty.")
+    if gamma <= 0:
+        raise ValueError("gamma must be positive.")
     num_objs = len(objectives)
     terms = [(objectives[i]*weights[i]).args[0] for i in range(num_objs)]
     expr = atoms.log_sum_exp(gamma*atoms.vstack(terms))/gamma
