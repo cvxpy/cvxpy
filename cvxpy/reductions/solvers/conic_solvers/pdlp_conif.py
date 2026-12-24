@@ -83,7 +83,7 @@ class PDLP(ConicSolver):
         inv_data["constraints"] = constr_map[Zero] + constr_map[NonNeg]
 
         # Min (1/2)x'Px + c'x + d such that Ax + b = s, s in cones.
-        if problem.P is None:
+        if not problem.has_quad_obj:
             c, d, A, b = problem.apply_parameters()
             diagonal = None
         else:
