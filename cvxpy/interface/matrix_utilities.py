@@ -121,7 +121,7 @@ def is_sparse(constant) -> bool:
 # Get the dimensions of the constant.
 
 
-def shape(constant):
+def shape(constant) -> tuple[int, ...]:
     if isinstance(constant, numbers.Number) or np.isscalar(constant):
         return tuple()
     elif isinstance(constant, list):
@@ -230,7 +230,7 @@ def sign(constant):
     return (min_val >= 0, max_val <= 0)
 
 
-def is_complex(constant, tol: float = 1e-5) -> bool:
+def is_complex(constant, tol: float = 1e-5) -> tuple[bool, bool]:
     """Return (is real, is imaginary).
 
     Parameters
@@ -275,7 +275,7 @@ def index(constant, key):
         return interface.index(constant, key)
 
 
-def is_hermitian(constant) -> bool:
+def is_hermitian(constant) -> tuple[bool, bool]:
     """Check if a matrix is Hermitian and/or symmetric.
     """
     complex_type = np.iscomplexobj(constant)

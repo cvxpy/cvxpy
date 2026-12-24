@@ -288,7 +288,9 @@ class SCIP(ConicSolver):
         soc_start = leq_end
         soc_constrs = []
         new_leq_constrs = []
-        for constr_len in dims[s.SOC_DIM]:
+        soc_dims = dims[s.SOC_DIM]
+        assert isinstance(soc_dims, list)
+        for constr_len in soc_dims:
             soc_end = soc_start + constr_len
             soc_constr, new_leq, new_vars = self.add_model_soc_constr(
                 model=model,
