@@ -61,7 +61,10 @@ def hermitian_wrap_canon(expr, real_args, imag_args, real2imag):
     else:
         # This is a weird code path to hit.
         imag_arg = None
-    real_arg = symmetric_wrap(real_args[0])
+    if real_args[0] is not None:
+        real_arg = symmetric_wrap(real_args[0])
+    else:
+        real_arg = None
     return real_arg, imag_arg
 
 
