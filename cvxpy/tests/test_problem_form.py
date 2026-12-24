@@ -156,6 +156,30 @@ class TestProblemForm(BaseTest):
         self.assertFalse(form.is_mixed_integer())
         self.assertFalse(form.has_constraints())
 
+    def test_complex_modulus_needs_soc(self) -> None:
+        """abs and norms of complex entries require SOC.
+
+        Complex2Real rewrites |z| for a complex z as the 2-norm of its real
+        and imaginary parts, so SOC must be reported even though abs, norm1
+        and norm_inf of real arguments only need linear cones. A purely
+        imaginary argument stays linear, so it must not add SOC.
+        """
+        z = cp.Variable(2, complex=True)
+        for atom in [cp.abs, cp.norm1, cp.norm_inf]:
+            prob = cp.Problem(cp.Maximize(cp.real(cp.sum(z))), [atom(z) <= 1])
+            form = ProblemForm(prob)
+            self.assertIn(SOC, form.cones(), atom.__name__)
+            self.assertIn(SOC, form.cones(quad_obj=True), atom.__name__)
+
+        # In the objective, with no constraints.
+        prob = cp.Problem(cp.Minimize(cp.norm1(z - (1 + 2j))))
+        self.assertIn(SOC, ProblemForm(prob).cones())
+
+        # Purely imaginary argument: |1j * x| = |x| stays linear.
+        x = cp.Variable(2)
+        prob = cp.Problem(cp.Minimize(cp.sum(cp.abs(1j * x))), [x >= 1])
+        self.assertNotIn(SOC, ProblemForm(prob).cones())
+
     def test_sdp_nsd_variable(self) -> None:
         """NSD variable triggers PSD cone."""
         X = cp.Variable((2, 2), NSD=True)
@@ -285,6 +309,25 @@ class TestResolveAndBuildChain(BaseTest):
         prob = cp.Problem(cp.Minimize(cp.norm(x, 2)), [x >= 1])
         with self.assertRaises(SolverError):
             resolve_and_build_chain(prob, solver="OSQP")
+
+    def test_complex_abs_rejected_by_lp_solver(self) -> None:
+        """An LP solver must reject a constraint on |z| for a complex z.
+
+        |z| <= 1 is a second-order cone constraint after Complex2Real, which
+        the SCIPY (HiGHS LP) interface cannot represent. The chain must raise
+        SolverError instead of building a problem without those constraints,
+        which reported a wrong optimum. Clarabel still solves it: the optimum
+        of Re(z0) + Im(z1) with |z| <= 1 and Re(z0 + z1) == 1 is 2.
+        """
+        z = cp.Variable(2, complex=True)
+        prob = cp.Problem(
+            cp.Maximize(cp.real(z[0]) + cp.imag(z[1])),
+            [cp.abs(z) <= 1, cp.real(cp.sum(z)) == 1],
+        )
+        with self.assertRaises(SolverError):
+            resolve_and_build_chain(prob, solver=cp.SCIPY)
+        prob.solve(solver=cp.CLARABEL)
+        self.assertAlmostEqual(prob.value, 2.0, places=5)
 
     def test_custom_solver_instance(self) -> None:
         """Solver instance passed directly -> works."""
