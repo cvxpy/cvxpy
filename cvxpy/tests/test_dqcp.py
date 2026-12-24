@@ -850,3 +850,37 @@ class TestDqcp(base_test.BaseTest):
         problem.solve(solver=SOLVER, qcp=True, verbose=True)
         self.assertEqual(problem.status, s.OPTIMAL)
         self.assertAlmostEqual(problem.value, 0.0, places=3)
+
+    def test_even_power_of_nonpos_arg(self) -> None:
+        """An even power of a nonpositive argument is inverted with the
+        negative root.
+
+        x is nonpositive, so ceil(x) and floor(x) are too, and square is
+        decreasing in them. Each problem is solved through DQCP and its
+        status and optimal value are compared with the answer worked out
+        by hand.
+        """
+        x = cp.Variable(nonpos=True)
+        cases = [
+            # ceil(-1.5) = -1, and (-1)**2 <= 4.
+            (cp.Problem(cp.Minimize(0),
+                        [cp.square(cp.ceil(x)) <= 4, x <= -1.5]),
+             s.OPTIMAL, 0.0),
+            (cp.Problem(cp.Minimize(cp.power(cp.ceil(x), 2)), [x <= -1.5]),
+             s.OPTIMAL, 1.0),
+            # floor(x) is -1 or 0 on [-0.5, 0], so floor(x)**2 >= 4 fails.
+            (cp.Problem(cp.Minimize(0),
+                        [cp.square(cp.floor(x)) >= 4, x >= -0.5]),
+             s.INFEASIBLE, None),
+            (cp.Problem(cp.Minimize(0), [cp.power(cp.ceil(x), 2) <= -5]),
+             s.INFEASIBLE, None),
+            (cp.Problem(cp.Minimize(0),
+                        [cp.power(cp.ceil(x), 2) >= -5, x >= -3]),
+             s.OPTIMAL, 0.0),
+        ]
+        for problem, status, value in cases:
+            with self.subTest(problem=str(problem)):
+                problem.solve(SOLVER, qcp=True)
+                self.assertEqual(problem.status, status)
+                if value is not None:
+                    self.assertAlmostEqual(problem.value, value, places=3)
