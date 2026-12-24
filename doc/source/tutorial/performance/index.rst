@@ -213,7 +213,8 @@ re-solves skip canonicalization. CVXPY keeps the tensor path for unsupported pro
 To keep the previous behavior, name a tensor backend with ``canon_backend=`` or the
 ``CVXPY_DEFAULT_CANON_BACKEND`` environment variable. CVXPY then uses that backend in both
 cases. On an ``ignore_dpp=True`` or non-DPP solve, it substitutes the parameter values and
-re-canonicalizes on every solve, as it did before DIFFENGINE existed.
+re-canonicalizes on every solve, as it did before DIFFENGINE existed. Setting the
+environment variable to DIFFENGINE is the same as leaving it unset.
 
 .. _verbose-diagnostics:
 
