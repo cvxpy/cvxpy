@@ -210,4 +210,4 @@ def batched_upper_tri_to_full(batch_size: int, n: int) -> sp.csc_array:
     single = upper_tri_to_full(n)
     if batch_size == 1:
         return single
-    return sp.csc_array(sp.kron(single, sp.eye(batch_size), format='csc'))
+    return sp.kron(single, sp.eye_array(batch_size), format='csc')
