@@ -1016,6 +1016,38 @@ class TestConstraints(BaseTest):
         assert constr.dual_violation() == pytest.approx(2.0)
         assert not constr.is_dual_feasible()
 
+    def test_psd_dual_residual_complex(self):
+        """PSD.dual_residual should use conjugate transpose for complex Hermitian duals."""
+        X = cp.Variable((2, 2), hermitian=True)
+        constr = X >> 0
+
+        feasible_dual = np.array([[2.0, 1j], [-1j, 2.0]])
+        constr.dual_variables[0].save_value(feasible_dual)
+        np.testing.assert_allclose(constr.dual_residual, np.zeros((2, 2)), atol=1e-9)
+        assert constr.dual_violation() == pytest.approx(0.0)
+        assert constr.is_dual_feasible()
+
+        # Eigenvalues are -1 (eigenvector [1, i]/sqrt(2)) and +3 (eigenvector [1, -i]/sqrt(2)).
+        # Taking transpose instead of conjugate transpose would drop the imaginary part and
+        # falsely report zero violation.
+        infeasible_dual = np.array([[1.0, 2j], [-2j, 1.0]])
+        constr.dual_variables[0].save_value(infeasible_dual)
+        expected_residual = np.array([[0.5, -0.5j], [0.5j, 0.5]])
+        np.testing.assert_allclose(constr.dual_residual, expected_residual, atol=1e-9)
+        assert constr.dual_violation() == pytest.approx(1.0)
+        assert not constr.is_dual_feasible()
+
+        # Also verify batched complex blocks.
+        X_batched = cp.Variable((2, 2, 2), complex=True)
+        constr_batched = X_batched >> 0
+        constr_batched.dual_variables[0].save_value(
+            np.stack([feasible_dual, infeasible_dual])
+        )
+        expected_batched = np.stack([np.zeros((2, 2), dtype=complex), expected_residual])
+        np.testing.assert_allclose(constr_batched.dual_residual, expected_batched, atol=1e-9)
+        assert constr_batched.dual_violation() == pytest.approx(1.0)
+        assert not constr_batched.is_dual_feasible()
+
     def test_soc_complementarity_violation(self):
         t = cp.Variable()
         x = cp.Variable(2)
