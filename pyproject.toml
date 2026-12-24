@@ -7,7 +7,6 @@ line-length = 100
 extend-exclude = [
     "build",
     "doc",
-    "cvxpy/cvxcore/*",
     "*__init__.py"
 ]
 
@@ -35,7 +34,7 @@ ignore = [
 pythonVersion = "3.11"
 typeCheckingMode = "basic"
 include = ["cvxpy"]
-exclude = ["cvxpy/tests", "cvxpy/cvxcore"]
+exclude = ["cvxpy/tests"]
 
 # Optional solver dependencies are not installed in CI.
 reportMissingImports = false

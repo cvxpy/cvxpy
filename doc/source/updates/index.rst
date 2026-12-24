@@ -6,6 +6,23 @@ Changes to CVXPY
 This page details changes made to CVXPY over time, in reverse chronological order.
 CVXPY's project maintainers currently provide support for CVXPY 1.10.
 
+.. _release-1-11:
+
+CVXPY 1.11 (unreleased)
+-----------------------
+
+cvxcore has been removed
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+CVXPY no longer includes the C++ canonicalization backend, which was deprecated in
+CVXPY 1.10. CVXPY itself is now pure Python, so installing it from source does not
+need a compiler.
+
+Requesting ``canon_backend="CPP"``, or setting ``CVXPY_DEFAULT_CANON_BACKEND`` to
+``CPP``, now raises an error. Remove the setting to use automatic selection, or
+choose a backend listed in :ref:`canonicalization-backends`. Importing
+``cvxpy.cvxcore.python.cvxcore`` or ``cvxpy.cvxcore.python.cppbackend`` no longer works.
+
 .. _release-1-10:
 
 CVXPY 1.10

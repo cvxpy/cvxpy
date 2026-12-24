@@ -22,7 +22,7 @@ jobs:
       KNITRO_LICENSE: ${{ secrets.KNITRO_LICENSE }}
       MOREAU_LICENSE_KEY: ${{ secrets.MOREAU_KEY }}
       COVERAGE_SOURCE_INCLUDE: "cvxpy/*"
-      COVERAGE_SOURCE_OMIT: "cvxpy/tests/*,cvxpy/cvxcore/*,cvxpy/utilities/einsum_utilities.py"
+      COVERAGE_SOURCE_OMIT: "cvxpy/tests/*,cvxpy/utilities/einsum_utilities.py"
 
     steps:
       - uses: actions/checkout@v7

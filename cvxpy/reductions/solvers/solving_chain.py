@@ -17,6 +17,7 @@ from cvxpy.problems.problem_form import ProblemForm, make_problem_form, pick_def
 
 if TYPE_CHECKING:
     from cvxpy.problems.problem import Problem
+from cvxpy.lin_ops.backend_dispatch import reject_removed_backend
 from cvxpy.reductions.chain import Chain
 from cvxpy.reductions.complex2real import complex2real
 from cvxpy.reductions.cone2cone.approx import ApproxCone2Cone
@@ -242,6 +243,7 @@ def _build_solving_chain(
     quad_form_dpp = 'qp' if solver_instance.supports_quad_obj() else None
     is_dpp = problem.is_dpp(dpp_context, quad_form_dpp=quad_form_dpp)
 
+    reject_removed_backend(canon_backend)
     if canon_backend == DIFFENGINE_CANON_BACKEND and problem._max_ndim() > 2:
         # The diff engine represents expressions as 2-D matrices.
         raise ValueError(

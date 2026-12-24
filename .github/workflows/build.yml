@@ -112,6 +112,7 @@ jobs:
 
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false  # a failed cvxpy-base upload must not cancel cvxpy, or vice versa
       matrix:
         build-cvxpy-base: [true, false]
     env:

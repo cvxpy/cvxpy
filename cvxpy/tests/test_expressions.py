@@ -1824,6 +1824,7 @@ class TestExpressions(BaseTest):
         expr = hermitian_wrap(U)
         assert expr.is_hermitian()
 
+
 class TestND_Expressions():
 
     @pytest.fixture(autouse=True)

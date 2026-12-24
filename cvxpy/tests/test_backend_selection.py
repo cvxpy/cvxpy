@@ -101,11 +101,13 @@ class TestBackendSelectionUserOverride:
 
     @pytest.mark.parametrize("via_env", [False, True], ids=["keyword", "environment"])
     def test_removed_cpp(self, monkeypatch, via_env):
-        """Compile an LP, then check that requesting CPP raises even with cached data."""
+        """Request CPP while compiling an LP or building only its solving chain.
+
+        Both entry points must raise the migration error, through either override.
+        """
         x = cp.Variable()
         problem = cp.Problem(cp.Minimize(x), [x >= 2])
         monkeypatch.delenv("CVXPY_DEFAULT_CANON_BACKEND", raising=False)
-        problem.get_problem_data(cp.CLARABEL)
         options = {}
         if via_env:
             monkeypatch.setenv("CVXPY_DEFAULT_CANON_BACKEND", "CPP")
@@ -113,6 +115,8 @@ class TestBackendSelectionUserOverride:
             options["canon_backend"] = cp.CPP_CANON_BACKEND
         with pytest.raises(ValueError, match="CPP canonicalization backend has been removed"):
             problem.get_problem_data(cp.CLARABEL, **options)
+        with pytest.raises(ValueError, match="CPP canonicalization backend has been removed"):
+            problem._construct_chain(solver=cp.CLARABEL, **options)
 
     def test_user_scipy_overrides_dpp_coo(self):
         """User-specified SCIPY should override DPP-based COO selection."""

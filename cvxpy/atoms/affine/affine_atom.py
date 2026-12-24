@@ -109,7 +109,6 @@ class AffAtom(Atom):
         Returns:
             A list of SciPy CSC sparse matrices or None.
         """
-        # TODO should be a simple function in cvxcore for this.
         # Make a fake lin op tree for the function.
         fake_args = []
         var_offsets = {}

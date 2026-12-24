@@ -525,12 +525,10 @@ class TestConstraints(BaseTest):
         prob.solve(solver=cp.CLARABEL)
         assert np.allclose(x.value, c.value)
 
-
         # Test QP codepath.
         prob = cp.Problem(cp.Minimize(cp.sum_squares(x)), [con])
         prob.solve(solver=cp.OSQP)
         assert np.allclose(x.value, c.value)
-
 
         # Inequality constraint.
         con = (x >= c)
@@ -538,7 +536,6 @@ class TestConstraints(BaseTest):
         prob = cp.Problem(cp.Minimize(cp.sum(x)), [con])
         prob.solve(solver=cp.CLARABEL)
         assert np.allclose(x.value, c.value)
-
 
         # TODO other constraints
 

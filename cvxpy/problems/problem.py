@@ -37,7 +37,6 @@ from cvxpy.error import DPPError
 from cvxpy.expressions import cvxtypes
 from cvxpy.expressions.variable import Variable
 from cvxpy.interface.matrix_utilities import ScalarValue, scalar_value
-from cvxpy.lin_ops.backend_dispatch import reject_removed_backend
 from cvxpy.problems.objective import Maximize, Minimize
 from cvxpy.reductions import InverseData
 from cvxpy.reductions.chain import Chain
@@ -811,8 +810,6 @@ class Problem(u.Canonical):
         cvxpy.error.DPPError
             Raised if DPP settings are invalid.
         """
-
-        reject_removed_backend(canon_backend)
 
         # Invalid DPP setting.
         # Must be checked here to avoid cache issues.
