@@ -21,10 +21,11 @@ import cvxpy.settings as s
 from cvxpy.problems.objective import Minimize
 from cvxpy.reductions.solution import failure_solution
 
-# Accuracy required of an inexact result: the constraint violation allowed in a
-# point that a solver returned at its iteration limit, and the relative width of
-# the bisection interval below which a solution is reported as inaccurate.
-_INACCURATE_TOL = 1e-4
+# Constraint violation allowed in a point returned at a solver's iteration limit.
+_USER_LIMIT_FEAS_TOL = 1e-4
+# Relative width of the final interval up to which a solution is returned as
+# inaccurate. The width bounds how far the solution can be from optimal.
+_INACCURATE_GAP_TOL = 1e-3
 
 
 def _lower_problem(problem):
@@ -59,7 +60,7 @@ def _feasible(problem) -> bool:
         # Recovered values are not guaranteed to respect variable attributes.
         constraints = problem.constraints + [
             constr for var in problem.variables() for constr in var.domain]
-        return all(constr.value(tolerance=_INACCURATE_TOL) for constr in constraints)
+        return all(constr.value(tolerance=_USER_LIMIT_FEAS_TOL) for constr in constraints)
     return problem.status in s.SOLUTION_PRESENT
 
 
@@ -169,7 +170,7 @@ def _bisect(problem, solver, t, low, high, tighten_lower, tighten_higher,
                       "point.\n" % i)
             query_low = query_pt
             continue
-    if soln is not None and high - low <= _INACCURATE_TOL * max(1, abs(high)):
+    if soln is not None and high - low <= _INACCURATE_GAP_TOL * max(1, abs(high)):
         # Solvers often fail just below the optimal value, which can keep the
         # interval wider than eps. It still shows that soln is nearly optimal.
         soln.status = s.OPTIMAL_INACCURATE

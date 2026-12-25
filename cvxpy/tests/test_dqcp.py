@@ -837,7 +837,7 @@ class TestDqcp(base_test.BaseTest):
 
         This is the problem of the previous test, but OSQP also reaches its
         iteration limit above the optimal value, at points that are feasible.
-        Discarding them would leave the bisection far from the value 1 / 17.
+        If those were discarded, the bisection would not reach the value 1 / 17.
         """
         x = cp.Variable(pos=True)
         problem = cp.Problem(cp.Minimize(x / (x + 4)), [x >= 0.25, x <= 2])
