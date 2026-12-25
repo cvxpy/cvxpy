@@ -189,11 +189,16 @@ class Problem(u.Canonical):
         self.solver_context : SolverInfo | None = None
 
     def __deepcopy__(self, memo):
-        new = super().__deepcopy__(memo)
-        # The compiled program is keyed by the original variable, parameter
-        # and constraint ids, and the copy's leaves get new ids.
-        new._cache = Cache()
-        return new
+        # The compiled program, the solver state and the raw solution are not
+        # copied: they refer to the original variable, parameter and
+        # constraint ids (the copy's leaves get new ids), and some hold
+        # objects that cannot be copied, such as a Clarabel solver. Seeding
+        # the memo gives the copy fresh ones without changing self.
+        memo[id(self._cache)] = Cache()
+        memo[id(self._solver_cache)] = {}
+        if self._solution is not None:
+            memo[id(self._solution)] = None
+        return super().__deepcopy__(memo)
 
     @perf.compute_once
     def _aggregate_metrics(self) -> dict:

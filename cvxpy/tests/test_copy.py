@@ -175,3 +175,30 @@ def test_deepcopy_of_solved_problem_resolves():
     prob.solve(solver=cp.SCS)
     assert np.allclose(a.value, 1)
     assert np.isclose(prob.value, 2, atol=1e-3)
+
+
+def test_deepcopy_after_clarabel_solve():
+    """Solver state such as a cached Clarabel solver is not copied."""
+    x = cp.Variable(2)
+    prob = cp.Problem(cp.Minimize(cp.sum_squares(x - 2)), [x <= 1])
+    prob.solve(solver=cp.CLARABEL)
+    assert prob._solver_cache
+
+    prob_copy = copy.deepcopy(prob)
+    assert prob_copy._solver_cache == {}
+    assert prob._solver_cache
+    prob_copy.solve(solver=cp.CLARABEL)
+    assert np.isclose(prob_copy.value, 2)
+
+
+def test_deepcopy_drops_solution():
+    """The raw solution refers to the original ids, so the copy has none."""
+    x = cp.Variable(2)
+    a = cp.Parameter(2, value=np.ones(2))
+    prob = cp.Problem(cp.Minimize(cp.sum_squares(x - 2)), [x <= a])
+    prob.solve(solver=cp.SCS)
+
+    prob_copy = copy.deepcopy(prob)
+    assert prob_copy._solution is None
+    assert prob._solution is not None
+    prob.unpack(prob._solution)
