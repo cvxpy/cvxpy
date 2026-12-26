@@ -171,13 +171,16 @@ class Dqcp2Dcp(Canonicalization):
         rhs = constr.args[1]
 
         if isinstance(constr, Inequality):
-            # taking inverses can yield +/- infinity; this is handled here.
-            lhs_val = np.array(lhs.value)
-            rhs_val = np.array(rhs.value)
-            if np.all(lhs_val == -np.inf) or np.all(rhs_val == np.inf):
+            # Only read values from constant expressions. A variable's value
+            # may be left over from a previous solve.
+            lhs_val = lhs.value if lhs.is_constant() else None
+            rhs_val = rhs.value if rhs.is_constant() else None
+            if ((lhs_val is not None and np.all(np.asarray(lhs_val) == -np.inf))
+                    or (rhs_val is not None and np.all(np.asarray(rhs_val) == np.inf))):
                 # constraint is redundant
                 return [True]
-            elif np.any(lhs_val == np.inf) or np.any(rhs_val == -np.inf):
+            if ((lhs_val is not None and np.any(np.asarray(lhs_val) == np.inf))
+                    or (rhs_val is not None and np.any(np.asarray(rhs_val) == -np.inf))):
                 # constraint is infeasible
                 return [False]
 
@@ -185,10 +188,12 @@ class Dqcp2Dcp(Canonicalization):
         # either lhs or rhs is quasiconvex (and not convex)
         assert isinstance(constr, Inequality)
 
-        # short-circuit zero-valued expressions to simplify inverse logic
-        if lhs.is_zero():
+        # Short-circuit non-constant zero expressions (e.g. 0 * sign(x)) so we
+        # do not invert them and divide by zero; constant zeros are already
+        # valid bounds and rewriting them would recurse.
+        if lhs.is_zero() and not lhs.is_constant():
             return self._canonicalize_constraint(0 <= rhs)
-        if rhs.is_zero():
+        if rhs.is_zero() and not rhs.is_constant():
             return self._canonicalize_constraint(lhs <= 0)
 
         if lhs.is_quasiconvex() and not lhs.is_convex():
