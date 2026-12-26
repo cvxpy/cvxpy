@@ -34,8 +34,8 @@ from cvxpy.constraints import (
     SvecPSD,
     Zero,
 )
-from cvxpy.cvxcore.python import canonInterface
 from cvxpy.expressions.variable import Variable
+from cvxpy.lin_ops import tensor_utils
 from cvxpy.problems.objective import Minimize
 from cvxpy.problems.param_prob import ParamProb
 from cvxpy.reductions import InverseData, Solution, cvx_attr2constr
@@ -406,13 +406,13 @@ class ParamConeProg(ConeProg):
             return (np.array(self.id_to_param[idx].value) if id_to_param_value
                     is None else id_to_param_value[idx])
 
-        param_vec = canonInterface.get_parameter_vector(
+        param_vec = tensor_utils.get_parameter_vector(
             self.total_param_size,
             self.param_id_to_col,
             self.param_id_to_size,
             param_value,
             zero_offset=zero_offset)
-        q, d = canonInterface.get_matrix_from_tensor(
+        q, d = tensor_utils.get_matrix_from_tensor(
             self.q, param_vec, self.x.size, with_offset=True)
         q = q.toarray().flatten()
         A, b = self.reduced_A.get_matrix_from_tensor(param_vec, with_offset=True)
