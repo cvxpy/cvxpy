@@ -204,7 +204,7 @@ UNKNOWN = "UNKNOWN"
 # Canonicalization backends
 SCIPY_CANON_BACKEND = "SCIPY"
 RUST_CANON_BACKEND = "RUST"
-CPP_CANON_BACKEND = "CPP"
+CPP_CANON_BACKEND = "CPP"  # Retained so callers selecting it receive a migration error.
 COO_CANON_BACKEND = "COO"  # 3D COO sparse tensor backend: O(nnz) operations for large parameters
 # Builds the problem matrices by evaluating the expression trees with the C diff engine
 DIFFENGINE_CANON_BACKEND = "DIFFENGINE"

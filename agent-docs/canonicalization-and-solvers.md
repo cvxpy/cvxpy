@@ -90,7 +90,6 @@ check the new data.
 
 ## Matrix stuffing backends
 
-`CPP` uses the [C++ core](../cvxpy/cvxcore/).
 `SCIPY` uses SciPy sparse matrices, `COO` uses a sparse coordinate tensor
 suited to large DPP problems, and `RUST` is experimental.
 [Python backend entry points](../cvxpy/lin_ops/backends/)
@@ -108,13 +107,9 @@ they may stop after stuffing and read `.q` and `.A`. The solving chain can
 select COO for a DPP problem whose total parameter size reaches
 `DPP_PARAM_THRESHOLD` (1,000). Below that threshold, parameterized DPP
 problems default to SciPy unless an environment override is set.
-During stuffing, problems with expressions
-that exceed two dimensions or lack CPP support can fall back to SciPy.
 If stuffing still has no backend choice, it reads
 `CVXPY_DEFAULT_CANON_BACKEND`. The built-in tensor fallback is SciPy.
-CPP is deprecated but still available when explicitly selected.
 
 [Chain selection](../cvxpy/reductions/solvers/solving_chain.py) ·
-[Stuffing compatibility checks](../cvxpy/reductions/solvers/solving_chain_utils.py) ·
 [Backend dispatch](../cvxpy/lin_ops/backend_dispatch.py) ·
 [Defaults](../cvxpy/settings.py)

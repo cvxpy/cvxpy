@@ -121,13 +121,6 @@ class Canonical(metaclass=abc.ABCMeta):
             setattr(copied, '_label', label)
         return copied
 
-    def _supports_cpp(self) -> bool:
-        """
-        Determines whether the current atom is implemented in C++. This method should be
-        overridden in derived atom classes that are not implemented in C++.
-        """
-        return True
-
     def _supports_diffengine(self) -> bool:
         """
         Determines whether the current atom has a diff engine converter. This method should
@@ -193,23 +186,19 @@ class Canonical(metaclass=abc.ABCMeta):
     def _aggregate_metrics(self) -> dict:
         """
         Aggregates and caches metrics for expression trees in self.args. So far
-        metrics include the maximum dimensionality ('max_ndim'), whether
-        all sub-expressions support C++ ('all_support_cpp'), and whether all
+        metrics include the maximum dimensionality ('max_ndim') and whether all
         sub-expressions have a diff engine converter ('all_support_diffengine').
 
         """
         max_ndim = self.ndim
-        cpp_support = self._supports_cpp()
         diffengine_support = self._supports_diffengine()
 
         for arg in self.args:
             max_ndim = max(max_ndim, arg._max_ndim())
-            cpp_support = cpp_support and arg._all_support_cpp()
             diffengine_support = diffengine_support and arg._all_support_diffengine()
 
         metrics = {
             "max_ndim": max_ndim,
-            "all_support_cpp": cpp_support,
             "all_support_diffengine": diffengine_support
         }
         return metrics
@@ -218,12 +207,6 @@ class Canonical(metaclass=abc.ABCMeta):
         """The maximum number of dimensions of the sub-expression.
         """
         return self._aggregate_metrics()["max_ndim"]
-
-    def _all_support_cpp(self) -> bool:
-        """
-        Returns True if all sub-expressions support C++, False otherwise.
-        """
-        return self._aggregate_metrics()["all_support_cpp"]
 
     def _all_support_diffengine(self) -> bool:
         """

@@ -173,6 +173,4 @@ gh-pages:
 # TODO(phschiele): define documentation deployment procedures in PROCEDURES.md and update or remove the command above.
 
 develop:
-	rm -f *.so
-	python setup.py clean --all
-	python setup.py develop
+	python -m pip install -e .

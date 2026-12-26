@@ -23,7 +23,7 @@ To install CVXPY from source, clone the Github repository, navigate to the
 repository root, and run the following command:
 
 ```
-python setup.py develop
+python -m pip install -e .
 ```
 
 ## Contributing code

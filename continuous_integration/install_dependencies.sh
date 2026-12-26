@@ -24,7 +24,3 @@ if [[ "$RUNNER_OS" != "macOS" ]]; then
 fi
 
 uv pip install scipy numpy
-
-#if [[ "$USE_OPENMP" == "True" ]]; then
-  #uv pip install openmp
-#fi

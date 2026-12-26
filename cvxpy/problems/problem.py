@@ -192,23 +192,19 @@ class Problem(u.Canonical):
     def _aggregate_metrics(self) -> dict:
         """
         Aggregates and caches metrics for expression trees in self.args. So far
-        metrics include the maximum dimensionality ('max_ndim'), whether
-        all sub-expressions support C++ ('all_support_cpp'), and whether all
+        metrics include the maximum dimensionality ('max_ndim') and whether all
         sub-expressions have a diff engine converter ('all_support_diffengine').
 
         """
         max_ndim = self.ndim
-        cpp_support = self._supports_cpp()
         diffengine_support = self._supports_diffengine()
 
         for arg in [self._objective] + self._constraints:
             max_ndim = max(max_ndim, arg._max_ndim())
-            cpp_support = cpp_support and arg._all_support_cpp()
             diffengine_support = diffengine_support and arg._all_support_diffengine()
 
         metrics = {
             "max_ndim": max_ndim,
-            "all_support_cpp": cpp_support,
             "all_support_diffengine": diffengine_support
         }
         return metrics
@@ -306,13 +302,6 @@ class Problem(u.Canonical):
         Returns the maximum number of dimensions of any argument in the problem.
         """
         return max(expr._max_ndim() for expr in self.constraints + [self.objective.expr])
-
-    @perf.compute_once
-    def _supports_cpp(self) -> bool:
-        """
-        Returns True if all the arguments in the problem support cpp backend.
-        """
-        return all(expr._all_support_cpp() for expr in self.constraints + [self.objective.expr])
 
     @perf.compute_once
     def _supports_diffengine(self) -> bool:
@@ -796,7 +785,7 @@ class Problem(u.Canonical):
             When True, DPP problems will be treated as non-DPP,
             which may speed up compilation. Defaults to False.
         canon_backend : str, optional
-            'SCIPY', 'COO', 'DIFFENGINE', or 'CPP' (deprecated).
+            'SCIPY', 'COO', or 'DIFFENGINE'.
             Specifies which backend to use for canonicalization, which can affect
             compilation time. Defaults to None, i.e., selecting the default
             backend.
@@ -941,7 +930,7 @@ class Problem(u.Canonical):
             When True, DPP problems will be treated as non-DPP,
             which may speed up compilation. Defaults to False.
         canon_backend : str, optional
-            'SCIPY', 'COO', 'DIFFENGINE', or 'CPP' (deprecated).
+            'SCIPY', 'COO', or 'DIFFENGINE'.
             Specifies which backend to use for canonicalization, which can affect
             compilation time. Defaults to None, i.e., selecting the default
             backend.
@@ -1005,7 +994,7 @@ class Problem(u.Canonical):
             When True, DPP problems will be treated as non-DPP,
             which may speed up compilation. Defaults to False.
         canon_backend : str, optional
-            'SCIPY', 'COO', 'DIFFENGINE', or 'CPP' (deprecated).
+            'SCIPY', 'COO', or 'DIFFENGINE'.
             Specifies which backend to use for canonicalization, which can affect
             compilation time. Defaults to None, i.e., selecting the default
             backend.
