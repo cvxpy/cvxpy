@@ -886,6 +886,15 @@ class TestCompositeExpressions:
 class TestSpecialCases:
     """Tests that require specific expected values or special handling."""
 
+    def test_sum_largest_fractional_grad_at_tie(self):
+        """With two tied maxima, sum_largest must put all 1.5 units of weight on them."""
+        x = cp.Variable(3)
+        x.value = np.array([2.0, 2.0, -1.0])
+        grad = cp.sum_largest(x, 1.5).grad[x].toarray().ravel()
+        assert grad[:2].sum() == pytest.approx(1.5)
+        assert np.all((0 <= grad) & (grad <= 1))
+        assert grad[2] == 0
+
     @pytest.mark.parametrize("shift", [709.5, 1000.0, -1000.0])
     def test_log_sum_exp_grad_shift_invariance(self, shift):
         """Shifting all entries leaves log_sum_exp's softmax gradient finite and unchanged."""

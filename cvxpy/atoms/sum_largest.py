@@ -123,14 +123,12 @@ class sum_largest(AxisAtom):
 
         D = np.zeros((n, 1))
 
-        if k_floor > 0:
-            indices = np.argpartition(-value, kth=min(k_floor, n) - 1)[:k_floor]
-            D[indices] = 1
-
+        # Use one partition so the fractional weight cannot overwrite a tied full weight.
+        kth = min(int(np.ceil(self.k)), n) - 1
+        indices = np.argpartition(-value, kth=kth)
+        D[indices[:k_floor]] = 1
         if k_frac > 0 and k_floor < n:
-            indices_next = np.argpartition(-value, kth=k_floor)[:k_floor + 1]
-            next_idx = indices_next[np.argmin(value[indices_next])]
-            D[next_idx] = k_frac
+            D[indices[k_floor]] = k_frac
 
         return D
 
