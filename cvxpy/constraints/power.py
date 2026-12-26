@@ -85,8 +85,13 @@ class PowCone3D(Cone):
         y = Variable(self.y.shape)
         z = Variable(self.z.shape)
         constr = [PowCone3D(x, y, z, self.alpha)]
-        obj = Minimize(norm2(hstack([x, y, z]) -
-                             hstack([self.x.value, self.y.value, self.z.value])))
+        # Flatten so the norm is over all cones, not a matrix (spectral) norm.
+        obj = Minimize(norm2(hstack([x.flatten(order='F'),
+                                     y.flatten(order='F'),
+                                     z.flatten(order='F')]) -
+                             hstack([self.x.flatten(order='F').value,
+                                     self.y.flatten(order='F').value,
+                                     self.z.flatten(order='F').value])))
         problem = Problem(obj, constr)
         return problem.solve(solver='SCS', eps=1e-8)
 
