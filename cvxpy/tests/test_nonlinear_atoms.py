@@ -291,10 +291,12 @@ def test_atan2_canon_lifts_to_fresh_variables():
         (cp.nlp.atanh, np.arctanh, 2),
     ],
 )
-def test_hyperbolic_atoms_metadata_numeric_and_unimplemented_grad(atom, numeric, domain_size):
-    x = cp.Variable(2)
+def test_hyperbolic_atoms_metadata_numeric_and_grad(atom, numeric, domain_size):
+    """Check matrix values and compare the column-major gradient to finite differences."""
+    x = cp.Variable((2, 2))
     expr = atom(x)
-    value = np.array([0.2, -0.3])
+    value = np.array([[0.2, -0.3], [0.7, 0.1]])
+    x.value = value
 
     np.testing.assert_allclose(expr.numeric([value]), numeric(value))
     assert expr.sign_from_args() == (False, False)
@@ -304,5 +306,15 @@ def test_hyperbolic_atoms_metadata_numeric_and_unimplemented_grad(atom, numeric,
     assert expr.is_incr(0)
     assert not expr.is_decr(0)
     assert len(expr._domain()) == domain_size
-    with pytest.raises(NotImplementedError):
-        expr._grad([value])
+    slopes = (numeric(value + 1e-6) - numeric(value - 1e-6)) / 2e-6
+    np.testing.assert_allclose(expr.grad[x].toarray(), np.diag(slopes.ravel(order="F")))
+
+
+def test_atanh_grad_domain():
+    """A missing value, endpoint or out-of-domain entry leaves the gradient undefined."""
+    x = cp.Variable(2)
+    expr = cp.nlp.atanh(x)
+    assert expr.grad[x] is None
+    for invalid in [-1., 1., 1.1]:
+        x.value = np.array([0., invalid])
+        assert expr.grad[x] is None

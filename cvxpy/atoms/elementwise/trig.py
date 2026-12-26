@@ -15,8 +15,9 @@ limitations under the License.
 """
 
 import numpy as np
+import sparsediffpy as sd
 
-from cvxpy.atoms.elementwise.elementwise import Elementwise
+from cvxpy.atoms.elementwise.elementwise import Elementwise, sparse_unary_grad
 from cvxpy.constraints.constraint import Constraint
 
 
@@ -68,13 +69,8 @@ class sin(Elementwise):
         """
         return []
 
-    def _grad(self, values) -> list[Constraint]:
-        """Returns the gradient of the node.
-        """
-        rows = self.args[0].size
-        cols = self.size
-        grad_vals = np.cos(values[0])
-        return [sin.elemwise_grad_to_diag(grad_vals, rows, cols)]
+    def _grad(self, values):
+        return sparse_unary_grad(sd.sin, values[0])
 
 
 class cos(Elementwise):
@@ -125,13 +121,8 @@ class cos(Elementwise):
         """
         return []
 
-    def _grad(self, values) -> list[Constraint]:
-        """Returns the gradient of the node.
-        """
-        rows = self.args[0].size
-        cols = self.size
-        grad_vals = -np.sin(values[0])
-        return [cos.elemwise_grad_to_diag(grad_vals, rows, cols)]
+    def _grad(self, values):
+        return sparse_unary_grad(sd.cos, values[0])
 
 
 class tan(Elementwise):
@@ -182,13 +173,8 @@ class tan(Elementwise):
         """
         return [-np.pi/2 <= self.args[0], self.args[0] <= np.pi/2]
 
-    def _grad(self, values) -> list[Constraint]:
-        """Returns the gradient of the node.
-        """
-        rows = self.args[0].size
-        cols = self.size
-        grad_vals = 1/np.cos(values[0])**2
-        return [tan.elemwise_grad_to_diag(grad_vals, rows, cols)]
+    def _grad(self, values):
+        return sparse_unary_grad(sd.tan, values[0])
 
 
 class atan(Elementwise):
@@ -239,13 +225,8 @@ class atan(Elementwise):
         """
         return []
 
-    def _grad(self, values) -> list[Constraint]:
-        """Returns the gradient of the node.
-        """
-        rows = self.args[0].size
-        cols = self.size
-        grad_vals = 1/(1 + values[0]**2)
-        return [atan.elemwise_grad_to_diag(grad_vals, rows, cols)]
+    def _grad(self, values):
+        return sparse_unary_grad(sd.atan, values[0])
 
 
 class atan2(Elementwise):
