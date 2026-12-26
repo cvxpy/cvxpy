@@ -214,6 +214,59 @@ class TestParametricBoundsEdgeCases:
 class TestParametricBoundsDPP:
     """DPP tests for parametric bounds."""
 
+    def test_eval_params_bounds(self):
+        """Substitute a nonlinear bound once per variable without changing the original."""
+        p = cp.Parameter(value=2)
+        x = cp.Variable(bounds=[p * p, None])
+        problem = cp.Problem(cp.Minimize(x), [x <= 10])
+        reduced, _ = cp.reductions.EvalParams().apply(problem)
+        y = reduced.objective.expr
+        assert reduced.parameters() == []
+        assert y is reduced.constraints[0].args[0]
+        assert y.id == x.id
+        p.value = 3
+        assert y.bounds[0].value == 4
+        assert x.bounds[0].value == 9
+
+    @pytest.mark.parametrize("gp", [False, True])
+    def test_non_dpp_bound_re_solve(self, gp):
+        """A changing lower bound can make the problem infeasible on the second solve."""
+        p = cp.Parameter(pos=True, value=2)
+        x = cp.Variable(pos=gp, bounds=[p * p + 1, 6])
+        problem = cp.Problem(cp.Minimize(x))
+        with pytest.warns(UserWarning, match="not DPP"):
+            problem.solve(solver=SOLVER, gp=gp)
+        assert x.value == pytest.approx(5)
+        p.value = 3
+        problem.solve(solver=SOLVER, gp=gp)
+        assert problem.status == cp.INFEASIBLE
+
+    def test_non_dpp_signed_bounds(self):
+        """HiGHS must enforce both evaluated bounds and detect infeasibility on re-solve."""
+        p = cp.Parameter(value=2)
+        x = cp.Variable(nonneg=True, bounds=[p * p, 6])
+        y = cp.Variable(nonpos=True, bounds=[-6, -p * p])
+        problem = cp.Problem(cp.Minimize(x - y))
+        with pytest.warns(UserWarning, match="not DPP"):
+            problem.solve(solver=cp.HIGHS)
+        assert x.value == pytest.approx(4)
+        assert y.value == pytest.approx(-4)
+        p.value = 3
+        problem.solve(solver=cp.HIGHS)
+        assert problem.status == cp.INFEASIBLE
+
+    def test_dpp_signed_bounds(self):
+        """Changing the parameter swaps which entries are limited by the sign attribute."""
+        p = cp.Parameter(2)
+        x = cp.Variable(2, nonneg=True, bounds=[p, None])
+        y = cp.Variable(2, nonpos=True, bounds=[None, -p])
+        problem = cp.Problem(cp.Minimize(cp.sum(x - y)))
+        for value, expected in [([-1, 2], [0, 2]), ([3, -4], [3, 0])]:
+            p.value = value
+            problem.solve(solver=cp.HIGHS, enforce_dpp=True)
+            np.testing.assert_allclose(x.value, expected)
+            np.testing.assert_allclose(y.value, np.negative(expected))
+
     def _make_prob(self):
         lb, ub = cp.Parameter(), cp.Parameter()
         x = cp.Variable(bounds=[lb, ub])
