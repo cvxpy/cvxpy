@@ -60,7 +60,7 @@ def _apply_row_layout(matrices: _Matrices, perm) -> _Matrices:
     new_row, sign = perm
     b = np.empty_like(matrices.b)
     b[new_row] = matrices.b * sign
-    return matrices._replace(A=_permute_rows(sp.csc_array(matrices.A), new_row, sign), b=b)
+    return matrices._replace(A=_permute_rows(matrices.A, new_row, sign), b=b)
 
 
 class DiffengineConeProg(ConeProg):
