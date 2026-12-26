@@ -147,6 +147,13 @@ class ConeDims:
                                           self.p3d,
                                           self.pnd)
 
+    def as_tuple(self) -> tuple:
+        """All dimensions and power cone exponents as a hashable tuple."""
+        return (
+            self.zero, self.nonneg, tuple(self.soc), tuple(self.psd), self.exp,
+            tuple(self.p3d), tuple(map(tuple, self.pnd)),
+        )
+
     def __getitem__(self, key):
         if key == self.EQ_DIM:
             return self.zero

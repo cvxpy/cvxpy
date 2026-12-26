@@ -226,7 +226,7 @@ class CLARABEL(ConicSolver):
         dims = data[ConicSolver.DIMS]
         cones = dims_to_solver_cones(dims)
         # update() cannot change the cones, e.g. power cone exponents.
-        cones_key = str(dims)
+        cones_key = dims.as_tuple()
 
         def new_solver():
 
