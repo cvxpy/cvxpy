@@ -372,6 +372,62 @@ class TestDqcp(base_test.BaseTest):
         self.assertAlmostEqual(x.value, 12, places=1)
         self.assertAlmostEqual(y.value, -6, places=1)
 
+    def test_indexed_vector_ratio(self) -> None:
+        """Solve a scalar selection from vector ratios and from their logarithms."""
+        x = cp.Variable(2)
+        y = cp.Variable(2, pos=True)
+        ratio = x / y
+        constraints = [x >= 1, x <= [3, 2], y >= 1]
+
+        for expression, expected in ((ratio[1], 2), (cp.log(ratio)[1], np.log(2))):
+            with self.subTest(expression=expression):
+                problem = cp.Problem(cp.Maximize(expression), constraints)
+                self.assertTrue(problem.is_dqcp())
+                problem.solve(SOLVER, qcp=True, low=0, high=4)
+                self.assertAlmostEqual(problem.value, expected, places=5)
+
+    def test_indexed_ratio_with_broadcast_and_advanced_indexing(self) -> None:
+        """Select one matrix entry with a list index and a broadcast denominator."""
+        x = cp.Variable((2, 3))
+        y = cp.Variable((2, 1), pos=True)
+        upper = np.array([[1, 2, 3], [4, 5, 6]])
+        ratio = (x / y)[[1], [2]]
+        problem = cp.Problem(cp.Maximize(ratio), [x >= 1, x <= upper, y >= 2])
+
+        self.assertTrue(problem.is_dqcp())
+        problem.solve(SOLVER, qcp=True, low=0, high=4)
+        self.assertAlmostEqual(problem.value, 3, places=5)
+
+    def test_indexed_ratio_constraint(self) -> None:
+        """Use a scalar selection from vector ratios as an inequality constraint."""
+        x = cp.Variable(2)
+        y = cp.Variable(2, pos=True)
+        problem = cp.Problem(
+            cp.Minimize(y[0]),
+            [x == [2, 3], y >= 1, (x / y)[0] <= 1],
+        )
+
+        self.assertTrue(problem.is_dqcp())
+        problem.solve(SOLVER, qcp=True, low=1, high=3)
+        self.assertAlmostEqual(problem.value, 2, places=5)
+
+    def test_indexed_log_ratio_preserves_domain(self) -> None:
+        """Keep the log domain of a vector ratio even when selecting one entry."""
+        x = cp.Variable(2)
+        y = cp.Variable(2, pos=True)
+        expression = cp.log(x / y)[0]
+        problem = cp.Problem(cp.Maximize(expression), [x[0] == 2, x[1] == -1, y >= 1])
+
+        self.assertTrue(problem.is_dqcp())
+        problem.solve(SOLVER, qcp=True)
+        self.assertEqual(problem.status, s.INFEASIBLE)
+
+    def test_non_elementwise_composition_of_vector_ratios(self) -> None:
+        """Indexing after a column sum of ratios still cannot certify curvature."""
+        x = cp.Variable((2, 2))
+        y = cp.Variable((2, 2), pos=True)
+        self.assertFalse(cp.sum(x / y, axis=0)[0].is_dqcp())
+
     def test_lin_frac(self) -> None:
         x = cp.Variable((2,), nonneg=True)
         A = np.array([[1.0, 2.0], [3.0, 4.0]])

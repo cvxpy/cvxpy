@@ -20,6 +20,7 @@ import scipy.sparse as sp
 import cvxpy.lin_ops.lin_op as lo
 import cvxpy.lin_ops.lin_utils as lu
 from cvxpy.atoms.affine.affine_atom import AffAtom
+from cvxpy.atoms.affine.broadcast_to import broadcast_to
 from cvxpy.atoms.affine.reshape import reshape
 from cvxpy.atoms.affine.vec import vec
 from cvxpy.constraints.constraint import Constraint
@@ -29,7 +30,50 @@ from cvxpy.utilities import key_utils as ku
 from cvxpy.utilities import performance_utils as perf
 
 
-class index(AffAtom):
+class _IndexBase(AffAtom):
+    @perf.compute_once
+    def _dqcp_scalar_selection(self):
+        """Commute a scalar selection with a pointwise atom for DQCP."""
+        from cvxpy.atoms.affine.binary_operators import DivExpression
+        from cvxpy.atoms.elementwise.elementwise import Elementwise
+
+        source = self.args[0]
+        if (
+            not self.is_scalar()
+            or not isinstance(source, (DivExpression, Elementwise))
+            or source.is_dcp()
+        ):
+            return None
+        domain = source._domain()
+        if not all(constraint.is_dqcp() for constraint in domain):
+            return None
+
+        selected = []
+        for arg in source.args:
+            if not arg.shape:
+                selected.append(arg)
+            else:
+                if arg.shape != source.shape:
+                    arg = broadcast_to(arg, source.shape)
+                selected.append(arg[self._orig_key])
+        return source.copy(selected), domain
+
+    @perf.compute_once
+    def is_quasiconvex(self) -> bool:
+        if super().is_quasiconvex():
+            return True
+        selection = self._dqcp_scalar_selection()
+        return selection is not None and selection[0].is_quasiconvex()
+
+    @perf.compute_once
+    def is_quasiconcave(self) -> bool:
+        if super().is_quasiconcave():
+            return True
+        selection = self._dqcp_scalar_selection()
+        return selection is not None and selection[0].is_quasiconcave()
+
+
+class index(_IndexBase):
     """Indexing/slicing into an Expression.
 
     CVXPY supports NumPy-like indexing semantics via the Expression
@@ -143,7 +187,7 @@ class index(AffAtom):
         return (obj, [])
 
 
-class special_index(AffAtom):
+class special_index(_IndexBase):
     """Indexing using logical indexing or a list of indices.
 
     Parameters
@@ -161,6 +205,7 @@ class special_index(AffAtom):
 
     def __init__(self, expr: Expression, key) -> None:
         self.key = key
+        self._orig_key = key
         # Order the entries of expr and select them using key.
         expr = index.cast(expr)
         idx_mat = np.arange(expr.size)
