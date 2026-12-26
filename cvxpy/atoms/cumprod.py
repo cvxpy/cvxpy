@@ -66,7 +66,7 @@ class cumprod(AffAtom, AxisAtom):
     def _axis_has_length_one(self) -> bool:
         """Is the product taken along an axis with a single entry?"""
         shape = self.args[0].shape
-        if self.axis is None or not shape:
+        if self.axis is None:
             return self.args[0].size == 1
         return shape[self.axis] == 1
 
