@@ -306,3 +306,19 @@ def test_hyperbolic_atoms_metadata_numeric_and_unimplemented_grad(atom, numeric,
     assert len(expr._domain()) == domain_size
     with pytest.raises(NotImplementedError):
         expr._grad([value])
+
+
+@pytest.mark.parametrize("atom", [cp.rel_entr, cp.kl_div])
+@pytest.mark.parametrize("shape", [(3,), (1, 3), (3, 1)])
+@pytest.mark.parametrize("swap", [False, True])
+def test_rel_entr_kl_div_broadcast(atom, shape, swap) -> None:
+    """solve() supports the same broadcasting as the expression and its value."""
+    A = np.arange(1.0, 10.0).reshape(3, 3)
+    w = np.array([1.0, 2.0, 3.0]).reshape(shape)
+    x = cp.Variable((3, 3))
+    expr = atom(w, x) if swap else atom(x, w)
+    expected = atom(w, A).value if swap else atom(A, w).value
+    t = cp.Variable(expr.shape)
+    prob = cp.Problem(cp.Minimize(cp.sum(t)), [expr <= t, x == A])
+    prob.solve(solver=cp.CLARABEL)
+    np.testing.assert_allclose(t.value, expected, atol=1e-5)
