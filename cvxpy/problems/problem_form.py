@@ -28,7 +28,11 @@ from cvxpy.atoms import (
     PSD_ATOMS,
     SOC_ATOMS,
 )
+from cvxpy.atoms.elementwise.abs import abs as abs_atom
 from cvxpy.atoms.elementwise.power import Power
+from cvxpy.atoms.norm1 import norm1
+from cvxpy.atoms.norm_inf import norm_inf
+from cvxpy.atoms.pnorm import Pnorm
 from cvxpy.atoms.quad_over_lin import quad_over_lin
 from cvxpy.atoms.suppfunc import SuppFuncAtom
 from cvxpy.constraints import (
@@ -46,6 +50,7 @@ from cvxpy.constraints import (
 )
 from cvxpy.constraints.constraint import Constraint
 from cvxpy.error import DCPError, DGPError
+from cvxpy.expressions.expression import Expression
 from cvxpy.expressions.leaf import Leaf
 from cvxpy.reductions.cone2cone.approx import APPROX_CONE_CONVERSIONS
 from cvxpy.reductions.dcp2cone.canonicalizers import CANON_METHODS
@@ -54,7 +59,6 @@ from cvxpy.reductions.solvers import defines as slv_def
 from cvxpy.utilities.debug_tools import build_non_disciplined_error_msg
 
 if TYPE_CHECKING:
-    from cvxpy.expressions.expression import Expression
     from cvxpy.problems.problem import Problem
     from cvxpy.reductions.solvers.solver import Solver
 
@@ -135,6 +139,35 @@ def _expr_cone_atoms(expr: Expression, eval_params: bool = False) -> list[type]:
     if type(expr) in CANON_METHODS:
         result.append(type(expr))
     return result
+
+
+# Atoms whose Complex2Real canonicalization of a complex (not purely
+# imaginary) argument takes the modulus of each entry, a 2-norm of its real
+# and imaginary parts, so they need SOC even when their real version does not.
+_COMPLEX_MODULUS_ATOMS = (abs_atom, norm1, norm_inf, Pnorm)
+
+
+def _has_complex_modulus(expr, eval_params: bool = False) -> bool:
+    """Whether ``expr`` contains an atom that takes the modulus of complex entries.
+
+    Parameters
+    ----------
+    eval_params : bool
+        When True, treat parameter-only sub-expressions as constant.
+    """
+    if isinstance(expr, Leaf):
+        return False
+    # Constraints, and the problem and objective inside partial_optimize,
+    # are not expressions; only look at their arguments.
+    if isinstance(expr, Expression):
+        if expr.is_constant() and (eval_params or not expr.parameters()):
+            return False
+        if isinstance(expr, _COMPLEX_MODULUS_ATOMS):
+            arg = expr.args[0]
+            if arg.is_complex() and not arg.is_imag():
+                return True
+    return any(_has_complex_modulus(arg, eval_params)
+               for arg in getattr(expr, 'args', []))
 
 
 class ProblemForm:
@@ -269,6 +302,14 @@ class ProblemForm:
         for ct in constr_types:
             if ct in APPROX_CONE_CONVERSIONS:
                 cones.add(ct)
+
+        # Complex2Real turns abs and the norms of complex entries into 2-norms
+        # of their real and imaginary parts, so they need SOC even though
+        # their real versions are linear.
+        if SOC not in cones and any(
+                _has_complex_modulus(e, eval_params)
+                for e in [problem.objective.expr, *relevant_constrs]):
+            cones.add(SOC)
 
         # This is the QP-filtered set (base).
         self._cones_quad = cones
