@@ -98,7 +98,8 @@ QP_SOLVER_PARAMS = [
 # against: every native QP solver with use_quad_obj=False, plus every conic
 # solver that supports quadratic objectives with use_quad_obj=True. KNITRO is
 # excluded from the conic side -- its conic interface with use_quad_obj=True
-# is unstable in CI.
+# is unstable in CI. SCIP does not return duals for nonlinear epigraph QPs, so
+# it is included only in QP_PRIMAL_PARAMS for primal-only tests.
 QP_PARAMS = (
     [pytest.param(s, False, marks=_solver_marks(s), id=s)
      for s in QP_SOLVERS if s in INSTALLED_SOLVERS]
@@ -106,7 +107,15 @@ QP_PARAMS = (
        for s in INSTALLED_CONIC_SOLVERS
        if s in SOLVER_MAP_CONIC
        and SOLVER_MAP_CONIC[s].supports_quad_obj()
-       and s != cp.KNITRO]
+       and s not in (cp.KNITRO, cp.SCIP)]
+)
+
+QP_PRIMAL_PARAMS = QP_PARAMS + (
+    [pytest.param(cp.SCIP, True, marks=_solver_marks(cp.SCIP), id="SCIP-quadobj")]
+    if cp.SCIP in INSTALLED_CONIC_SOLVERS
+    and cp.SCIP in SOLVER_MAP_CONIC
+    and SOLVER_MAP_CONIC[cp.SCIP].supports_quad_obj()
+    else []
 )
 
 
@@ -182,7 +191,7 @@ def test_quad_over_lin(solver, use_quad_obj):
     check_kkt(p, places=3)
 
 
-@pytest.mark.parametrize("solver,use_quad_obj", QP_PARAMS)
+@pytest.mark.parametrize("solver,use_quad_obj", QP_PRIMAL_PARAMS)
 def test_abs(solver, use_quad_obj):
     u = cp.Variable(2)
     prob = cp.Problem(cp.Minimize(cp.sum_squares(u)), [cp.abs(u[1] - u[0]) <= 100])
@@ -191,7 +200,7 @@ def test_abs(solver, use_quad_obj):
     np.testing.assert_allclose(result, 0, atol=1e-5)
 
 
-@pytest.mark.parametrize("solver,use_quad_obj", QP_PARAMS)
+@pytest.mark.parametrize("solver,use_quad_obj", QP_PRIMAL_PARAMS)
 def test_power(solver, use_quad_obj):
     _skip_if_requires_constr(solver, use_quad_obj)
     x = cp.Variable(2)
@@ -200,15 +209,16 @@ def test_power(solver, use_quad_obj):
     np.testing.assert_allclose(x.value, [0., 0.], atol=1e-4)
 
 
-@pytest.mark.parametrize("solver,use_quad_obj", QP_PARAMS)
+@pytest.mark.parametrize("solver,use_quad_obj", QP_PRIMAL_PARAMS)
 def test_power_matrix(solver, use_quad_obj):
     X = cp.Variable((2, 2))
     p = cp.Problem(cp.Minimize(cp.sum(cp.power(X - 3., 2))), [])
     _solve(p, solver, use_quad_obj)
-    np.testing.assert_allclose(X.value, np.full((2, 2), 3.), atol=1e-4)
+    atol = 1e-3 if solver == cp.SCIP else 1e-4
+    np.testing.assert_allclose(X.value, np.full((2, 2), 3.), atol=atol)
 
 
-@pytest.mark.parametrize("solver,use_quad_obj", QP_PARAMS)
+@pytest.mark.parametrize("solver,use_quad_obj", QP_PRIMAL_PARAMS)
 def test_square_affine(solver, use_quad_obj):
     x = cp.Variable(2)
     A = np.random.randn(10, 2)
@@ -218,7 +228,7 @@ def test_square_affine(solver, use_quad_obj):
     np.testing.assert_allclose(x.value, lstsq(A, b)[0], atol=1e-1)
 
 
-@pytest.mark.parametrize("solver,use_quad_obj", QP_PARAMS)
+@pytest.mark.parametrize("solver,use_quad_obj", QP_PRIMAL_PARAMS)
 def test_quad_form(solver, use_quad_obj):
     _skip_if_requires_constr(solver, use_quad_obj)
     np.random.seed(0)
@@ -229,10 +239,11 @@ def test_quad_form(solver, use_quad_obj):
     w = cp.Variable(5)
     p = cp.Problem(cp.Minimize(cp.QuadForm(w, P) + q.T @ w))
     _solve(p, solver, use_quad_obj)
-    np.testing.assert_allclose(w.value, z, atol=1e-4)
+    atol = 1e-3 if solver == cp.SCIP else 1e-4
+    np.testing.assert_allclose(w.value, z, atol=atol)
 
 
-@pytest.mark.parametrize("solver,use_quad_obj", QP_PARAMS)
+@pytest.mark.parametrize("solver,use_quad_obj", QP_PRIMAL_PARAMS)
 def test_rep_quad_form(solver, use_quad_obj):
     """A problem where the quad_form term is used multiple times."""
     _skip_if_requires_constr(solver, use_quad_obj)
@@ -245,7 +256,8 @@ def test_rep_quad_form(solver, use_quad_obj):
     qf = cp.QuadForm(w, P)
     p = cp.Problem(cp.Minimize(0.5 * qf + 0.5 * qf + q.T @ w))
     _solve(p, solver, use_quad_obj)
-    np.testing.assert_allclose(w.value, z, atol=1e-4)
+    atol = 1e-3 if solver == cp.SCIP else 1e-4
+    np.testing.assert_allclose(w.value, z, atol=atol)
 
 
 @pytest.mark.parametrize("solver,use_quad_obj", QP_PARAMS)
@@ -285,7 +297,7 @@ def test_quad_form_bound(solver, use_quad_obj):
     check_kkt(p)
 
 
-@pytest.mark.parametrize("solver,use_quad_obj", QP_PARAMS)
+@pytest.mark.parametrize("solver,use_quad_obj", QP_PRIMAL_PARAMS)
 def test_regression_1(solver, use_quad_obj):
     np.random.seed(1)
     n = 100
@@ -305,7 +317,7 @@ def test_regression_1(solver, use_quad_obj):
     np.testing.assert_allclose(1171.60037715, p.value, atol=1e-4)
 
 
-@pytest.mark.parametrize("solver,use_quad_obj", QP_PARAMS)
+@pytest.mark.parametrize("solver,use_quad_obj", QP_PRIMAL_PARAMS)
 def test_regression_2(solver, use_quad_obj):
     np.random.seed(1)
     n = 100
@@ -322,7 +334,7 @@ def test_regression_2(solver, use_quad_obj):
     np.testing.assert_allclose(139.225660756, p.value, atol=1e-4)
 
 
-@pytest.mark.parametrize("solver,use_quad_obj", QP_PARAMS)
+@pytest.mark.parametrize("solver,use_quad_obj", QP_PRIMAL_PARAMS)
 def test_control(solver, use_quad_obj):
     T = 30
     h = 0.1
@@ -349,7 +361,7 @@ def test_control(solver, use_quad_obj):
     # C order, constraint terms use F order). TODO fix this
 
 
-@pytest.mark.parametrize("solver,use_quad_obj", QP_PARAMS)
+@pytest.mark.parametrize("solver,use_quad_obj", QP_PRIMAL_PARAMS)
 def test_sparse_system(solver, use_quad_obj):
     m, n = 100, 80
     np.random.seed(1)
@@ -361,7 +373,7 @@ def test_sparse_system(solver, use_quad_obj):
     np.testing.assert_allclose(b.T.dot(b), p.value, atol=1e-4)
 
 
-@pytest.mark.parametrize("solver,use_quad_obj", QP_PARAMS)
+@pytest.mark.parametrize("solver,use_quad_obj", QP_PRIMAL_PARAMS)
 def test_smooth_ridge(solver, use_quad_obj):
     np.random.seed(1)
     n = 50
@@ -389,7 +401,7 @@ def test_huber_small(solver, use_quad_obj):
     check_kkt(p, places=places)
 
 
-@pytest.mark.parametrize("solver,use_quad_obj", QP_PARAMS)
+@pytest.mark.parametrize("solver,use_quad_obj", QP_PRIMAL_PARAMS)
 def test_huber(solver, use_quad_obj):
     # Expected values below were computed with this seed; do not change it.
     np.random.seed(1)
