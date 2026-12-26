@@ -157,6 +157,15 @@ CITATION_DICT["COPT"] = \
 }
 """
 
+CITATION_DICT["MINDOPT"] = \
+"""
+@misc{mindopt,
+  title = {MindOpt},
+  author = {{Alibaba DAMO Academy}},
+  url = {https://opt.aliyun.com}
+}
+"""
+
 CITATION_DICT["ECOS"] = \
 """
 @inproceedings{domahidi2013ecos,
