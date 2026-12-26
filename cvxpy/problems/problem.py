@@ -49,6 +49,7 @@ from cvxpy.reductions.solvers import defines as slv_def
 from cvxpy.reductions.solvers.solver_inverse_data import SolverInverseData
 from cvxpy.reductions.solvers.solving_chain import (
     SolvingChain,
+    find_capable_solvers,
     resolve_and_build_chain,
 )
 from cvxpy.utilities import debug_tools, scopes
@@ -709,6 +710,55 @@ class Problem(u.Canonical):
             take as its first argument the problem instance to solve.
         """
         cls.REGISTERED_SOLVE_METHODS[name] = func
+
+    def capable_solvers(
+        self,
+        only_installed: bool = False,
+        only_missing: bool = False,
+        only_open_source: bool = False,
+        only_permissive: bool = False,
+        gp: bool = False,
+        nlp: bool = False,
+        ignore_dpp: bool = False,
+    ) -> list[str]:
+        """Return names of CVXPY-supported solvers that can solve this problem.
+
+        Parameters
+        ----------
+        only_installed : bool, optional
+            If True, restrict results to solvers currently installed in this
+            environment. Cannot be combined with ``only_missing``.
+        only_missing : bool, optional
+            If True, restrict results to solvers not currently installed.
+            Cannot be combined with ``only_installed``.
+        only_open_source : bool, optional
+            If True, exclude commercial/proprietary solvers.
+        only_permissive : bool, optional
+            If True, return only solvers with permissive open-source licenses
+            (e.g., MIT, Apache-2.0, BSD), excluding commercial and copyleft
+            (e.g., GPL, LGPL, EPL) solvers.
+        gp : bool, optional
+            If True, analyze the problem as a disciplined geometric program.
+        nlp : bool, optional
+            If True, analyze the problem as a disciplined nonlinear program.
+        ignore_dpp : bool, optional
+            When True, treat DPP problems as non-DPP by evaluating parameters.
+
+        Returns
+        -------
+        list[str]
+            Solver names in CVXPY preference order.
+        """
+        return find_capable_solvers(
+            self,
+            only_installed=only_installed,
+            only_missing=only_missing,
+            only_open_source=only_open_source,
+            only_permissive=only_permissive,
+            gp=gp,
+            nlp=nlp,
+            ignore_dpp=ignore_dpp,
+        )
 
     def get_problem_data(
         self, solver,

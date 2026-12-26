@@ -11,7 +11,7 @@ from cvxpy.constraints import (
     SOC,
     FiniteSet,
 )
-from cvxpy.error import DPPError, SolverError
+from cvxpy.error import DNLPError, DPPError, SolverError
 from cvxpy.problems.objective import Maximize
 from cvxpy.problems.problem_form import ProblemForm, make_problem_form, pick_default_solver
 
@@ -447,6 +447,61 @@ def _resolve_solver(
         return default
 
     return _fallback_solver(problem_form)
+
+
+def find_capable_solvers(
+    problem: Problem,
+    *,
+    only_installed: bool = False,
+    only_missing: bool = False,
+    only_open_source: bool = False,
+    only_permissive: bool = False,
+    gp: bool = False,
+    nlp: bool = False,
+    ignore_dpp: bool = False,
+) -> list[str]:
+    """Return names of CVXPY-supported solvers capable of solving *problem*."""
+    if only_installed and only_missing:
+        raise ValueError("only_installed and only_missing cannot both be True.")
+    if gp and nlp:
+        raise ValueError("At most one of `gp` and `nlp` can be True.")
+
+    if nlp:
+        if not problem.is_dnlp():
+            raise DNLPError("The problem you specified is not DNLP.")
+        candidates: list[Solver] = [
+            inst for inst in slv_def.SOLVER_MAP_NLP.values()
+            if inst.accepts(problem) and (inst.MIP_CAPABLE or not problem.is_mixed_integer())
+        ]
+    else:
+        problem_form = make_problem_form(problem, gp=gp, ignore_dpp=ignore_dpp)
+        constant = len(problem.variables()) == 0
+        solver_maps = [slv_def.SOLVER_MAP_CONIC]
+        if not gp:
+            solver_maps.append(slv_def.SOLVER_MAP_QP)
+        candidates = [
+            inst
+            for solver_map in solver_maps
+            for inst in solver_map.values()
+            if constant or inst.can_solve(problem_form)
+        ]
+
+    permissive_set = frozenset(slv_def.PERMISSIVE_SOLVERS) if only_permissive else None
+    result: dict[str, None] = {}
+    for inst in candidates:
+        name = inst.name()
+        if name in result:
+            continue
+        if only_open_source and name not in slv_def.OPEN_SOURCE_SOLVERS:
+            continue
+        if permissive_set is not None and name not in permissive_set:
+            continue
+        if only_installed and not inst.is_installed():
+            continue
+        if only_missing and inst.is_installed():
+            continue
+        result[name] = None
+    return list(result)
 
 
 def resolve_and_build_chain(
