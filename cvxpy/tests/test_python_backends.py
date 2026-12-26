@@ -9,6 +9,7 @@ import scipy.sparse as sp
 
 import cvxpy as cp
 import cvxpy.settings as s
+from cvxpy.cvxcore.python import canonInterface
 from cvxpy.lin_ops.backends import (
     CooCanonBackend,
     CooTensor,
@@ -66,6 +67,21 @@ def test_tensor_representation():
     assert combined.shape == (2, 2)
     flattened = combined.flatten_tensor(2)
     assert np.all(flattened.toarray() == np.array([[0, 0], [0, 0], [10, 0], [0, 20]]))
+
+
+def test_legacy_tensor_helpers():
+    """Reduce and apply a parameterized tensor through the legacy cvxcore import path.
+
+    The tensor has one constraint row, one variable and two parameters. With
+    parameters (3, 5), its data must be A = 1*3 + 2 = 5 and b = 1*5 + 3 = 8.
+    """
+    param_vec = canonInterface.get_parameter_vector(
+        2, {1: 0, -1: 2}, {1: 2, -1: 1}, lambda _: np.array([3, 5])
+    )
+    tensor = sp.csc_array([[1, 0, 2], [0, 1, 3]])
+    reduced, indices, indptr, shape = canonInterface.reduce_problem_data_tensor(tensor, 1)
+    data = sp.csc_array((reduced @ param_vec, indices, indptr), shape=shape)
+    np.testing.assert_array_equal(data.toarray(), [[5, 8]])
 
 
 @pytest.mark.parametrize("backend_name", [s.SCIPY_CANON_BACKEND, s.COO_CANON_BACKEND])

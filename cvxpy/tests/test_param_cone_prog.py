@@ -151,3 +151,31 @@ class TestParamConeProg(BaseTest):
         assert np.isclose(x1.value, -1)
         assert np.isclose(x2.value, -0.5)
         assert np.isclose(x3.value, -2)
+
+    def test_apply_parameters_fixed_pattern(self) -> None:
+        """Apply a zero and a nonzero value of a parameter matrix to one program.
+
+        The constraint A @ x <= b makes A the only source of its block, so the
+        stuffed entries are known. The zero value must store the same pattern as
+        the nonzero one, because differentiation relies on it. Editing a returned
+        matrix in place, as a solver interface may do, must not leak into later calls.
+        """
+        A = cp.Parameter((2, 2))
+        x = cp.Variable(2)
+        problem = cp.Problem(cp.Minimize(cp.sum(x)), [A @ x <= np.array([5, 6])])
+        A.value = np.zeros((2, 2))
+        param_prog = problem.get_problem_data(cp.SCS)[0][cp.settings.PARAM_PROB]
+        stuffed_zero = param_prog.apply_parameters()[2]
+
+        A.value = np.array([[1, 2], [3, 4]])
+        q, d, stuffed, b = param_prog.apply_parameters()
+        np.testing.assert_array_equal(q, [1, 1])
+        self.assertEqual(d, 0)
+        np.testing.assert_array_equal(stuffed.toarray(), -A.value)
+        np.testing.assert_array_equal(b, [5, 6])
+        np.testing.assert_array_equal(stuffed_zero.indices, stuffed.indices)
+        np.testing.assert_array_equal(stuffed_zero.indptr, stuffed.indptr)
+
+        stuffed.indices[:] = 0
+        stuffed.indptr[:] = 0
+        np.testing.assert_array_equal(param_prog.apply_parameters()[2].toarray(), -A.value)

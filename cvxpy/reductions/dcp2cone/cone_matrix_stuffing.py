@@ -34,8 +34,8 @@ from cvxpy.constraints import (
     SvecPSD,
     Zero,
 )
-from cvxpy.cvxcore.python import canonInterface
 from cvxpy.expressions.variable import Variable
+from cvxpy.lin_ops import tensor_utils
 from cvxpy.problems.objective import Minimize
 from cvxpy.problems.param_prob import ParamProb
 from cvxpy.reductions import InverseData, Solution, cvx_attr2constr
@@ -396,48 +396,42 @@ class ParamConeProg(ConeProg):
           id_to_param_value: (optional) dict mapping parameter ids to values.
           zero_offset: (optional) if True, zero out the constant offset in the
                        parameter vector.
-          keep_zeros: (optional) if True, store explicit zeros in A where
-                        parameters are affected.
+          keep_zeros: Has no effect, and is accepted for compatibility: A
+                      always stores the entries that parameters affect, even
+                      where they are zero.
           quad_obj: (optional) if True, include quadratic objective term.
         """
-        self.reduced_A.cache(keep_zeros)
+        self.reduced_A.cache()
 
         def param_value(idx):
             return (np.array(self.id_to_param[idx].value) if id_to_param_value
                     is None else id_to_param_value[idx])
 
-        param_vec = canonInterface.get_parameter_vector(
+        param_vec = tensor_utils.get_parameter_vector(
             self.total_param_size,
             self.param_id_to_col,
             self.param_id_to_size,
             param_value,
             zero_offset=zero_offset)
-        q, d = canonInterface.get_matrix_from_tensor(
-            self.q, param_vec, self.x.size, with_offset=True)
-        q = q.toarray().flatten()
+        if param_vec is None:
+            # No parameters: each tensor is just the constant column.
+            param_vec = np.ones(1)
+        qd = self.q @ param_vec
+        q, d = qd[:-1], qd[-1]
         A, b = self.reduced_A.get_matrix_from_tensor(param_vec, with_offset=True)
 
         # Apply parametric bounds tensors if present.
         if self.lb_tensor is not None:
-            if param_vec is None:
-                # No parameters: tensor is just the constant column.
-                self.lower_bounds = self.lb_tensor.toarray().flatten()
-            else:
-                self.lower_bounds = np.asarray(
-                    self.lb_tensor @ param_vec).flatten()
+            self.lower_bounds = self.lb_tensor @ param_vec
         if self.ub_tensor is not None:
-            if param_vec is None:
-                self.upper_bounds = self.ub_tensor.toarray().flatten()
-            else:
-                self.upper_bounds = np.asarray(
-                    self.ub_tensor @ param_vec).flatten()
+            self.upper_bounds = self.ub_tensor @ param_vec
 
         if quad_obj:
-            self.reduced_P.cache(keep_zeros)
+            self.reduced_P.cache()
             P, _ = self.reduced_P.get_matrix_from_tensor(param_vec, with_offset=False)
-            return P, q, d, A, np.atleast_1d(b)
+            return P, q, d, A, b
         else:
-            return q, d, A, np.atleast_1d(b)
+            return q, d, A, b
 
     def apply_param_jac(self, delc, delA, delb, active_params=None):
         """Multiplies by Jacobian of parameter mapping.

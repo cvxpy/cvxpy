@@ -23,7 +23,7 @@ from cvxpy.atoms.affine.reshape import reshape
 from cvxpy.atoms.affine.vec import vec
 from cvxpy.constraints.nonpos import NonNeg
 from cvxpy.constraints.zero import Zero
-from cvxpy.cvxcore.python import canonInterface
+from cvxpy.lin_ops import tensor_utils
 
 
 def lower_ineq_to_nonneg(inequality):
@@ -106,56 +106,55 @@ class ReducedMat:
         # CSC indices for the problem data matrix
         # CSC indptr for the problem data matrix
         self.problem_data_index = None
-        # The rows in the map from parameters to problem data that
-        # have any nonzeros.
-        self.mapping_nonzero = None
 
-    def cache(self, keep_zeros: bool = False) -> None:
-        """Cache computed attributes if not present.
-
-        Parameters
-        ----------
-            keep_zeros: (optional) if True, store explicit zeros in A where
-                        parameters are affected.
-        """
+    def cache(self) -> None:
+        """Cache computed attributes if not present."""
         # Short circuit null case.
-        if self.matrix_data is None:
+        if self.matrix_data is None or self.reduced_mat is not None:
             return
 
-        if self.reduced_mat is None:
-            # Form a reduced representation of the mapping,
-            # for faster application of parameters.
-            if np.prod(self.matrix_data.shape) != 0:
-                reduced_mat, indices, indptr, shape = (
-                    canonInterface.reduce_problem_data_tensor(
-                        self.matrix_data, self.var_len, self.quad_form))
-                self.reduced_mat = reduced_mat
-                self.problem_data_index = (indices, indptr, shape)
-            else:
-                self.reduced_mat = self.matrix_data
-                self.problem_data_index = None
-
-        if keep_zeros and self.mapping_nonzero is None:
-            self.mapping_nonzero = canonInterface.A_mapping_nonzero_rows(
-                self.matrix_data, self.var_len)
+        # Form a reduced representation of the mapping,
+        # for faster application of parameters.
+        if np.prod(self.matrix_data.shape) != 0:
+            self.reduced_mat, *index = tensor_utils.reduce_problem_data_tensor(
+                self.matrix_data, self.var_len, self.quad_form)
+            self.problem_data_index = tuple(index)
+        else:
+            self.reduced_mat = self.matrix_data
+            self.problem_data_index = None
 
     def get_matrix_from_tensor(self, param_vec: np.ndarray, with_offset: bool = True
                                ) -> tuple[sp.csc_array, np.ndarray | None]:
-        """Wraps get_matrix_from_tensor in canonInterface.
+        """Applies the cached reduced mapping to a parameter vector.
+
+        Every entry that depends on a parameter is stored in the result, even
+        where it evaluates to zero, so the sparsity pattern never changes.
 
         Parameters
         ----------
-            param_vec: flattened parameter vector
+            param_vec: flattened parameter vector, including the constant offset
             with_offset: (optional) return offset. Defaults to True.
 
         Returns
         -------
-            A tuple (A, b), where A is a matrix with `var_length` columns
+            A tuple (A, b), where A is a matrix with `var_len` columns
             and b is a flattened NumPy array representing the constant offset.
             If with_offset=False, returned b is None.
         """
-        return canonInterface.get_matrix_from_tensor(
-            self.reduced_mat, param_vec, self.var_len,
-            nonzero_rows=self.mapping_nonzero,
-            with_offset=with_offset,
-            problem_data_index=self.problem_data_index)
+        if self.problem_data_index is None:
+            # The mapping is empty: there are no rows, or no variables for P.
+            return sp.csc_array((0, self.var_len)), np.zeros(0) if with_offset else None
+
+        data = self.reduced_mat @ param_vec
+        indices, indptr, (n_rows, _) = self.problem_data_index
+        nnz = indptr[self.var_len]
+        b = None
+        if with_offset:
+            # The offset is the last column of the problem data matrix.
+            b = np.zeros(n_rows)
+            b[indices[nnz:]] = data[nnz:]
+        # Copy the cached index arrays, since solver interfaces may edit A in place.
+        A = sp.csc_array(
+            (data[:nnz], indices[:nnz].copy(), indptr[:self.var_len + 1].copy()),
+            shape=(n_rows, self.var_len))
+        return A, b
