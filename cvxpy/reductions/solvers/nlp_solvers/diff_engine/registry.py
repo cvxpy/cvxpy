@@ -181,11 +181,45 @@ def convert_quad_form(expr, children):
     return make_constant_quad_form(children[0], P_val, n)
 
 
+def _gather(child, indices, out_shape):
+    """Select ``indices`` (column-major flat positions of ``child``) into ``out_shape``.
+
+    An identity selection only relabels the shape, so it becomes a reshape.
+    ``out_shape`` may be N-D; it is mapped to the engine's 2-D convention by
+    ``normalize_shape``.
+    """
+    d1, d2 = normalize_shape(out_shape)
+    indices = np.asarray(indices, dtype=np.int32).reshape(-1)
+    if np.array_equal(indices, np.arange(indices.size)):
+        if _diffengine.get_expr_dimensions(child) == (d1, d2):
+            return child
+        return _diffengine.make_reshape(child, d1, d2)
+    return _diffengine.make_index(child, d1, d2, indices)
+
+
+def _fortran_positions(shape):
+    """Array of column-major flat positions laid out with ``shape``."""
+    shape = tuple(shape)
+    return np.arange(int(np.prod(shape, dtype=int))).reshape(shape, order="F")
+
+
 def convert_reshape(expr, children):
     """Convert reshape. C-order via transpose(F-reshape(transpose(x))).
 
     Identity: reshape(x, (m, n), C) == transpose(reshape(transpose(x), (n, m), F)).
+
+    The engine's reshape is Fortran order and only relabels the shape, which
+    is also what an N-D Fortran-order reshape does. Any other reshape that
+    involves an N-D shape (for example the C-order reshapes inserted by
+    ``einsum``) reorders entries, so it is lowered to an index node whose
+    positions are computed with NumPy.
     """
+    arg_shape = tuple(expr.args[0].shape)
+    if (len(arg_shape) > 2 or len(expr.shape) > 2) and expr.order != "F":
+        positions = _fortran_positions(arg_shape)
+        indices = np.reshape(positions, expr.shape, order=expr.order).flatten(order="F")
+        return _gather(children[0], indices, expr.shape)
+
     d1, d2 = normalize_shape(expr.shape)
     if expr.order == "F":
         return _diffengine.make_reshape(children[0], d1, d2)
@@ -194,6 +228,14 @@ def convert_reshape(expr, children):
     return _diffengine.make_transpose(reshaped)
 
 def convert_broadcast(expr, children):
+    in_shape = tuple(expr.args[0].shape)
+    out_shape = tuple(expr.broadcast_shape)
+    if len(in_shape) > 2 or len(out_shape) > 2:
+        # N-D broadcasting repeats entries in a pattern the 2-D engine
+        # broadcast cannot express; gather the repeated positions instead.
+        positions = _fortran_positions(in_shape)
+        indices = np.broadcast_to(positions, out_shape).flatten(order="F")
+        return _gather(children[0], indices, out_shape)
     d1, d2 = expr.broadcast_shape
     d1_C, d2_C = _diffengine.get_expr_dimensions(children[0])
     if d1_C == d1 and d2_C == d2:
@@ -203,9 +245,49 @@ def convert_broadcast(expr, children):
 
 def convert_sum(expr, children):
     axis = expr.axis
+    in_shape = tuple(expr.args[0].shape)
+    if len(in_shape) > 2 or isinstance(axis, tuple):
+        return _convert_nd_sum(expr, children)
     if axis is None:
         axis = -1
     return _diffengine.make_sum(children[0], axis)
+
+
+def _convert_nd_sum(expr, children):
+    """Sum an N-D expression (or a tuple of axes) by grouping axes.
+
+    The axes that survive the sum are moved in front of the summed axes.
+    In column-major order the surviving block is then contiguous, so the
+    permuted array reshapes to (kept_size, summed_size) with one summed
+    group per column. Summing over columns leaves the kept entries in
+    column-major order of the output, including when ``keepdims`` leaves
+    size-one axes behind.
+    """
+    arg = expr.args[0]
+    in_shape = tuple(arg.shape)
+    node = children[0]
+    axis = expr.axis
+    if axis is None:
+        return _diffengine.make_sum(node, -1)
+
+    ndim = len(in_shape)
+    axes = (axis,) if isinstance(axis, (int, np.integer)) else tuple(axis)
+    axes = {int(a) % ndim for a in axes} if ndim else set()
+    keep = [i for i in range(ndim) if i not in axes]
+    summed = [i for i in range(ndim) if i in axes]
+    perm_axes = keep + summed
+    if perm_axes != list(range(ndim)):
+        positions = _fortran_positions(in_shape)
+        indices = np.transpose(positions, axes=perm_axes).flatten(order="F")
+        node = _gather(node, indices, tuple(in_shape[i] for i in perm_axes))
+
+    kept_size = int(np.prod([in_shape[i] for i in keep], dtype=int))
+    summed_size = int(np.prod([in_shape[i] for i in summed], dtype=int))
+    node = _diffengine.make_reshape(node, kept_size, summed_size)
+    if summed_size != 1:
+        # Summing columns returns a row of length kept_size.
+        node = _diffengine.make_sum(node, 1)
+    return _gather(node, np.arange(kept_size), expr.shape)
 
 def convert_promote(expr, children):
     d1, d2 = normalize_shape(expr.shape)
@@ -228,6 +310,10 @@ def convert_special_index(expr, children):
     return _diffengine.make_index(children[0], d1, d2, idxs)
 
 def convert_prod(expr, children):
+    if len(expr.args[0].shape) > 2 and expr.axis is not None:
+        raise NotImplementedError(
+            "prod over an axis of an N-D expression is not supported by the diff engine"
+        )
     axis = expr.axis
     if axis is None:
         return _diffengine.make_prod(children[0])
@@ -237,6 +323,12 @@ def convert_prod(expr, children):
         return _diffengine.make_prod_axis_one(children[0])
 
 def convert_transpose(expr, children):
+    if len(expr.args[0].shape) > 2:
+        # N-D axis permutation: gather the permuted column-major positions.
+        positions = _fortran_positions(expr.args[0].shape)
+        indices = np.transpose(positions, axes=expr.axes).flatten(order="F")
+        return _gather(children[0], indices, expr.shape)
+
     # If a user calls transpose on a (n, ) expression, CVXPY treats it as a
     # no-op and keeps the shape as (n, ). The diff engine represents all 1D
     # expressions as (1, n), so we need to check for this case and avoid
