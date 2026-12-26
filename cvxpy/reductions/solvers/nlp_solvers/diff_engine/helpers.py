@@ -23,8 +23,17 @@ import cvxpy.settings as s
 
 
 def normalize_shape(shape):
-    """Normalize shape to 2D (d1, d2) for the C engine."""
+    """Normalize shape to 2D (d1, d2) for the C engine.
+
+    The C engine is two-dimensional. An expression with more than two
+    dimensions is stored as a column of length ``size``; CVXPY vectorizes
+    N-D arrays in column-major (Fortran) order, which is also the engine's
+    storage order, so the flattened column holds the same entries in the
+    same order.
+    """
     shape = tuple(shape)
+    if len(shape) > 2:
+        return (int(np.prod(shape, dtype=int)), 1)
     return (1,) * (2 - len(shape)) + shape
 
 
