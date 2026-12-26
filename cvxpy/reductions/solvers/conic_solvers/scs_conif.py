@@ -15,6 +15,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 """
 import numpy as np
+import scipy.sparse as sp
 
 import cvxpy.settings as s
 from cvxpy.constraints import SOC, ExpCone, PowCone3D, SvecPSD
@@ -225,6 +226,12 @@ class SCS(ConicSolver):
             args["y"] = solver_cache[self.name()]["y"]
             args["s"] = solver_cache[self.name()]["s"]
         cones = dims_to_solver_dict(data[ConicSolver.DIMS])
+        if args["A"].shape[0] == 0:
+            # SCS requires at least one constraint row, and an unconstrained
+            # QP has none. Add the trivial row 0 == 0 to the zero cone.
+            args["A"] = sp.csc_array((1, args["A"].shape[1]))
+            args["b"] = np.zeros(1)
+            cones["z"] += 1
 
         def solve(_solver_opts):
             _results = scs.solve(args, cones, verbose=verbose, **_solver_opts)
