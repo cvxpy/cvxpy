@@ -225,8 +225,9 @@ def is_special_slice(key) -> bool:
 
 def special_key_to_str(key):
     """Converts a special key to a string representation."""
-    if np.isscalar(key):
-        # Scalar boolean keys are special slices but not iterable.
+    if not isinstance(key, tuple):
+        # A single key (list, array, scalar boolean, None or Ellipsis)
+        # indexes the first axis.
         key = (key,)
     key_strs = []
     for k in key:
@@ -234,6 +235,8 @@ def special_key_to_str(key):
             key_strs.append(pprint_sequence(k))
         elif isinstance(k, slice):
             key_strs.append(slice_to_str(k))
+        elif k is Ellipsis:
+            key_strs.append("...")
         else:
             key_strs.append(str(k))
     return ", ".join(key_strs)

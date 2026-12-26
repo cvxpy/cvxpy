@@ -1217,6 +1217,25 @@ class TestExpressions(BaseTest):
         exp = cp.Variable((10, 10), name="exp")[idx, 2:5]
         self.assertEqual("exp[[0, 1, 2, 3, 4], 2:5]", str(exp))
 
+    def test_special_idx_str_single_key(self) -> None:
+        """Print special indexes whose key is not a tuple.
+
+        A single list, array, boolean, None or Ellipsis key indexes the first
+        axis, so its string must show it as one key in NumPy notation, e.g.
+        x[[0, 2]] and not x[0, 2]. None and Ellipsis used to raise TypeError.
+        """
+        x = cp.Variable(3, name="x")
+        self.assertEqual("x[[0, 2]]", str(x[[0, 2]]))
+        self.assertEqual("x[[0 2]]", str(x[np.array([0, 2])]))
+        self.assertEqual("x[[ True False  True]]",
+                         str(x[np.array([True, False, True])]))
+        self.assertEqual("x[True]", str(x[True]))
+        self.assertEqual("x[None]", str(x[None]))
+        self.assertEqual("x[...]", str(x[...]))
+
+        X = cp.Variable((2, 3), name="X")
+        self.assertEqual("X[..., [0, 2]]", str(X[..., [0, 2]]))
+
     def test_none_idx(self) -> None:
         """Test None as index.
         """
