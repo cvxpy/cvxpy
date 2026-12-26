@@ -366,6 +366,32 @@ class TestDgp2Dcp(BaseTest):
         expected = np.log(np.exp(X.value) + np.exp(y.value))
         np.testing.assert_almost_equal(expected, canon_matrix.value)
 
+    def test_add_canon_nd(self) -> None:
+        """Sums with three or more dimensions canonicalize elementwise.
+
+        Applies ``add_canon`` to 3-D constants, once with two full summands
+        and once with a promoted scalar, and compares the result with the
+        elementwise log-sum-exp. Then solves a geometric program that adds a
+        constant to a 3-D variable bounded below, so the optimum is attained
+        at the bound.
+        """
+        a = np.arange(1.0, 13.0).reshape(2, 3, 2)
+        b = np.arange(13.0, 1.0, -1.0).reshape(2, 3, 2) / 2
+        X = cvxpy.Constant(a)
+        for other, other_value in [(cvxpy.Constant(b), b), (cvxpy.Constant(2.0), 2.0)]:
+            Z = X + other
+            canon_expr, constraints = dgp_atom_canon.add_canon(Z, Z.args)
+            self.assertEqual(len(constraints), 0)
+            self.assertEqual(canon_expr.shape, Z.shape)
+            expected = np.log(np.exp(a) + np.exp(other_value))
+            np.testing.assert_almost_equal(expected, canon_expr.value)
+
+        x = cvxpy.Variable((2, 3, 2), pos=True)
+        problem = cvxpy.Problem(cvxpy.Minimize(cvxpy.sum(x + a)), [x >= b])
+        problem.solve(SOLVER, gp=True)
+        np.testing.assert_almost_equal(problem.value, np.sum(a + b), decimal=3)
+        np.testing.assert_almost_equal(x.value, b, decimal=3)
+
     def test_matmul_canon(self) -> None:
         X = cvxpy.Constant(np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]))
         Y = cvxpy.Constant(np.array([[1.0], [2.0], [3.0]]))
