@@ -116,6 +116,34 @@ class TestBackendSelectionUserOverride:
         with pytest.warns(CvxpyDeprecationWarning, match="CPP canonicalization backend"):
             assert problem.solve(solver=cp.CLARABEL, **options) == pytest.approx(2)
 
+    def test_diffengine_environment(self, monkeypatch):
+        """Name DIFFENGINE through the environment, where it is only a preference.
+
+        A parameter-free problem must be stuffed by DIFFENGINE. A small DPP problem,
+        affine gradients and an N-D problem cannot use it, so they must fall back to
+        a tensor backend and still give the values known in closed form.
+        """
+        monkeypatch.setenv("CVXPY_DEFAULT_CANON_BACKEND", s.DIFFENGINE_CANON_BACKEND)
+        x = cp.Variable(2)
+
+        param_free = cp.Problem(cp.Minimize(cp.sum(x)), [x >= 1])
+        _, chain, _ = param_free.get_problem_data(cp.CLARABEL)
+        assert chain.get(ConeMatrixStuffing).canon_backend == s.DIFFENGINE_CANON_BACKEND
+
+        p = cp.Parameter(2, value=[1, 2])
+        dpp = cp.Problem(cp.Minimize(cp.sum(x)), [x >= p])
+        assert dpp.solve(solver=cp.CLARABEL) == pytest.approx(3)
+
+        x.value = np.ones(2)
+        np.testing.assert_array_equal(cp.sum(x).grad[x].toarray(), [[1], [1]])
+        # broadcast_to(x, (2, 2)) repeats x[i] in both entries of column i.
+        np.testing.assert_array_equal(
+            cp.broadcast_to(x, (2, 2)).grad[x].toarray(), [[1, 1, 0, 0], [0, 0, 1, 1]])
+
+        nd = cp.Variable((2, 2, 2))
+        nd_problem = cp.Problem(cp.Minimize(cp.sum(nd)), [nd >= 1])
+        assert nd_problem.solve(solver=cp.CLARABEL) == pytest.approx(8)
+
     def test_user_scipy_overrides_dpp_coo(self):
         """User-specified SCIPY should override DPP-based COO selection."""
         A = cp.Parameter((100, 20))  # 2000 params
