@@ -194,7 +194,7 @@ def convert_reshape(expr, children):
     return _diffengine.make_transpose(reshaped)
 
 def convert_broadcast(expr, children):
-    d1, d2 = expr.broadcast_shape
+    d1, d2 = normalize_shape(expr.broadcast_shape)
     d1_C, d2_C = _diffengine.get_expr_dimensions(children[0])
     if d1_C == d1 and d2_C == d2:
         return children[0]
