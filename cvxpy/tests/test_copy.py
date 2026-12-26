@@ -202,3 +202,31 @@ def test_deepcopy_drops_solution():
     assert prob_copy._solution is None
     assert prob._solution is not None
     prob.unpack(prob._solution)
+
+
+@pytest.mark.parametrize("dpp,quad_form_dpp", [(True, False), (False, True), (True, True)])
+def test_deepcopy_rebuilds_scoped_canonical_forms(dpp, quad_form_dpp):
+    """Canonical forms cached inside DPP scopes are rebuilt for the copy."""
+    from contextlib import ExitStack
+
+    from cvxpy.utilities import scopes
+
+    with ExitStack() as stack:
+        if dpp:
+            stack.enter_context(scopes.dpp_scope())
+        if quad_form_dpp:
+            stack.enter_context(scopes.quad_form_dpp_scope())
+        x = cp.Variable()
+        _ = x.canonical_form
+        y = copy.deepcopy(x)
+        assert y.id != x.id
+        assert y.canonical_form[0].data == y.id
+
+
+def test_deepcopy_keeps_solution_copied_alongside():
+    """Only the copied problem drops its solution, not a saved solution."""
+    p = cp.Problem(cp.Minimize(1))
+    p.solve()
+    q, saved = copy.deepcopy((p, p.solution))
+    assert q._solution is None
+    assert saved is not None and saved.status == cp.OPTIMAL
