@@ -44,6 +44,24 @@ class InverseData:
 
     @staticmethod
     def get_var_offsets(variables):
+        """Compute variable offsets in the supplied iteration order.
+
+        Parameters
+        ----------
+        variables : iterable of Variable
+            Variables whose scalar sizes determine successive offsets.
+
+        Returns
+        -------
+        id_map : dict
+            Map each variable ID to a pair of its offset and scalar size.
+        var_offsets : dict
+            Map each variable ID to its offset, starting from zero.
+        x_length : int
+            Total scalar size of the supplied variables.
+        var_shapes : dict
+            Map each variable ID to its original shape.
+        """
         var_shapes = {}
         var_offsets = {}
         id_map = {}
