@@ -49,9 +49,13 @@ def inverse(expr):
         def power_inv(t):
             if expr.p.value == 1:
                 return t
+            # An even power of a nonpositive argument is decreasing in it,
+            # so its inverse is the negative root.
+            nonpos_arg = expr.p.value > 1 and expr.args[0].is_nonpos()
             if t.is_nonneg():
-                return atoms.power(t, 1/expr.p.value)
-            return -np.inf if expr.p.value > 0 else np.inf
+                root = atoms.power(t, 1/expr.p.value)
+                return -root if nonpos_arg else root
+            return -np.inf if expr.p.value > 0 and not nonpos_arg else np.inf
         return power_inv
     elif type(expr) == atoms.multiply:
         if expr.args[0].is_constant():
