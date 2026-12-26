@@ -76,13 +76,16 @@ class diag_vec(AffAtom):
 
     def is_atom_log_log_convex(self) -> bool:
         """Is the atom log-log convex?
+
+        DGP requires elementwise positive expressions, and every entry off the
+        k-th diagonal is zero. Only a 1-by-1 result has no such entries.
         """
-        return True
+        return self.size == 1
 
     def is_atom_log_log_concave(self) -> bool:
         """Is the atom log-log concave?
         """
-        return True
+        return self.size == 1
 
     def numeric(self, values):
         """Convert the vector constant into a diagonal matrix.
