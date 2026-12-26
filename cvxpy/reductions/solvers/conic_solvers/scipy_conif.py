@@ -197,6 +197,7 @@ class SCIPY(ConicSolver):
             if A is not None:
                 eq = scipy.optimize.LinearConstraint(A,data[s.B], data[s.B])
                 constraints.append(eq)
+            assert isinstance(bounds, list)
             lb = [t[0] if t[0] is not None else -np.inf for t in bounds]
             ub = [t[1] if t[1] is not None else np.inf for t in bounds]
             bounds = scipy.optimize.Bounds(lb, ub)

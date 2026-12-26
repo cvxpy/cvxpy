@@ -45,7 +45,6 @@ reportMissingModuleSource = false
 reportArgumentType = false          # 213 errors
 reportAttributeAccessIssue = false  # 307 errors
 reportReturnType = false            # 81 errors
-reportOptionalSubscript = false     # 20 errors
 reportCallIssue = false             # 75 errors
 reportOptionalMemberAccess = false  # 34 errors
 reportGeneralTypeIssues = false     # 27 errors

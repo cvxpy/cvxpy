@@ -366,6 +366,7 @@ class COPT(ConicSolver):
 
             if dims[s.PSD_DIM]:
                 if model.haslpsol:
+                    assert rowmap is not None
                     solution[s.VALUE] = model.objval
 
                     # Recover the primal solution

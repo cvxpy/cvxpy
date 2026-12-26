@@ -163,7 +163,7 @@ class COSMO(CLARABEL):
         model = cosmopy.Model()
         model.setup(P, q, A, b, cones, **settings)
 
-        if warm_start:
+        if warm_start and solver_cache is not None:
             try:
                 old_model = solver_cache[self.name()]
                 x = old_model.get_x()

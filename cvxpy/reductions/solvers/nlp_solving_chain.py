@@ -233,6 +233,7 @@ def solve_nlp(problem, solver, warm_start, verbose, **kwargs):
         all_objs = -all_objs
 
     # Propagate all objective values to the user
+    assert best_solution is not None
     best_solution['all_objs_from_best_of'] = all_objs
     problem.unpack_results(best_solution, nlp_chain, inverse_data)
     return problem.value

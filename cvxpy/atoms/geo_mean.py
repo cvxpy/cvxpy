@@ -236,17 +236,19 @@ class GeoMean(AxisAtom):
             self._keep = np.ones(n, dtype=bool)
             self.p = [1] * n
         else:
-            p = np.array(p)
-            if len(p) != n:
+            p_arr_in = np.array(p)
+            if len(p_arr_in) != n:
                 raise ValueError('x and p must have the same number of elements.')
-            if np.any(p < 0):
+            if np.any(p_arr_in < 0):
                 raise ValueError('powers must be nonnegative and not all zero.')
             # Entries with zero weight take no part. They are dropped from the
             # canonicalization rather than from the argument, so that the
             # argument keeps the shape the axis bookkeeping is based on.
-            self._keep = p > 0
-            self.p = p[self._keep]
-            p.setflags(write=False)
+            keep = p_arr_in > 0
+            self._keep = keep
+            self.p = p_arr_in[keep]
+            p_arr_in.setflags(write=False)
+            p = p_arr_in
 
         if not self._keep.any():
             raise ValueError('powers must be nonnegative and not all zero.')

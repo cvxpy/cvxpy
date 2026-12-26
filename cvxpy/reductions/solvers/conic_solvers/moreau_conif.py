@@ -152,19 +152,20 @@ class MOREAU(ConicSolver):
             primal_val = solution.obj_val
             opt_val = primal_val + inverse_data[s.OFFSET]
             primal_vars = {inverse_data[self.VAR_ID]: solution.x}
-            eq_dual_vars = utilities.get_dual_values(
-                solution.z[: inverse_data[ConicSolver.DIMS].zero],
-                utilities.extract_dual_value,
-                inverse_data[self.EQ_CONSTR],
-            )
-            ineq_dual_vars = utilities.get_dual_values(
-                solution.z[inverse_data[ConicSolver.DIMS].zero :],
-                utilities.extract_dual_value,
-                inverse_data[self.NEQ_CONSTR],
-            )
             dual_vars = {}
-            dual_vars.update(eq_dual_vars)
-            dual_vars.update(ineq_dual_vars)
+            if solution.z is not None:
+                eq_dual_vars = utilities.get_dual_values(
+                    solution.z[: inverse_data[ConicSolver.DIMS].zero],
+                    utilities.extract_dual_value,
+                    inverse_data[self.EQ_CONSTR],
+                )
+                ineq_dual_vars = utilities.get_dual_values(
+                    solution.z[inverse_data[ConicSolver.DIMS].zero :],
+                    utilities.extract_dual_value,
+                    inverse_data[self.NEQ_CONSTR],
+                )
+                dual_vars.update(eq_dual_vars)
+                dual_vars.update(ineq_dual_vars)
             # Direct cone duals are keyed by their original constraint IDs.
             dual_vars.update(solution.dir_cone_duals)
             return Solution(status, opt_val, primal_vars, dual_vars, attr)

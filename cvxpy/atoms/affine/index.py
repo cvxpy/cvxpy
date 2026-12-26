@@ -139,6 +139,7 @@ class index(AffAtom):
         data : tuple
             A tuple of slices.
         """
+        assert data is not None
         obj = lu.index(arg_objs[0], shape, data[0])
         return (obj, [])
 
