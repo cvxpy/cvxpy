@@ -1316,6 +1316,24 @@ class TestExpressions(BaseTest):
         self.assertEqual(expr.shape, (2,))
         self.assertItemsAlmostEqual(expr.value, [3, 1])
 
+    def test_neg_step_neg_stop(self) -> None:
+        """Test a negative step with a stop of -1.
+
+        With a negative step, a stop of -1 means the last entry, as in
+        NumPy, so x[2:-1:-1] is empty. Compares the shapes of slices of a
+        length 4 variable with NumPy, then checks that a constraint of
+        length 3 on x[2:-1:-1] is rejected.
+        """
+        A = np.arange(4)
+        x = Variable(4)
+        for key in [slice(2, -1, -1), slice(3, -1, -1), slice(None, -1, -1),
+                    slice(4, -1, -2), slice(-1, -1, -1), slice(3, -2, -1),
+                    slice(None, -5, -1), slice(None, None, -1)]:
+            self.assertEqual(x[key].shape, A[key].shape)
+
+        with self.assertRaises(ValueError):
+            x[2:-1:-1] >= np.array([1., 2., 3.])
+
     def test_logical_indices(self) -> None:
         """Test indexing with boolean arrays.
         """
