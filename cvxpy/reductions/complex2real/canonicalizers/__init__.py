@@ -20,7 +20,7 @@ from cvxpy.atoms import (MatrixFrac, Pnorm, PnormApprox, QuadForm, abs, conj, co
                          convolve, cumsum, imag, kron, lambda_max,
                          lambda_sum_largest, log_det, norm1, norm_inf,
                          quad_over_lin, real, reshape, sigma_max, Trace,
-                         upper_tri, von_neumann_entr, quantum_rel_entr)
+                         tr_inv, upper_tri, von_neumann_entr, quantum_rel_entr)
 from cvxpy.atoms.affine.add_expr import AddExpression
 from cvxpy.atoms.affine.binary_operators import (DivExpression, MulExpression,
                                                  multiply,)
@@ -53,7 +53,7 @@ from cvxpy.reductions.complex2real.canonicalizers.inequality_canon import (
     inequality_canon,)
 from cvxpy.reductions.complex2real.canonicalizers.matrix_canon import (
     hermitian_canon, lambda_sum_largest_canon, matrix_frac_canon,
-    norm_nuc_canon, op_rel_entr_cone_canon, quad_canon, quad_over_lin_canon,
+    spectral_sum_canon, op_rel_entr_cone_canon, quad_canon, quad_over_lin_canon,
     trace_canon, von_neumann_entr_canon, quantum_rel_entr_canon)
 from cvxpy.reductions.complex2real.canonicalizers.param_canon import (
     param_canon,)
@@ -110,8 +110,9 @@ CANON_METHODS = {
     PnormApprox: pnorm_canon,
 
     lambda_max: hermitian_canon,
-    log_det: norm_nuc_canon,
-    normNuc: norm_nuc_canon,
+    log_det: spectral_sum_canon,
+    tr_inv: spectral_sum_canon,
+    normNuc: spectral_sum_canon,
     sigma_max: hermitian_canon,
     QuadForm: quad_canon,
     quad_over_lin: quad_over_lin_canon,
