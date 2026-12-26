@@ -28,12 +28,29 @@ from cvxpy.reductions.reduction import Reduction
 
 
 def extract_lower_bounds(variables: list, var_size: int) -> np.ndarray | None:
-    """Coalesces lower bounds for the variables.
+    """Coalesce lower bounds in variable order.
 
     Parameters
     ----------
-    variables: A list of the variables present in the problem.
-    var_size: Size of the coalesced variable.
+    variables : list
+        Variables in the order used to form the coalesced variable.
+    var_size : int
+        Total size of the coalesced variable.
+
+    Returns
+    -------
+    numpy.ndarray or None
+        A one-dimensional array of lower bounds, with each variable's
+        entries flattened in Fortran order. Unbounded entries are filled
+        with negative infinity. Returns ``None`` if no variable has a
+        lower bound. Explicit bounds are combined with nonnegative
+        attributes.
+
+    Raises
+    ------
+    ValueError
+        If an explicit bound is sparse; sparse bounds must be transformed
+        before matrix stuffing.
     """
     # No bounds case.
     bounds_present = any([var._has_lower_bounds() for var in variables])
@@ -64,12 +81,29 @@ def extract_lower_bounds(variables: list, var_size: int) -> np.ndarray | None:
 
 
 def extract_upper_bounds(variables: list, var_size: int) -> np.ndarray | None:
-    """Coalesces upper bounds for the variables.
+    """Coalesce upper bounds in variable order.
 
     Parameters
     ----------
-    variables: A list of the variables present in the problem.
-    var_size: Size of the coalesced variable.
+    variables : list
+        Variables in the order used to form the coalesced variable.
+    var_size : int
+        Total size of the coalesced variable.
+
+    Returns
+    -------
+    numpy.ndarray or None
+        A one-dimensional array of upper bounds, with each variable's
+        entries flattened in Fortran order. Unbounded entries are filled
+        with positive infinity. Returns ``None`` if no variable has an
+        upper bound. Explicit bounds are combined with nonpositive
+        attributes.
+
+    Raises
+    ------
+    ValueError
+        If an explicit bound is sparse; sparse bounds must be transformed
+        before matrix stuffing.
     """
     # No bounds case.
     bounds_present = any([var._has_upper_bounds() for var in variables])

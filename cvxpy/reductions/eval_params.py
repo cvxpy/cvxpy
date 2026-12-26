@@ -6,6 +6,28 @@ from cvxpy.reductions.reduction import Reduction
 
 
 def replace_params_with_consts(expr):
+    """Replace parameters with constants holding their current values.
+
+    Parameters
+    ----------
+    expr : Expression or list
+        An expression, or a possibly nested list of expressions, to evaluate
+        recursively.
+
+    Returns
+    -------
+    Expression or list
+        The expression with parameters replaced by constants, or a new list
+        preserving the input list nesting with recursively evaluated elements.
+        Parameter-free
+        expressions are returned unchanged; other expressions are copied
+        with their evaluated arguments.
+
+    Raises
+    ------
+    ParameterError
+        If a parameter encountered during evaluation has no value.
+    """
     if isinstance(expr, list):
         return [replace_params_with_consts(elem) for elem in expr]
     elif len(expr.parameters()) == 0:
