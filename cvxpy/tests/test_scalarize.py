@@ -488,3 +488,18 @@ class ScalarizeTest(BaseTest):
 
         scalarized = scalarize.log_sum_exp(objs, [1, 1])
         assert not cp.Problem(scalarized).is_dcp()
+
+
+    def test_validation_errors(self) -> None:
+        """weighted_sum, max, and log_sum_exp validate lengths, non-empty inputs, and gamma."""
+        for fn in (scalarize.weighted_sum, scalarize.max, scalarize.log_sum_exp):
+            with pytest.raises(ValueError, match="Number of objectives and weights must match"):
+                fn(self.objectives, [1])
+            with pytest.raises(ValueError, match="Number of objectives and weights must match"):
+                fn(self.objectives, [1, 2, 3])
+            with pytest.raises(ValueError, match="objectives must be non-empty"):
+                fn([], [])
+
+        for bad_gamma in (0, 0.0, -1.0):
+            with pytest.raises(ValueError, match="gamma must be positive"):
+                scalarize.log_sum_exp(self.objectives, [1, 1], gamma=bad_gamma)
