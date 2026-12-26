@@ -22,6 +22,7 @@ from numpy import linalg as LA
 import cvxpy.settings as s
 from cvxpy.atoms.atom import Atom
 from cvxpy.constraints.constraint import Constraint
+from cvxpy.utilities.linalg import is_hermitian, sparse_diagonal
 
 
 class log_det(Atom):
@@ -38,8 +39,16 @@ class log_det(Atom):
         For PSD matrix A, this is the sum of logs of eigenvalues of A
         and is equivalent to the nuclear norm of the matrix logarithm of A.
         """
+        A = values[0]
+        if sp.issparse(A):
+            d = sparse_diagonal(A)
+            if d is not None:
+                # The Hermitian part of a diagonal matrix is diag(Re d).
+                d = d.real
+                return np.log(d).sum() if np.all(d > 0) else -np.inf
+            A = A.toarray()
         # take Hermitian part of the input.
-        symm = (values[0] + np.conj(values[0].T))/2
+        symm = (A + np.conj(A.T))/2
         # A positive determinant alone does not certify the PSD domain.
         try:
             factor = LA.cholesky(symm)
@@ -111,11 +120,9 @@ class log_det(Atom):
 
     @property
     def value(self) -> float:
-        if self.args[0].value is None:
+        val = self.args[0].value
+        if val is None:
             return None
-        if not np.allclose(self.args[0].value,
-                           self.args[0].value.T.conj(),
-                           rtol=s.ATOM_EVAL_TOL,
-                           atol=s.ATOM_EVAL_TOL):
+        if not is_hermitian(val, rtol=s.ATOM_EVAL_TOL, atol=s.ATOM_EVAL_TOL):
             raise ValueError("Input matrix was not Hermitian/symmetric.")
         return self._value_impl()
