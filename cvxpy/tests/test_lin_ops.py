@@ -144,7 +144,7 @@ class test_lin_ops(BaseTest):
         self.assertEqual(lu.transpose(lu.create_var((2, 3, 4)), axes=(2, 0, 1)).shape, (4, 2, 3))
         self.assertEqual(lu.reshape(x, (4, 1)).type, lu.lo.RESHAPE)
         self.assertEqual(lu.diag_vec(lu.create_var((2, 1))).shape, (2, 2))
-        self.assertEqual(lu.diag_mat(x).shape, (2, 1))
+        self.assertEqual(lu.diag_mat(x).shape, (2,))
         self.assertEqual(lu.upper_tri(x).shape, (1, 1))
         self.assertEqual(lu.hstack([x, y], (2, 4)).type, lu.lo.HSTACK)
         self.assertEqual(lu.vstack([x, y], (4, 2)).type, lu.lo.VSTACK)

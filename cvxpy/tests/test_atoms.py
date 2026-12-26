@@ -1166,6 +1166,36 @@ class TestAtoms(BaseTest):
         X = cp.diag(Variable(5), 1)
         self.assertEqual(X.size, 36)
 
+    def test_diag_mat_composition(self) -> None:
+        """The diagonal of a matrix is a 1-D vector for the expression around it."""
+        X0 = np.arange(1.0, 10.0).reshape(3, 3)
+        for k in [0, 1, -1]:
+            X = Variable((3, 3))
+            d, d0 = cp.diag(X, k=k), np.diag(X0, k=k)
+            n = d0.size
+            C = np.arange(1.0, n * n + 1).reshape(n, n)
+            for expr, expected in [
+                (cp.multiply(C, d), C * d0),
+                (d + C, d0 + C),
+                (d @ C, d0 @ C),
+                (cp.vstack([d, 2 * d]), np.vstack([d0, 2 * d0])),
+            ]:
+                self.assertEqual(expr.shape, expected.shape)
+                W = np.arange(1.0, expected.size + 1).reshape(expected.shape)
+                t = Variable()
+                prob = cp.Problem(cp.Minimize(t), [cp.sum(cp.multiply(W, expr)) <= t, X == X0])
+                prob.solve(solver=cp.CLARABEL)
+                self.assertAlmostEqual(t.value, (W * expected).sum(), places=3)
+
+    def test_diag_mat_broadcast_constraint(self) -> None:
+        """A solution reported as optimal satisfies the constraint as NumPy broadcasts it."""
+        A = np.array([[1.0, 2.0], [4.0, 8.0]])
+        X = Variable((3, 3))
+        constraints = [cp.multiply(A, cp.diag(X, k=1)) + 1 <= 0]
+        prob = cp.Problem(cp.Minimize(cp.sum_squares(X)), constraints)
+        prob.solve(solver=cp.CLARABEL)
+        self.assertItemsAlmostEqual(np.diag(X.value, k=1), [-1, -0.5], places=3)
+
     def test_trace(self) -> None:
         """Test the trace atom.
         """
