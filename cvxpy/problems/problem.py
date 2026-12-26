@@ -897,7 +897,7 @@ class Problem(u.Canonical):
                 s.LOGGER.info(
                         'Finished problem compilation '
                         '(took %.3e seconds).', self._compilation_time)
-            if safe_to_cache:
+            if safe_to_cache and isinstance(data, dict):
                 if verbose and self.parameters():
                     s.LOGGER.info(
                         '(Subsequent compilations of this problem, using the '

@@ -360,7 +360,7 @@ def sparse_cholesky(A, sym_tol=settings.CHOL_SYM_TOL, assume_psd=False):
             raise ValueError(SparseCholeskyMessages.NOT_CONST)
         A = A.value
 
-    if not sp.issparse(A):
+    if isinstance(A, (int, float, complex)) or not sp.issparse(A):
         raise ValueError(SparseCholeskyMessages.NOT_SPARSE)
     if np.iscomplexobj(A):
         raise ValueError(SparseCholeskyMessages.NOT_REAL)

@@ -49,7 +49,6 @@ reportOptionalSubscript = false     # 20 errors
 reportCallIssue = false             # 75 errors
 reportOptionalMemberAccess = false  # 34 errors
 reportGeneralTypeIssues = false     # 27 errors
-reportIndexIssue = false            # 17 errors
 reportOperatorIssue = false         # 48 errors
 
 [tool.pytest.ini_options]
