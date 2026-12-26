@@ -526,7 +526,7 @@ SINGLE_VAR_ATOM_CONFIGS = [
                    "unrestricted"),
     AtomTestConfig("pnorm_1", lambda x: cp.pnorm(x, 1), [(3,)], "unrestricted"),
     AtomTestConfig("pnorm_inf", lambda x: cp.pnorm(x, 'inf'), [(3,)],
-                   "unrestricted", skip_reason="Gradient not implemented"),
+                   "unrestricted"),
     AtomTestConfig("pnorm_3", lambda x: cp.pnorm(x, 3), [(3,)], "unrestricted"),
     AtomTestConfig("pnorm_axis0", lambda x: cp.pnorm(x, 2, axis=0), [(2, 3)],
                    "unrestricted"),
@@ -535,7 +535,7 @@ SINGLE_VAR_ATOM_CONFIGS = [
     AtomTestConfig("norm1", lambda x: cp.norm1(x), [(3,), (2, 2)],
                    "unrestricted"),
     AtomTestConfig("norm_inf", lambda x: cp.norm_inf(x), [(3,), (2, 2)],
-                   "unrestricted", skip_reason="Gradient not implemented"),
+                   "unrestricted"),
     AtomTestConfig("norm_nuc", lambda x: cp.normNuc(x), [(3, 3)],
                    "unrestricted"),
     AtomTestConfig("sigma_max", lambda x: cp.sigma_max(x), [(3, 3)],
@@ -885,6 +885,16 @@ class TestCompositeExpressions:
 
 class TestSpecialCases:
     """Tests that require specific expected values or special handling."""
+
+    def test_norm_inf_axis_subgradient(self):
+        """Check signed maxima, a tie and a zero row in the column-major Jacobian."""
+        x = cp.Variable((3, 2))
+        x.value = np.array([[-4., 4.], [0., 0.], [-1., 2.]])
+        grad = cp.norm_inf(x, axis=1).grad[x].toarray()
+        expected = np.zeros((6, 3))
+        expected[0, 0] = -1
+        expected[5, 2] = 1
+        np.testing.assert_array_equal(grad, expected)
 
     @pytest.mark.parametrize("shift", [709.5, 1000.0, -1000.0])
     def test_log_sum_exp_grad_shift_invariance(self, shift):
