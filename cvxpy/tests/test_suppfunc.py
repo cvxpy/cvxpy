@@ -64,15 +64,11 @@ class TestSupportFunctions(BaseTest):
     """
 
     def test_distinct_support_functions(self) -> None:
-        """Minimize the sum of two support functions with different domains on the same y.
-
-        Solve with Clarabel at y == 1 so the intervals [0, 1] and [0, 10] evaluate
-        to 1 and 10 (total 11); a cache collision collapses both terms to 1 + 1 = 2.
-        """
-        x, y = cp.Variable(), cp.Variable()
+        """At y = 1, the supports of [0, 1] and [0, 10] require a minimum t of 1 + 10."""
+        x, y, t = cp.Variable(), cp.Variable(), cp.Variable()
         first = cp.suppfunc(x, [x >= 0, x <= 1])(y)
         second = cp.suppfunc(x, [x >= 0, x <= 10])(y)
-        problem = cp.Problem(cp.Minimize(first + second), [y == 1])
+        problem = cp.Problem(cp.Minimize(t), [y == 1, t >= first + second])
         problem.solve(solver=cp.CLARABEL)
         np.testing.assert_allclose(problem.value, 11.0, atol=1e-4)
 
