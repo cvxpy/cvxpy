@@ -45,17 +45,19 @@ def _get_squeezed_shape(
     axis: int | tuple[int, ...] | None,
 ) -> tuple[int, ...]:
     if axis is None:
-        axis = tuple(i for i, d in enumerate(shape) if d == 1)
+        axes: tuple[int, ...] = tuple(i for i, d in enumerate(shape) if d == 1)
     else:
-        if isinstance(axis, numbers.Integral):
-            axis = (int(axis),)
-        axis = tuple(int(a) + (len(shape) if a < 0 else 0) for a in axis)
+        if isinstance(axis, (int, numbers.Integral)):
+            axis_tuple: tuple[int, ...] = (int(axis),)
+        else:
+            axis_tuple = tuple(axis)
+        axes = tuple(int(a) + (len(shape) if a < 0 else 0) for a in axis_tuple)
 
-    for a in axis:
+    for a in axes:
         if a < 0 or a >= len(shape):
             msg = f"Axis {a} is out of bounds for array of dimension {len(shape)}."
             raise ValueError(msg)
         if shape[a] != 1:
             msg = f"Cannot squeeze axis {a} with size {shape[a]}."
             raise ValueError(msg)
-    return tuple(d for i, d in enumerate(shape) if i not in axis)
+    return tuple(d for i, d in enumerate(shape) if i not in axes)

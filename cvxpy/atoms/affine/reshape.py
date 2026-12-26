@@ -56,15 +56,17 @@ class reshape(AffAtom):
         shape: int | tuple[int, ...],
         order: Literal["F", "C", None] = None
     ) -> None:
-        if isinstance(shape, numbers.Integral):
-            shape = (int(shape),)
-        if not s.ALLOW_ND_EXPR and len(shape) > 2:
+        if isinstance(shape, (int, numbers.Integral)):
+            shape_tuple: tuple[int, ...] = (int(shape),)
+        else:
+            shape_tuple = tuple(shape)
+        if not s.ALLOW_ND_EXPR and len(shape_tuple) > 2:
             raise ValueError("Expressions of dimension greater than 2 "
                              "are not supported.")
-        if any(d == -1 for d in shape):
-            shape = self._infer_shape(shape, expr.size)
+        if any(d == -1 for d in shape_tuple):
+            shape_tuple = self._infer_shape(shape_tuple, expr.size)
 
-        self._shape = tuple(shape)
+        self._shape = shape_tuple
         if order is None:
             reshape_order_warning = DEFAULT_ORDER_DEPRECATION_MSG.replace("FUNC_NAME", "reshape")
             warn(reshape_order_warning, FutureWarning)

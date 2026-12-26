@@ -24,7 +24,7 @@ from cvxpy.atoms.affine.vec import vec
 from cvxpy.constraints.constraint import Constraint
 
 
-def diag(expr, k: int = 0) -> "diag_mat" | "diag_vec":
+def diag(expr, k: int = 0) -> diag_mat | diag_vec:
     """Extracts the diagonal from a matrix or makes a vector a diagonal matrix.
 
     Parameters

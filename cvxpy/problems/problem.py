@@ -176,9 +176,9 @@ class Problem(u.Canonical):
         self._cache = Cache()
         self._solver_cache = {}
         # Information about the shape of the problem and its constituent parts
-        self._size_metrics: 'SizeMetrics' | None = None
+        self._size_metrics: SizeMetrics | None = None
         # Benchmarks reported by the solver:
-        self._solver_stats: 'SolverStats' | None = None
+        self._solver_stats: SolverStats | None = None
         self._compilation_time: float | None = None
         self._solve_time: float | None = None
         self.args = [self._objective, self._constraints]

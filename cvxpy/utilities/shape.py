@@ -85,6 +85,7 @@ def mul_shapes_promote(
     # Promote 1D shapes to 2D
     lh_shape = (1,) + lh_shape if len(lh_shape) == 1 else lh_shape
     rh_shape = rh_shape + (1,) if len(rh_shape) == 1 else rh_shape
+    assert len(lh_shape) >= 2 and len(rh_shape) >= 2
 
     if lh_shape[-1] != rh_shape[-2]:
         raise ValueError("Incompatible dimensions %s %s" % (lh_shape, rh_shape))

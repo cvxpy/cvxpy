@@ -58,10 +58,11 @@ class Atom(Expression):
     def name(self) -> str:
         """Returns the string representation of the function call.
         """
-        if self.get_data() is None:
+        raw_data = self.get_data()
+        if raw_data is None:
             data = []
         else:
-            data = [str(elem) for elem in self.get_data()]
+            data = [str(elem) for elem in raw_data]
         return f"{self.__class__.__name__}({', '.join([arg.name() for arg in self.args] + data)})"
 
     def _uses_default_name(self) -> bool:

@@ -106,22 +106,24 @@ class Leaf(expression.Expression):
         sparsity: Iterable | bool = False, pos: bool = False, neg: bool = False,
         bounds: Iterable | None = None
     ) -> None:
-        if isinstance(shape, numbers.Integral):
-            shape = (int(shape),)
+        if isinstance(shape, (int, numbers.Integral)):
+            shape_tuple: tuple[int, ...] = (int(shape),)
         elif not s.ALLOW_ND_EXPR and len(shape) > 2:
             raise ValueError("Expressions of dimension greater than 2 "
                              "are not supported.")
-        for d in shape:
+        else:
+            shape_tuple = tuple(shape)
+        for d in shape_tuple:
             if not isinstance(d, numbers.Integral) or d < 0:
-                raise ValueError("Invalid dimensions %s." % (shape,))
-        shape = tuple(shape)
-        self._shape = shape
+                raise ValueError("Invalid dimensions %s." % (shape_tuple,))
+        self._shape = shape_tuple
         super(Leaf, self).__init__()
 
-        if (PSD or NSD or symmetric or diag or hermitian) and (len(shape) < 2
-                                                               or shape[-2] != shape[-1]):
+        if (PSD or NSD or symmetric or diag or hermitian) and (
+            len(shape_tuple) < 2 or shape_tuple[-2] != shape_tuple[-1]
+        ):
             raise ValueError("Invalid dimensions %s. Must be a square matrix."
-                             % (shape,))
+                             % (shape_tuple,))
 
         # Process attributes.
         self.attributes = {'nonneg': nonneg, 'nonpos': nonpos,
@@ -132,17 +134,17 @@ class Leaf(expression.Expression):
                            'hermitian': hermitian, 'boolean': boolean,
                            'integer':  integer, 'sparsity': sparsity, 'bounds': bounds}
         if boolean is True:
-            shape = max(shape, (1,))
-            flat_idx = np.arange(np.prod(shape))
-            self.boolean_idx = np.unravel_index(flat_idx, shape, order='F')
+            bool_shape = max(shape_tuple, (1,))
+            flat_idx = np.arange(np.prod(bool_shape))
+            self.boolean_idx = np.unravel_index(flat_idx, bool_shape, order='F')
         elif boolean is False:
             self.boolean_idx = []
         else:
             self.boolean_idx = boolean
         if integer is True:
-            shape = max(shape, (1,))
-            flat_idx = np.arange(np.prod(shape))
-            self.integer_idx = np.unravel_index(flat_idx, shape, order='F')
+            int_shape = max(shape_tuple, (1,))
+            flat_idx = np.arange(np.prod(int_shape))
+            self.integer_idx = np.unravel_index(flat_idx, int_shape, order='F')
         elif integer is False:
             self.integer_idx = []
         else:
@@ -401,6 +403,7 @@ class Leaf(expression.Expression):
             constraints.append(term <= 0)
         if self.attributes['bounds']:
             bounds = self.bounds
+            assert bounds is not None
             lower_bounds, upper_bounds = bounds
 
             # Helper to check if bounds are scalar (0-d array or Python scalar)
