@@ -55,6 +55,8 @@ def _cache_key(args, kwargs):
         key = ('__dpp_scope_active__',) + key
     if scopes.quad_form_dpp_scope_active():
         key = ('__quad_form_dpp_scope_active__',) + key
+    if scopes.ignore_variable_bounds.get():
+        key = ('__ignore_variable_bounds__',) + key
     return key
 
 
