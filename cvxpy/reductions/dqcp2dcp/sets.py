@@ -19,7 +19,6 @@ from cvxpy.atoms.affine.diag import diag_vec
 from cvxpy.atoms.affine.promote import promote
 from cvxpy.atoms.affine.upper_tri import upper_tri
 from cvxpy.constraints.psd import PSD
-from cvxpy.expressions.constants.parameter import Parameter
 from cvxpy.expressions.variable import Variable
 
 
@@ -85,7 +84,9 @@ def ratio_sub(expr, t):
 
 def length_sub(expr, t):
     arg = expr.args[0]
-    if isinstance(t, Parameter):
+    # t may be the bisection parameter or an expression of it, such as
+    # -t or (t - 1) / 2; its value is only known once bisection sets it.
+    if t.parameters():
         def sublevel_set():
             if t.value is None or t.value < 0:
                 return False

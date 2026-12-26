@@ -850,3 +850,25 @@ class TestDqcp(base_test.BaseTest):
         problem.solve(solver=SOLVER, qcp=True, verbose=True)
         self.assertEqual(problem.status, s.OPTIMAL)
         self.assertAlmostEqual(problem.value, 0.0, places=3)
+
+    def test_length_under_monotone_transform(self) -> None:
+        """length composed with a monotone affine map is bisected lazily.
+
+        x[1] == 1 forces length(x) >= 2, and x[2:] can be zero, so
+        length(x) is 2 at the optimum. Each objective below applies an
+        increasing or decreasing map to length(x), which turns the
+        bisection parameter t into an expression such as -t or t - 1.
+        The test solves each problem and checks the optimal value.
+        """
+        x = cp.Variable(5)
+        cases = [
+            (cp.Minimize(cp.length(x) + 1), 3.0),
+            (cp.Minimize(2 * cp.length(x)), 4.0),
+            (cp.Maximize(-cp.length(x)), -2.0),
+        ]
+        for objective, value in cases:
+            with self.subTest(objective=str(objective)):
+                problem = cp.Problem(objective, [x[1] == 1])
+                problem.solve(SOLVER, qcp=True)
+                self.assertEqual(problem.status, s.OPTIMAL)
+                self.assertAlmostEqual(problem.value, value, places=3)
