@@ -21,6 +21,12 @@ import cvxpy.settings as s
 from cvxpy.problems.objective import Minimize
 from cvxpy.reductions.solution import failure_solution
 
+# Constraint violation allowed in a point returned at a solver's iteration limit.
+_USER_LIMIT_FEAS_TOL = 1e-4
+# Relative width of the final interval up to which a solution is returned as
+# inaccurate. The width bounds how far the solution can be from optimal.
+_INACCURATE_GAP_TOL = 1e-3
+
 
 def _lower_problem(problem):
     """Evaluates lazy constraints."""
@@ -48,6 +54,16 @@ def _infeasible(problem) -> bool:
                                                  s.INFEASIBLE_INACCURATE)
 
 
+def _feasible(problem) -> bool:
+    if problem.status == s.USER_LIMIT:
+        # The solver stopped early, so its last iterate might not be feasible.
+        # Recovered values are not guaranteed to respect variable attributes.
+        constraints = problem.constraints + [
+            constr for var in problem.variables() for constr in var.domain]
+        return all(constr.value(tolerance=_USER_LIMIT_FEAS_TOL) for constr in constraints)
+    return problem.status in s.SOLUTION_PRESENT
+
+
 # TODO(akshayka): Eliminate the need for reconstructing the problem
 # (via _lower_problem). Right now, some constraints are lazy, namely the
 # callable constraints, because for certain values of the parameters they
@@ -72,7 +88,7 @@ def _find_bisection_interval(problem, t, solver=None, low=None, high=None,
                 low = high
                 high = high * 2 if high != 0 else 1
                 continue
-            elif lowered.status in s.SOLUTION_PRESENT:
+            elif _feasible(lowered):
                 feasible_high = True
             else:
                 raise error.SolverError(
@@ -84,7 +100,7 @@ def _find_bisection_interval(problem, t, solver=None, low=None, high=None,
             _solve(lowered, solver=solver)
             if _infeasible(lowered):
                 infeasible_low = True
-            elif lowered.status in s.SOLUTION_PRESENT:
+            elif _feasible(lowered):
                 high = low
                 low = low * 2 if low != 0 else -1
                 continue
@@ -132,7 +148,7 @@ def _bisect(problem, solver, t, low, high, tighten_lower, tighten_higher,
                 print("(iteration %d) query was infeasible.\n" % i)
             low = tighten_lower(query_pt)
             query_low = low
-        elif lowered.status in s.SOLUTION_PRESENT:
+        elif _feasible(lowered):
             if verbose and i % verbose_freq == 0:
                 print("(iteration %d) query was feasible. %s)\n" %
                       (i, lowered.solution))
@@ -154,6 +170,11 @@ def _bisect(problem, solver, t, low, high, tighten_lower, tighten_higher,
                       "point.\n" % i)
             query_low = query_pt
             continue
+    if soln is not None and high - low <= _INACCURATE_GAP_TOL * max(1, abs(high)):
+        # Solvers often fail just below the optimal value, which can keep the
+        # interval wider than eps. It still shows that soln is nearly optimal.
+        soln.status = s.OPTIMAL_INACCURATE
+        return soln, low, high
     raise error.SolverError("Max iters hit during bisection.")
 
 
@@ -178,7 +199,9 @@ def bisect(problem, solver=None, low=None, high=None, eps: float = 1e-6, verbose
     verbose : bool
         whether to print verbose output related to the bisection
     max_iters : int
-        the maximum number of iterations to run bisection
+        the maximum number of iterations to run bisection; if the interval
+        is then wider than eps but still narrow, the status of the solution
+        is optimal_inaccurate
 
     Returns
     -------
