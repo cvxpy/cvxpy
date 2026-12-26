@@ -105,7 +105,7 @@ class PSD(Cone):
         # psd -> transpose -> affine_atom -> atom -> expression -> psd
         from cvxpy.atoms.affine.transpose import swapaxes as cp_swapaxes
         min_eig = cvxtypes.lambda_min()(
-            self.args[0] + cp_swapaxes(self.args[0], -2, -1))/2
+            self.args[0] + cp_swapaxes(self.args[0].conj(), -2, -1))/2
         return cvxtypes.neg()(min_eig).value
 
     def _dual_cone(self, *args):
