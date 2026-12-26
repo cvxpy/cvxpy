@@ -287,6 +287,5 @@ Currently, the following canonicalization backends are supported:
    | building parameter tensors.
 *  CPP: The original C++ implementation, also referred to as CVXCORE.
 *  | SCIPY: A pure Python implementation based on the SciPy sparse module.
-   | Default for parameterized DPP problems with fewer than 1,000 total parameter entries.
 *  | COO: A pure Python implementation using 3D COO sparse tensors with O(nnz) operations.
-   | Default for DPP problems with at least 1,000 total parameter entries.
+   | Default for parameterized DPP problems.

@@ -44,7 +44,6 @@ from cvxpy.reductions.solvers.solver import Solver, expand_cones
 from cvxpy.settings import (
     COO_CANON_BACKEND,
     DIFFENGINE_CANON_BACKEND,
-    DPP_PARAM_THRESHOLD,
 )
 from cvxpy.utilities.solver_context import SolverInfo
 from cvxpy.utilities.warn import warn
@@ -272,15 +271,11 @@ def _build_solving_chain(
             reductions.insert(0, CallbackParamFold() if params else EvalParams())
         else:
             reductions.insert(0, EvalParams())
-    elif canon_backend is None:
-        params = problem.parameters()
-        if (use_param_free_diffengine and not params and requested_backend is None
-                and _diffengine_eligible(problem, gp, solver_instance)):
-            canon_backend = DIFFENGINE_CANON_BACKEND
-        elif sum(p.size for p in params) >= DPP_PARAM_THRESHOLD:
+    elif requested_backend is None:
+        if problem.parameters():
             canon_backend = COO_CANON_BACKEND
-        elif params and requested_backend is None:
-            canon_backend = s.SCIPY_CANON_BACKEND
+        elif use_param_free_diffengine and _diffengine_eligible(problem, gp, solver_instance):
+            canon_backend = DIFFENGINE_CANON_BACKEND
 
     # --- Canonicalization reductions (problem_form + solver_context) ---
     use_quad = True if solver_opts is None else solver_opts.get('use_quad_obj', True)

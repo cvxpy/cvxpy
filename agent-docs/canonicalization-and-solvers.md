@@ -92,7 +92,7 @@ check the new data.
 
 `CPP` uses the [C++ core](../cvxpy/cvxcore/).
 `SCIPY` uses SciPy sparse matrices, `COO` uses a sparse coordinate tensor
-suited to large DPP problems, and `RUST` is experimental.
+suited to parameterized DPP problems, and `RUST` is experimental.
 [Python backend entry points](../cvxpy/lin_ops/backends/)
 
 `DIFFENGINE` uses the nonlinear expression engine for conic matrix
@@ -104,10 +104,8 @@ Pass `canon_backend` to `solve()` or `get_problem_data()` to target a
 particular backend. With no backend override, both entry points select
 DIFFENGINE for eligible parameter-free problems. Direct callers of
 `Problem._construct_chain()` keep the tensor default in this case, since
-they may stop after stuffing and read `.q` and `.A`. The solving chain can
-select COO for a DPP problem whose total parameter size reaches
-`DPP_PARAM_THRESHOLD` (1,000). Below that threshold, parameterized DPP
-problems default to SciPy unless an environment override is set.
+they may stop after stuffing and read `.q` and `.A`. Parameterized DPP
+problems default to COO unless an environment override is set.
 During stuffing, problems with expressions
 that exceed two dimensions or lack CPP support can fall back to SciPy.
 If stuffing still has no backend choice, it reads
