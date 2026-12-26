@@ -15,6 +15,10 @@ limitations under the License.
 """
 import numpy as np
 
+from cvxpy.atoms.affine.wraps import Wrap
+from cvxpy.atoms.atom import Atom
+from cvxpy.error import DGPError
+from cvxpy.expressions.constants.constant import Constant
 from cvxpy.expressions.expression import Expression
 from cvxpy.reductions.canonicalization import Canonicalization
 from cvxpy.reductions.dgp2dcp.canonicalizers import DgpCanonMethods
@@ -183,6 +187,15 @@ class Dgp2Dcp(Canonicalization):
         inverse_data._problem = problem
         return equiv_problem, inverse_data
 
+    def canonicalize_tree(self, expr, canonicalize_params=True):
+        # A positive constant can have children with no log transform.
+        if (isinstance(expr, Atom) and expr.is_constant()
+                and not expr.parameters() and not expr.variables()):
+            value = expr.value
+            if value is not None and np.all(value > 0) and np.all(np.isfinite(value)):
+                return Constant(np.log(value)), []
+        return super().canonicalize_tree(expr, canonicalize_params)
+
     def canonicalize_expr(
             self,
             expr: Expression,
@@ -202,8 +215,11 @@ class Dgp2Dcp(Canonicalization):
         """
         if type(expr) in self.canon_methods:
             return self.canon_methods[type(expr)](expr, args)
-        else:
-            return expr.copy(args), []
+        if isinstance(expr, Wrap):
+            return args[0], []
+        if isinstance(expr, Expression):
+            raise DGPError(f"No DGP canonicalizer for {type(expr).__name__}.")
+        return expr.copy(args), []
 
     def invert(self, solution, inverse_data):
         # Remap log-space variable IDs to original IDs so that

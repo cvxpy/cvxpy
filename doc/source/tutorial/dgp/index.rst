@@ -569,6 +569,11 @@ Vector/matrix functions
 A vector/matrix function takes one or more scalars, vectors, or matrices as arguments
 and returns a vector or matrix.
 
+DGP supports extracting the diagonal of a matrix. Constructing a diagonal
+matrix from a vector can introduce zeros, which have no finite logarithm.
+To scale the columns of a matrix :code:`X` by a one-dimensional vector
+:code:`d`, use :code:`cp.multiply(X, d)`.
+
 .. list-table::
    :header-rows: 1
 
@@ -584,13 +589,6 @@ and returns a vector or matrix.
 
      - :math:`\left[\begin{matrix} X^{(1,1)} &  \cdots &  X^{(1,q)} \\ \vdots &   & \vdots \\ X^{(p,1)} & \cdots &   X^{(p,q)} \end{matrix}\right]`
      - :math:`X^{(i,j)} \in\mathbf{R}^{m_i \times n_j}_{++}`
-     - |affine| log-log affine
-     - |incr| incr.
-
-   * - :ref:`diag(x) <diag>`
-
-     - :math:`\left[\begin{matrix}x_1  & &  \\& \ddots & \\& & x_n\end{matrix}\right]`
-     - :math:`x \in\mathbf{R}^{n}_{++}`
      - |affine| log-log affine
      - |incr| incr.
 

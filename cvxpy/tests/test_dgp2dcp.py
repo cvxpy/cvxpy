@@ -379,6 +379,21 @@ class TestDgp2Dcp(BaseTest):
         self.assertAlmostEqual(first_entry, canon_matrix[0, 0].value)
         self.assertAlmostEqual(second_entry, canon_matrix[1, 0].value)
 
+    def test_diagonal_composition(self) -> None:
+        """Extracting entries preserves positivity. Rebuilding the matrix inserts zeros."""
+        X = cvxpy.Variable((3, 3), pos=True)
+        entries = cvxpy.diag(X)
+        self.assertTrue(entries.is_log_log_affine())
+        self.assertFalse(cvxpy.diag(entries).is_dgp())
+
+    def test_log_of_constant_expression(self) -> None:
+        """Take the log of the result even if an intermediate operation is not DGP."""
+        for expr, expected in [(cvxpy.sum(cvxpy.diag([1, 3, 4])), 8), (cvxpy.ceil(1.2), 2)]:
+            with self.subTest(expr=expr):
+                problem = cvxpy.Problem(cvxpy.Minimize(expr))
+                reduced, _ = cvxpy.reductions.Dgp2Dcp().apply(problem)
+                self.assertAlmostEqual(reduced.objective.expr.value, np.log(expected))
+
     def test_trace_canon(self) -> None:
         X = cvxpy.Constant(np.array([[1.0, 5.0], [9.0, 14.0]]))
         Y = cvxpy.trace(X)

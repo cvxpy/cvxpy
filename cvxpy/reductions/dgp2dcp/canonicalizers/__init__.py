@@ -3,8 +3,18 @@ import numpy as np
 from cvxpy.atoms.affine.add_expr import AddExpression
 from cvxpy.atoms.affine.binary_operators import (DivExpression, MulExpression,
                                                  multiply,)
+from cvxpy.atoms.affine.broadcast_to import broadcast_to
+from cvxpy.atoms.affine.concatenate import Concatenate
+from cvxpy.atoms.affine.diag import diag_mat
+from cvxpy.atoms.affine.hstack import Hstack
+from cvxpy.atoms.affine.index import index, special_index
+from cvxpy.atoms.affine.promote import Promote
+from cvxpy.atoms.affine.reshape import reshape
 from cvxpy.atoms.affine.sum import Sum
 from cvxpy.atoms.affine.trace import Trace
+from cvxpy.atoms.affine.transpose import transpose
+from cvxpy.atoms.affine.upper_tri import upper_tri
+from cvxpy.atoms.affine.vstack import Vstack
 from cvxpy.atoms.cumprod import cumprod
 from cvxpy.atoms.elementwise.exp import exp
 from cvxpy.atoms.elementwise.log import log
@@ -67,10 +77,19 @@ from cvxpy.reductions.dgp2dcp.canonicalizers.xexp_canon import xexp_canon
 from cvxpy.reductions.eliminate_pwl.canonicalizers import (
     CANON_METHODS as PWL_METHODS,)
 
+
+def copy_canon(expr, args):
+    """Copy atoms that commute with the elementwise logarithm."""
+    return expr.copy(args), []
+
+
 CANON_METHODS = {
     AddExpression : add_canon,
+    broadcast_to : copy_canon,
+    Concatenate : copy_canon,
     Constant : constant_canon,
     cumprod : cumprod_canon,
+    diag_mat : copy_canon,
     DivExpression : div_canon,
     exp : exp_canon,
     eye_minus_inv : eye_minus_inv_canon,
@@ -78,6 +97,8 @@ CANON_METHODS = {
     GeoMean : geo_mean_canon,
     GeoMeanApprox : geo_mean_canon,
     gmatmul : gmatmul_canon,
+    Hstack : copy_canon,
+    index : copy_canon,
     log : log_canon,
     MulExpression : mulexpression_canon,
     multiply : mul_canon,
@@ -90,10 +111,16 @@ CANON_METHODS = {
     Power : power_canon,
     PowerApprox : power_canon,
     Prod : prod_canon,
+    Promote : copy_canon,
     QuadForm : quad_form_canon,
     quad_over_lin : quad_over_lin_canon,
+    reshape : copy_canon,
+    special_index : copy_canon,
     Trace : trace_canon,
+    transpose : copy_canon,
     Sum : sum_canon,
+    upper_tri : copy_canon,
+    Vstack : copy_canon,
     xexp : xexp_canon,
     Variable : None,
     Parameter : None,
