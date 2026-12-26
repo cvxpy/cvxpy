@@ -270,6 +270,32 @@ The structure of the data dict that CVXPY returns depends on the solver. For
 details, print the dictionary, or consult the solver interfaces in
 ``cvxpy/reductions/solvers``.
 
+Inspecting the coefficients of an affine objective
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The gradient of a scalar affine expression is its vector of linear coefficients.
+If the variable has no value yet, ``expr.grad[x]`` may return ``None``.
+You can inspect those coefficients by compiling a minimization problem with the
+expression as its objective, without solving it or assigning a variable value.
+
+.. code:: python
+
+  import cvxpy as cp
+
+  x = cp.Variable(2)
+  expr = 3 * (x[0] + x[1]) - 5 * x[1] + 5
+  problem = cp.Problem(cp.Minimize(expr), [x >= 0, x <= 1])
+  data, _, _ = problem.get_problem_data(cp.SCS)
+
+  print(data["c"])  # [ 3. -2.]
+  print(x.value)   # None
+
+For SCS, ``data["c"]`` contains the coefficients of the linear objective in
+the solver's variable order and excludes the constant offset (``5`` here).
+In this example, the solver's variables are just the two entries of ``x``.
+In more general problems, the vector may also include entries for auxiliary
+variables introduced during canonicalization.
+
 .. _canonicalization-backends:
 
 Canonicalization backends
