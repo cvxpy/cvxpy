@@ -213,11 +213,13 @@ class SCIP(ConicSolver):
         variables = []
         for n, obj in enumerate(c):
             var_type = get_variable_type(n=n, data=data)
+            var_lb = lb_arr[n] if lb_arr is not None else None
+            var_ub = ub_arr[n] if ub_arr is not None else None
             if var_type == VariableTypes.BINARY:
-                var_lb, var_ub = 0, 1
-            else:
-                var_lb = lb_arr[n] if lb_arr is not None else None
-                var_ub = ub_arr[n] if ub_arr is not None else None
+                var_lb = 0.0 if var_lb is None else max(var_lb, 0.0)
+                var_ub = 1.0 if var_ub is None else min(var_ub, 1.0)
+                if var_lb > var_ub:
+                    var_lb, var_ub = 1.0, 0.0
             variables.append(
                 model.addVar(
                     obj=obj,
