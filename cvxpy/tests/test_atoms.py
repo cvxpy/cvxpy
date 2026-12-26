@@ -2338,6 +2338,21 @@ class TestAtoms(BaseTest):
         assert cp.Problem(cp.Maximize(objective)).is_dcp()
         assert cp.cumprod(cp.Variable(1, nonpos=True)).is_nonpos()
 
+        # A tuple axis is not supported, matching numpy, which raises.
+        with pytest.raises(TypeError):
+            cp.cumprod(cp.Variable((3, 1), nonpos=True), axis=(0, 1)).is_nonpos()
+
+        # Along a length-3 axis the product alternates in sign, so the sign
+        # is unknown even for a nonpositive argument.
+        expr = cp.cumprod(cp.Variable((3, 1), nonpos=True), axis=0)
+        assert not expr.is_nonpos()
+        assert not expr.is_nonneg()
+
+        # axis=None flattens to size 3, so the sign is likewise unknown for a
+        # nonpositive argument, while a nonnegative argument stays nonnegative.
+        assert not cp.cumprod(cp.Variable((1, 3), nonpos=True), axis=None).is_nonpos()
+        assert cp.cumprod(cp.Variable((1, 3), nonneg=True), axis=None).is_nonneg()
+
     def test_kron_expr(self) -> None:
         """Test the kron atom.
         """

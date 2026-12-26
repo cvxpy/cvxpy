@@ -52,10 +52,10 @@ class cumprod(AffAtom, AxisAtom):
     def sign_from_args(self) -> tuple[bool, bool]:
         """Returns sign (is positive, is negative) of the expression.
 
-        A product of nonpositive entries alternates in sign, so only a
-        nonnegative argument gives a known sign, as for ``prod``. The one
-        exception is an axis of length one, where cumprod is the identity
-        and the argument's sign carries over.
+        A product of nonpositive entries alternates in sign, so a known
+        sign comes only from a nonnegative argument (as for ``prod``) or
+        from an axis of length one, where cumprod is the identity and the
+        argument's sign carries over.
         """
         if self._axis_has_length_one():
             return (self.args[0].is_nonneg(), self.args[0].is_nonpos())
