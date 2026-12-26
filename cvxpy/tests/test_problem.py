@@ -2094,7 +2094,7 @@ class TestProblem(BaseTest):
         D_dense = np.array([[-1, 1, 0, 0, 0, 0],
                             [0, -1, 1, 0, 0, 0],
                             [0, 0, 0, -1, 1, 0]], dtype=np.int8)
-        D_sparse = sp.coo_matrix(D_dense)
+        D_sparse = sp.coo_array(D_dense)
 
         def make_problem(D):
             obj = cp.Minimize(0.5 * cp.quad_form(a, P) - a.T @ q)

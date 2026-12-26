@@ -138,9 +138,9 @@ class TestCvxcoreIssues(BaseTest):
         dim = 2
         rng = np.random.default_rng(0)
         X = cp.Variable((dim * dim, dim * dim), symmetric=True)
-        eye = sparse.identity(dim, format="csc")
+        eye = sparse.eye_array(dim, format="csc")
         A = rng.standard_normal((dim, dim))
-        AxI = sparse.kron(sparse.csc_matrix(A), sparse.identity(dim * dim, format="csc"))
+        AxI = sparse.kron(sparse.csc_array(A), sparse.eye_array(dim * dim, format="csc"))
 
         expr = cp.kron(eye, cp.partial_transpose(X, dims=[dim, dim], axis=0)) @ AxI
         target = rng.standard_normal(expr.shape)
