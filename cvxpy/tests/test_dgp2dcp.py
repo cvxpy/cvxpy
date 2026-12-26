@@ -379,6 +379,52 @@ class TestDgp2Dcp(BaseTest):
         self.assertAlmostEqual(first_entry, canon_matrix[0, 0].value)
         self.assertAlmostEqual(second_entry, canon_matrix[1, 0].value)
 
+    def test_matmul_canon_nd(self) -> None:
+        """Batched matrix products canonicalize one matrix pair at a time.
+
+        Applies ``mulexpression_canon`` to constants whose batch dimensions
+        are on the left, on the right, or broadcast against each other, and
+        compares the result with the log of the product of the exponentials.
+        The dimensions differ so that mixing up two axes changes the result.
+        """
+        rng = np.random.default_rng(0)
+        for lh_shape, rh_shape in [
+            ((4, 2, 3), (3, 5)),
+            ((2, 3), (4, 3, 5)),
+            ((4, 2, 3), (4, 3, 5)),
+            ((4, 1, 2, 3), (6, 3, 5)),
+        ]:
+            with self.subTest(lh_shape=lh_shape, rh_shape=rh_shape):
+                X = cvxpy.Constant(rng.uniform(size=lh_shape))
+                Y = cvxpy.Constant(rng.uniform(size=rh_shape))
+                Z = X @ Y
+                canon_expr, constraints = dgp_atom_canon.mulexpression_canon(Z, Z.args)
+                self.assertEqual(len(constraints), 0)
+                self.assertEqual(canon_expr.shape, Z.shape)
+                expected = np.log(np.exp(X.value) @ np.exp(Y.value))
+                np.testing.assert_almost_equal(expected, canon_expr.value)
+
+    def test_solving_batched_matmul(self) -> None:
+        """A bound on a batched product holds with equality for every entry.
+
+        ``A`` and ``T`` are pushed down to their lower bounds, so ``T`` equals
+        the product at the lower bound of ``A``. The 1-D cases check that an
+        operand without batch dimensions is matched with every matrix.
+        """
+        batch = np.array([[[1.0, 2.0]], [[3.0, 4.0]]])
+        for lower, B in [
+            (batch, np.array([[1.0, 1.0], [5.0, 1.0]])),
+            (batch, np.array([1.0, 5.0])),
+            (np.array([2.0, 3.0]), np.swapaxes(batch, 1, 2)),
+        ]:
+            with self.subTest(lh_shape=lower.shape, rh_shape=B.shape):
+                A = cvxpy.Variable(lower.shape, pos=True)
+                T = cvxpy.Variable((A @ B).shape, pos=True)
+                problem = cvxpy.Problem(
+                    cvxpy.Minimize(cvxpy.sum(T)), [A >= lower, A @ B <= T])
+                problem.solve(SOLVER, gp=True, canon_backend=cvxpy.SCIPY_CANON_BACKEND)
+                np.testing.assert_allclose(T.value, lower @ B, rtol=1e-4)
+
     def test_trace_canon(self) -> None:
         X = cvxpy.Constant(np.array([[1.0, 5.0], [9.0, 14.0]]))
         Y = cvxpy.trace(X)
