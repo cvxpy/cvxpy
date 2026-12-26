@@ -270,13 +270,15 @@ The structure of the data dict that CVXPY returns depends on the solver. For
 details, print the dictionary, or consult the solver interfaces in
 ``cvxpy/reductions/solvers``.
 
-Inspecting the coefficients of an affine objective
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Inspecting affine coefficients
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The gradient of a scalar affine expression is its vector of linear coefficients.
-If the variable has no value yet, ``expr.grad[x]`` may return ``None``.
-You can inspect those coefficients by compiling a minimization problem with the
-expression as its objective, without solving it or assigning a variable value.
+You can also use ``get_problem_data`` to inspect the coefficients of an affine
+expression without solving a problem or assigning values to its variables.
+For a scalar affine objective, these coefficients are its gradient, even when
+``expr.grad[x]`` returns ``None`` because ``x.value`` is unset.
+
+For example:
 
 .. code:: python
 
@@ -288,13 +290,29 @@ expression as its objective, without solving it or assigning a variable value.
   data, _, _ = problem.get_problem_data(cp.SCS)
 
   print(data["c"])  # [ 3. -2.]
-  print(x.value)   # None
+  print(x.value)    # None
 
 For SCS, ``data["c"]`` contains the coefficients of the linear objective in
 the solver's variable order and excludes the constant offset (``5`` here).
 In this example, the solver's variables are just the two entries of ``x``.
 In more general problems, the vector may also include entries for auxiliary
 variables introduced during canonicalization.
+
+The same method can be used to inspect an affine constraint. For example,
+using the expression above in a problem with a constant objective:
+
+.. code:: python
+
+  problem = cp.Problem(cp.Minimize(0), [expr <= 7])
+  data, _, _ = problem.get_problem_data(cp.SCS)
+
+  print(data["A"].toarray())  # [[ 3. -2.]]
+  print(data["b"])            # [2.]
+
+For this single inequality, SCS uses the row of ``data["A"]`` and the
+corresponding entry of ``data["b"]`` to represent
+:math:`3x_1 - 2x_2 \leq 2`. CVXPY moves the constant offset to the
+right-hand side, so the bound is :math:`7 - 5 = 2`.
 
 .. _canonicalization-backends:
 
