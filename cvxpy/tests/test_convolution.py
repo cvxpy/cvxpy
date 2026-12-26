@@ -160,3 +160,25 @@ class TestConvolution(BaseTest):
         r = cp.convolve(a, c)
         expected = np.array([0.0, 1.0, 0.0, 2.0])
         self.assertItemsAlmostEqual(r.value, expected, places=10)
+
+
+@pytest.mark.parametrize("backend", [None, cp.SCIPY_CANON_BACKEND, cp.COO_CANON_BACKEND])
+@pytest.mark.parametrize("operand", [lambda u, d: u + d, lambda u, d: cp.multiply(d, u)])
+def test_parametrized_operand(backend, operand) -> None:
+    """The second argument of convolve may depend on a Parameter."""
+    h = np.array([1.0, 2.0, 3.0])
+    u = cp.Variable(3)
+    d = cp.Parameter(3)
+
+    def problem(value):
+        return cp.Problem(cp.Minimize(cp.sum_squares(cp.convolve(h, operand(u, value)) - 1)))
+
+    param_prob = problem(d)
+    for value in [np.array([1.0, 2.0, -1.0]), np.array([0.5, -2.0, 3.0])]:
+        d.value = value
+        param_prob.solve(solver=cp.CLARABEL, canon_backend=backend)
+        u_param = u.value
+        const_prob = problem(value)
+        const_prob.solve(solver=cp.CLARABEL)
+        np.testing.assert_allclose(param_prob.value, const_prob.value, atol=1e-5)
+        np.testing.assert_allclose(u_param, u.value, atol=1e-4)
