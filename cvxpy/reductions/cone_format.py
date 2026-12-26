@@ -116,8 +116,7 @@ def format_cone_prog(problem, exp_cone_order):
     """``problem`` with its constraint rows in a solver's cone layout.
 
     The layout is derived here, because it is structural; applying it is left
-    to the program, because that depends on how the program stores its data --
-    a stuffed parameter tensor is scattered, concrete matrices are gathered.
+    to the program, because that depends on how the program stores its data.
 
     Guarding on ``formatted`` here rather than in the reduction keeps a second
     call harmless: an out-of-tree interface that still formats in its own

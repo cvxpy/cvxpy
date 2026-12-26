@@ -111,14 +111,11 @@ guide </contributing/index>` and join us `on Discord <https://discord.gg/4urRQeG
 
 **News.**
 
-CVXPY 1.9 introduces *Disciplined Nonlinear Programming* (DNLP), a grammar
-for specifying nonlinear programs (NLP) which extends CVXPY beyond convex optimization.
-CVXPY currently supports four NLP solvers:
-`IPOPT <https://github.com/coin-or/Ipopt>`_,
-`KNITRO <https://www.artelys.com/solvers/knitro/>`_,
-`UNO <https://github.com/cvanaret/Uno>`_, and
-`COPT <https://www.shanshu.ai/copt>`_.
-For a complete list of changes, see the :doc:`changelog </updates/index>`.
+CVXPY 1.10 can reuse a compiled problem in more cases when you change
+parameter values. You can also check dual feasibility and complementarity
+on individual constraints and compute matrix norms over batches of matrices.
+See the :ref:`1.10 release notes <release-1-10>` for examples, the new
+canonicalization defaults, and advice on migrating from cvxcore.
 
 .. _Clarabel: https://github.com/oxfordcontrol/Clarabel.rs
 .. _OSQP: https://osqp.org/

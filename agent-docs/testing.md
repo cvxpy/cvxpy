@@ -45,6 +45,29 @@ backend, one explicit check of that backend can cover the regression.
   the behavior is independent of the solver choice. Use the solver under
   test for solver-specific behavior.
 
+## Prefer real code and small regressions
+
+- **Do not mock, spy on, or monkeypatch CVXPY internals.** Exercise the real
+  code with a small, deterministic input. Use a test double only at an
+  external dependency boundary, and only to reproduce a specific condition
+  that the real dependency cannot trigger reliably in CI. Document the
+  condition and assert how CVXPY responds.
+- **Assert behavior that should survive a refactor.** Check expression
+  values, compiled operator action, feasibility, or other properties that
+  determine correctness. Avoid assertions on private call order,
+  auxiliary-variable ordering, or exact solver iterates unless that detail
+  is itself the regression. For a nonunique optimum, check feasibility and
+  objective value.
+- **Make the regression easy to read end to end.** Keep the inputs,
+  operation, and expected result visible together. Use the smallest
+  deterministic case that fails for the intended reason. Split independent
+  behaviors into separate tests and add parameterized cases only when they
+  exercise a distinct failure mode.
+- **Make numerical expectations independently checkable.** Use a
+  hand-computable result, a trusted reference, or a mathematical invariant.
+  Tie tolerances to the scale and accuracy of the computation. Avoid
+  wall-clock thresholds in correctness tests.
+
 ## Describe the test in a docstring
 
 Give each new or substantially revised test a natural-language docstring.

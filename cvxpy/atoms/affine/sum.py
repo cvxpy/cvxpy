@@ -136,7 +136,9 @@ class Sum(AxisAtom, AffAtom):
         """Sums the entries of value."""
         if intf.is_sparse(values[0]):
             result = np.asarray(values[0].sum(axis=self.axis))
-            if not self.keepdims and self.axis is not None:
+            if self.keepdims:
+                result = result.reshape(self.shape)
+            elif self.axis is not None:
                 result = result.flatten()
         else:
             result = np.sum(values[0], axis=self.axis, keepdims=self.keepdims)

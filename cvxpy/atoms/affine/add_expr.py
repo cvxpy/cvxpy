@@ -146,7 +146,7 @@ class AddExpression(AffAtom):
             args = [self]
         copy = type(self).__new__(type(self))
         copy.__init__(args)
-        return copy
+        return self._copy_label(copy)
 
     def graph_implementation(
         self, arg_objs, shape: tuple[int, ...], data=None

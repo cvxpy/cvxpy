@@ -630,10 +630,83 @@ class TestCuClarabelFullP(BaseTest):
         self.assertItemsAlmostEqual(P_gpu.toarray(), P)
 
 
+class TestCuClarabelVerbose(BaseTest):
+    """Regression test for #3059 that runs without a GPU."""
+
+    def test_solve_via_data_passes_verbose_to_clarabel(self) -> None:
+        """CuClarabel printed its log even with verbose=False.
+
+        We stub out cupy and juliacall, solve with verbose off and on, and check that
+        the flag reaches Julia and that the Clarabel.Settings call reads it.
+        """
+        from cvxpy.reductions.solvers.conic_solvers.cuclarabel_conif import CUCLARABEL
+
+        x = cp.Variable(2)
+        prob = cp.Problem(cp.Minimize(cp.sum(x)), [x >= 1])
+        data, _, _ = prob.get_problem_data(cp.CLARABEL)
+
+        for verbose in (False, True):
+            juliacall = mock.MagicMock()
+            stubs = {
+                "cupy": mock.MagicMock(),
+                "cupyx": mock.MagicMock(),
+                "cupyx.scipy": mock.MagicMock(),
+                "cupyx.scipy.sparse": mock.MagicMock(),
+                "juliacall": juliacall,
+            }
+            with mock.patch.dict(sys.modules, stubs):
+                CUCLARABEL().solve_via_data(data, False, verbose, {})
+
+            kwargs = juliacall.Main.Clarabel.Settings.call_args.kwargs
+            self.assertIs(kwargs["verbose"], verbose)
+
+    def test_solve_via_data_forwards_solver_opts(self) -> None:
+        """solver_opts reach Clarabel.Settings by name; use_quad_obj does not."""
+        from cvxpy.reductions.solvers.conic_solvers.cuclarabel_conif import CUCLARABEL
+
+        x = cp.Variable(2)
+        prob = cp.Problem(cp.Minimize(cp.sum(x)), [x >= 1])
+        data, _, _ = prob.get_problem_data(cp.CLARABEL)
+
+        juliacall = mock.MagicMock()
+        juliacall.Main.Symbol.side_effect = lambda name: f":{name}"
+        stubs = {
+            "cupy": mock.MagicMock(),
+            "cupyx": mock.MagicMock(),
+            "cupyx.scipy": mock.MagicMock(),
+            "cupyx.scipy.sparse": mock.MagicMock(),
+            "juliacall": juliacall,
+        }
+        opts = {"max_iter": 50, "tol_gap_abs": 1e-6, "use_quad_obj": True}
+        with mock.patch.dict(sys.modules, stubs):
+            CUCLARABEL().solve_via_data(data, False, False, opts)
+
+        self.assertEqual(juliacall.Main.Clarabel.Settings.call_args.kwargs,
+                         {"max_iter": 50, "tol_gap_abs": 1e-6,
+                          "direct_solve_method": ":cudss", "verbose": False})
+
+
 @unittest.skipUnless('CUCLARABEL' in INSTALLED_SOLVERS, 'CLARABEL is not installed.')
 class TestCuClarabel(BaseTest):
 
     """ Unit tests for Clarabel. """
+    def test_cuclarabel_max_iter(self) -> None:
+        x = cp.Variable(4)
+        prob = cp.Problem(cp.Minimize(cp.sum_squares(x - 1) + cp.norm1(x)), [cp.sum(x) == 2])
+        prob.solve(solver=cp.CUCLARABEL, max_iter=1)
+        self.assertLessEqual(prob.solver_stats.num_iters, 1)
+
+    def test_cuclarabel_extra_stats(self) -> None:
+        """The Clarabel solution is exposed, so the duality gap and residuals can be read."""
+        x = cp.Variable(4)
+        prob = cp.Problem(cp.Minimize(cp.sum_squares(x - 1) + cp.norm1(x)), [cp.sum(x) == 2])
+        prob.solve(solver=cp.CUCLARABEL)
+        solution = prob.solver_stats.extra_stats["solution"]
+        self.assertEqual(solution.iterations, prob.solver_stats.num_iters)
+        self.assertAlmostEqual(solution.obj_val, solution.obj_val_dual, places=3)
+        self.assertLess(solution.r_prim, 1e-6)
+        self.assertLess(solution.r_dual, 1e-6)
+
     def test_cuclarabel_qp_nondiagonal_P(self) -> None:
         """A dense (non-diagonal) P must match CLARABEL; a triu-only P on GPU does not."""
         rng = np.random.default_rng(0)
@@ -2132,6 +2205,35 @@ class TestCPLEX(BaseTest):
     def test_cplex_lp_bound_attr(self) -> None:
         StandardTestLPs.test_lp_bound_attr(solver='CPLEX')
 
+    def test_cplex_error_message(self) -> None:
+        """An error raised by CPLEX itself (e.g. a size-limited edition) must show
+        up in the SolverError instead of the generic failure message.
+        """
+        import cplex
+
+        prob = cp.Problem(cp.Minimize(self.a), [cp.norm(self.x) <= self.a])
+        error = cplex.exceptions.CplexSolverError("Problem size limits exceeded", None, 1016)
+        with mock.patch.object(cplex.Cplex, "solve", side_effect=error):
+            with pytest.raises(cp.error.SolverError, match="Problem size limits") as exc_info:
+                prob.solve(solver=cp.CPLEX)
+        assert exc_info.value.__cause__ is error
+
+    def test_cplex_error_keeps_solution(self) -> None:
+        """A solution found before the error is still returned."""
+        import cplex
+
+        solve = cplex.Cplex.solve
+
+        def solve_then_fail(model):
+            solve(model)
+            raise cplex.exceptions.CplexSolverError("Failed after solving", None, 1)
+
+        prob = cp.Problem(cp.Minimize(self.a), [cp.norm(self.x) <= self.a, self.x == 1])
+        with mock.patch.object(cplex.Cplex, "solve", solve_then_fail):
+            prob.solve(solver=cp.CPLEX)
+        assert prob.status == cp.OPTIMAL
+        self.assertAlmostEqual(self.a.value, np.sqrt(2), places=4)
+
 
 @unittest.skipUnless('GUROBI' in INSTALLED_SOLVERS, 'GUROBI is not installed.')
 class TestGUROBI(BaseTest):
@@ -3004,6 +3106,26 @@ class TestSCIP(unittest.TestCase):
                   "Try another solver, or solve with verbose=True for more information."
             assert str(se.value) == exc
 
+        stats = sth.prob.solver_stats
+        assert stats is not None
+        assert stats.solver_name == "SCIP"
+        assert stats.solve_time is not None
+        assert stats.num_iters is not None
+        assert stats.extra_stats["scip_status"] == "timelimit"
+
+    def test_scip_solver_stats_replaced_after_failure(self) -> None:
+        prob = self.get_simple_problem()
+        prob.solve(solver=cp.CLARABEL)
+        previous_stats = prob.solver_stats
+
+        with pytest.raises(cp.error.SolverError, match="Solver 'SCIP' failed"):
+            prob.solve(solver=cp.SCIP, warm_start=False, scip_params={"limits/time": 0.0})
+
+        stats = prob.solver_stats
+        assert stats is not previous_stats
+        assert stats.solver_name == "SCIP"
+        assert stats.extra_stats["scip_status"] == "timelimit"
+
     def test_scip_solver_stats(self) -> None:
         import pyscipopt
 
@@ -3580,6 +3702,80 @@ class TestCOPT(unittest.TestCase):
 
     def test_copt_infeasible_lp_eq(self) -> None:
         StandardTestInfeasibleProblems.test_lp_eq_constraints(solver='COPT')
+
+    def test_copt_error_message(self) -> None:
+        """An error raised by COPT itself (e.g. a size-limited license) must show
+        up in the SolverError instead of the generic failure message.
+        """
+        import coptpy
+
+        x = cp.Variable(2)
+        a = cp.Variable()
+        prob = cp.Problem(cp.Minimize(a), [cp.norm(x) <= a])
+        error = coptpy.CoptError(4, "(LICENSE) Fail to solve problem")
+        with mock.patch.object(coptpy.Model, "solve", side_effect=error):
+            with pytest.raises(cp.error.SolverError, match="Fail to solve") as exc_info:
+                prob.solve(solver=cp.COPT)
+        assert exc_info.value.__cause__ is error
+
+    def test_copt_explicit_cone_types(self) -> None:
+        """Pass explicit cone types to COPT's loadCone and loadExpCone.
+
+        Solves a small problem with two second-order cones of different
+        dimensions (3 and 4) and two exponential cones while wrapping
+        ``Model.loadCone`` and ``Model.loadExpCone``. Asserts that each call
+        receives explicit cone type sequences matching the cone count instead
+        of ``None`` (which segfaults ``loadCone`` in coptpy 9.0.1), and checks
+        the optimal value.
+        """
+        import coptpy
+
+        x = cp.Variable(2)
+        y = cp.Variable(3)
+        t = cp.Variable(2)
+        v = cp.Variable(2)
+        u = cp.Variable(2)
+        prob = cp.Problem(
+            cp.Minimize(cp.sum(t) + cp.sum(u)),
+            [
+                x == np.array([3.0, 4.0]),
+                y == np.array([2.0, 3.0, 6.0]),
+                cp.norm2(x) <= t[0],
+                cp.norm2(y) <= t[1],
+                v == np.array([0.0, 1.0]),
+                cp.exp(v) <= u,
+            ],
+        )
+
+        orig_load_cone = coptpy.Model.loadCone
+        orig_load_exp_cone = coptpy.Model.loadExpCone
+        cone_calls = []
+        exp_cone_calls = []
+
+        def record_load_cone(model, ncone, types, dims, indices):
+            cone_calls.append((ncone, types, list(dims)))
+            return orig_load_cone(model, ncone, types, dims, indices)
+
+        def record_load_exp_cone(model, ncone, types, indices):
+            exp_cone_calls.append((ncone, types))
+            return orig_load_exp_cone(model, ncone, types, indices)
+
+        with (
+            mock.patch.object(coptpy.Model, "loadCone", record_load_cone),
+            mock.patch.object(coptpy.Model, "loadExpCone", record_load_exp_cone),
+        ):
+            prob.solve(solver=cp.COPT)
+
+        self.assertEqual(prob.status, cp.OPTIMAL)
+        self.assertAlmostEqual(prob.value, 13.0 + np.e, places=4)
+        self.assertEqual(
+            cone_calls,
+            [(2, [coptpy.COPT.CONE_QUAD, coptpy.COPT.CONE_QUAD], [3, 4])],
+        )
+        self.assertEqual(
+            exp_cone_calls,
+            [(2, [coptpy.COPT.EXPCONE_PRIMAL, coptpy.COPT.EXPCONE_PRIMAL])],
+        )
 
 
 @unittest.skipUnless('COSMO' in INSTALLED_SOLVERS, 'COSMO is not installed.')

@@ -89,6 +89,12 @@ class Prod(AxisAtom):
         """
         if intf.is_sparse(values[0]):
             sp_mat = values[0]
+            # Stored entry counts detect implicit zeros only after duplicates are summed.
+            if sp_mat.ndim == 2 and sp_mat.format not in ("csr", "csc"):
+                sp_mat = sp_mat.tocsc()
+            if not sp_mat.has_canonical_format:
+                sp_mat = sp_mat.copy()
+                sp_mat.sum_duplicates()
             if self.axis is None:
                 if sp_mat.nnz == sp_mat.shape[0] * sp_mat.shape[1]:
                     data = sp_mat.data

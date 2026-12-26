@@ -50,6 +50,9 @@ class FlipObjective(Reduction):
     def invert(self, solution, inverse_data):
         """Map the solution of the flipped problem to that of the original.
 
+        The optimal value changes sign. The dual values retain the convention
+        of the problem passed to the solver.
+
         Parameters
         ----------
         solution : Solution

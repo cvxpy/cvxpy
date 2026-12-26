@@ -34,6 +34,19 @@ class SuppFuncAtom(Atom):
         self._shape: tuple[int, ...] = tuple()
         self.validate_arguments()
 
+    def get_data(self):
+        # The support set is opaque to the structural cache.
+        return [self._parent, self._value_solve_kwargs]
+
+    def name(self) -> str:
+        return f"{type(self).__name__}({self.args[0].name()})"
+
+    def format_labeled(self) -> str:
+        label = getattr(self, "_label", None)
+        if label is not None:
+            return label
+        return f"{type(self).__name__}({self.args[0].format_labeled()})"
+
     def validate_arguments(self) -> None:
         if self.args[0].is_complex():
             raise ValueError("Arguments to SuppFuncAtom cannot be complex.")

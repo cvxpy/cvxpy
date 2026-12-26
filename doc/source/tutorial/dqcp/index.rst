@@ -161,9 +161,9 @@ in the following code block will pass.
     assert product.is_dqcp()
 
 An Expression is DQCP precisely when it has known curvature, which means
-at least one of the methods :code:`is_constant()`
+at least one of the methods :code:`is_constant()`,
 :code:`is_affine()`, :code:`is_convex()`,
-:code:`is_concave()`, :code:`is_quasiconvex()`, :code:`is_quasiconvex()` will
+:code:`is_concave()`, :code:`is_quasiconvex()`, :code:`is_quasiconcave()` will
 return :code:`True`.
 
 DQCP problems
@@ -278,6 +278,51 @@ for ``x > 0``, is quasilinear.
 **Length of a vector.**
 The atoms ``cvxpy.length(x)``, which returns the index of the last nonzero
 element in :math:`x \in \mathbf{R}^n``, is quasiconvex.
+
+Diagnosing unknown curvature
+----------------------------
+
+When CVXPY reports unknown curvature, check the ``.sign`` and ``.curvature``
+attributes of the arguments. A variable's sign attribute supplies information
+for curvature analysis. Constraints define the feasible values of the
+variables. See :ref:`dcp` for the corresponding analysis of convex expressions.
+
+The composition rules use the curvature of the arguments as well as the
+properties of the atom. For example, a product of nonnegative variables is
+quasiconcave. If a factor is a convex expression, the product may have unknown
+curvature under DQCP.
+
+Consider minimizing :math:`x/(1-e^y)` with :math:`1 \leq x \leq 2` and
+:math:`-2 \leq y \leq -1`. The bound on :math:`y` ensures that
+:math:`1-e^y \geq 1-e^{-1} > 1/2`. CVXPY reports an unknown sign for
+the denominator and unknown curvature for the ratio:
+
+.. code:: python
+
+    import cvxpy as cp
+
+    x = cp.Variable(nonneg=True)
+    y = cp.Variable(nonpos=True)
+    denominator = 1 - cp.exp(y)
+
+    assert denominator.sign == "UNKNOWN"
+    assert not (x / denominator).is_dqcp()
+
+Introduce an auxiliary variable with a known sign and bound it by the original
+denominator. The lower bound keeps the new denominator positive.
+
+.. code:: python
+
+    d = cp.Variable(nonneg=True)
+    constraints = [x >= 1, x <= 2, y >= -2, y <= -1,
+                   d >= 0.5, d <= denominator]
+    problem = cp.Problem(cp.Minimize(x / d), constraints)
+    assert problem.is_dqcp()
+
+For fixed feasible :math:`x` and :math:`y`, the largest feasible :math:`d` is
+:math:`1-e^y`. Increasing the positive denominator weakly decreases the ratio
+because :math:`x` is nonnegative. The minimum over :math:`d` therefore recovers
+the original objective at each feasible pair.
 
 Solving DQCP problems
 ---------------------

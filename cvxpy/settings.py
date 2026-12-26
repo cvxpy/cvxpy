@@ -209,8 +209,8 @@ COO_CANON_BACKEND = "COO"  # 3D COO sparse tensor backend: O(nnz) operations for
 # Builds the problem matrices by evaluating the expression trees with the C diff engine
 DIFFENGINE_CANON_BACKEND = "DIFFENGINE"
 
-# Default canonicalization backend, pyodide uses SciPy
-DEFAULT_CANON_BACKEND = CPP_CANON_BACKEND if sys.platform != "emscripten" else SCIPY_CANON_BACKEND
+# Tensor fallback when the solving chain has not chosen a backend.
+DEFAULT_CANON_BACKEND = SCIPY_CANON_BACKEND
 
 # DPP parameter threshold for auto-selecting COO backend
 # When problem is DPP and total parameter size >= this threshold, use COO backend

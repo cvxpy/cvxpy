@@ -185,6 +185,21 @@ Currently the following types may be used as constants:
 -  NumPy ndarrays
 -  SciPy sparse matrices
 
+CVXPY does not interpret NumPy masked arrays as missing data. Converting a
+masked array to a constant can include the values stored behind the mask.
+To skip missing observations, select the corresponding entries of the CVXPY
+expression and pass only the unmasked data to the loss.
+
+.. code:: python
+
+    import cvxpy as cp
+    import numpy as np
+
+    observations = np.ma.array([1.0, 99.0, 3.0], mask=[False, True, False])
+    observed = ~np.ma.getmaskarray(observations)
+    prediction = cp.Variable(observations.shape)
+    loss = cp.sum_squares(prediction[observed] - observations.compressed())
+
 Here's an example of a CVXPY problem with vectors and matrices:
 
 .. code:: python

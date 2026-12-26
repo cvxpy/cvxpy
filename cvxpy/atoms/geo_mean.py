@@ -232,27 +232,28 @@ class GeoMean(AxisAtom):
 
         n = self._reduced_size()
 
-        if p is not None and hasattr(p, '__getitem__'):
+        if p is None:
+            self._keep = np.ones(n, dtype=bool)
+            self.p = [1] * n
+        else:
             p = np.array(p)
             if len(p) != n:
                 raise ValueError('x and p must have the same number of elements.')
+            if np.any(p < 0):
+                raise ValueError('powers must be nonnegative and not all zero.')
             # Entries with zero weight take no part. They are dropped from the
             # canonicalization rather than from the argument, so that the
             # argument keeps the shape the axis bookkeeping is based on.
             self._keep = p > 0
-            p = p[self._keep]
-        else:
-            self._keep = np.ones(n, dtype=bool)
-            if p is None:
-                p = [1] * n
+            self.p = p[self._keep]
+            p.setflags(write=False)
 
-        self.p = p
-        self.max_denom = max_denom
-
-        if any(v < 0 for v in p) or sum(p) <= 0:
+        if not self._keep.any():
             raise ValueError('powers must be nonnegative and not all zero.')
 
-        p_arr = np.array(p, dtype=float)
+        self._p_orig = p
+        self.max_denom = max_denom
+        p_arr = np.array(self.p, dtype=float)
         self.w = tuple(p_arr / p_arr.sum())
         self.approx_error = 0.0
 
@@ -386,33 +387,7 @@ class GeoMean(AxisAtom):
         return False
 
     def get_data(self):
-        return [self.p, self.max_denom, self.axis, self.keepdims]
-
-    def copy(self, args=None, id_objects=None):
-        """Returns a shallow copy of the GeoMean atom.
-
-        Parameters
-        ----------
-        args : list, optional
-            The arguments to reconstruct the atom. If args=None, use the
-            current args of the atom.
-
-        Returns
-        -------
-        GeoMean atom
-        """
-        if args is None:
-            args = self.args
-        # Avoid calling __init__() directly as we do not have p and max_denom.
-        copy = type(self).__new__(type(self))
-        AxisAtom.__init__(copy, *args, axis=self.axis, keepdims=self.keepdims)
-        # Emulate __init__()
-        copy.p = self.p
-        copy.max_denom = self.max_denom
-        copy.w = self.w
-        copy._keep = self._keep
-        copy.approx_error = self.approx_error
-        return copy
+        return [self._p_orig, self.max_denom, self.axis, self.keepdims]
 
 
 class GeoMeanApprox(GeoMean):
@@ -469,13 +444,30 @@ class GeoMeanApprox(GeoMean):
 
     def copy(self, args=None, id_objects=None):
         """Returns a shallow copy of the GeoMeanApprox atom."""
-        copy = super().copy(args=args, id_objects=id_objects)
+        if id_objects is not None and id(self) in id_objects:
+            return id_objects[id(self)]
+        if args is None:
+            args = self.args
+        else:
+            assert len(args) == len(self.args)
+
+        # Reuse the weights and SOC decomposition computed during construction.
+        copy = type(self).__new__(type(self))
+        AxisAtom.__init__(copy, *args, axis=self.axis, keepdims=self.keepdims)
+        if copy._reduced_size() != self._keep.size:
+            raise ValueError('x and p must have the same number of elements.')
+        copy._p_orig = self._p_orig
+        copy.p = self.p
+        copy.max_denom = self.max_denom
+        copy.w = self.w
+        copy._keep = self._keep
+        copy.approx_error = self.approx_error
         copy.w_dyad = self.w_dyad
         copy.tree = self.tree
         copy.cone_lb = self.cone_lb
         copy.cone_num_over = self.cone_num_over
         copy.cone_num = self.cone_num
-        return copy
+        return self._copy_label(copy)
 
     def pretty_tree(self) -> None:
         print(prettydict(self.tree))

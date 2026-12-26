@@ -176,6 +176,9 @@ class SOC(Cone):
         if len(self.args[1].shape) == 0:
             # Scalar X: extract scalar from 2D array
             X = X[0, 0]
+        elif len(self.args[1].shape) == 1:
+            # Vector X is a single cone: return its dual with shape (n,).
+            X = X[0]
         elif self.axis == 0:
             X = X.T
         self.dual_variables[0].save_value(t)
