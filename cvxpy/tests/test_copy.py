@@ -17,6 +17,7 @@ limitations under the License.
 import copy
 
 import numpy as np
+import pytest
 
 import cvxpy as cp
 from cvxpy.constraints import Equality
@@ -120,3 +121,84 @@ def test_constraints_in_problem():
     assert prob.status == cp.OPTIMAL
     assert np.allclose(x_copied.value, 0)
     assert np.allclose(y_copied.value, 1)
+
+
+@pytest.mark.parametrize("canon_backend", [None, cp.SCIPY_CANON_BACKEND, cp.CPP_CANON_BACKEND])
+def test_deepcopy_after_solve_uses_copied_leaves(canon_backend):
+    """A deep copy made after a solve must not reuse the original leaves.
+
+    Solving caches each node's canonical form, which records the ids of the
+    variables and parameters it refers to. The deep copy gives its leaves new
+    ids, so the copied constraint must act on the copied x and a, not on the
+    originals.
+    """
+    x = cp.Variable(2)
+    a = cp.Parameter(2, value=np.ones(2))
+    constraints = [x <= a]
+    cp.Problem(cp.Maximize(cp.sum(x)), constraints).solve(canon_backend=canon_backend)
+
+    copied_constraints = copy.deepcopy(constraints)
+    (x_copied,) = copied_constraints[0].variables()
+    (a_copied,) = copied_constraints[0].parameters()
+    a_copied.value = np.full(2, 5.0)
+
+    prob = cp.Problem(cp.Maximize(cp.sum(x) + cp.sum(x_copied)),
+                      constraints + copied_constraints)
+    prob.solve(canon_backend=canon_backend)
+    assert prob.status == cp.OPTIMAL
+    assert np.isclose(prob.value, 12)
+    assert np.allclose(x.value, 1)
+    assert np.allclose(x_copied.value, 5)
+
+
+def test_deepcopy_of_solved_problem_resolves():
+    """A deep copy of a solved problem solves with its own leaves.
+
+    The compiled program cached on the problem is keyed by the original
+    variable and parameter ids, so the copy has to compile again.
+    """
+    x = cp.Variable(2)
+    a = cp.Parameter(2, value=np.ones(2))
+    prob = cp.Problem(cp.Minimize(cp.sum_squares(x - 2)), [x <= a])
+    prob.solve(solver=cp.SCS)
+
+    prob_copy = copy.deepcopy(prob)
+    (a_copied,) = prob_copy.parameters()
+    a_copied.value = np.zeros(2)
+    prob_copy.solve(solver=cp.SCS)
+    assert prob_copy.status == cp.OPTIMAL
+    assert np.isclose(prob_copy.value, 8, atol=1e-3)
+    (x_copied,) = prob_copy.variables()
+    assert np.allclose(x_copied.value, 0, atol=1e-3)
+
+    # The original problem and its parameter are unchanged.
+    prob.solve(solver=cp.SCS)
+    assert np.allclose(a.value, 1)
+    assert np.isclose(prob.value, 2, atol=1e-3)
+
+
+def test_deepcopy_after_clarabel_solve():
+    """Solver state such as a cached Clarabel solver is not copied."""
+    x = cp.Variable(2)
+    prob = cp.Problem(cp.Minimize(cp.sum_squares(x - 2)), [x <= 1])
+    prob.solve(solver=cp.CLARABEL)
+    assert prob._solver_cache
+
+    prob_copy = copy.deepcopy(prob)
+    assert prob_copy._solver_cache == {}
+    assert prob._solver_cache
+    prob_copy.solve(solver=cp.CLARABEL)
+    assert np.isclose(prob_copy.value, 2)
+
+
+def test_deepcopy_drops_solution():
+    """The raw solution refers to the original ids, so the copy has none."""
+    x = cp.Variable(2)
+    a = cp.Parameter(2, value=np.ones(2))
+    prob = cp.Problem(cp.Minimize(cp.sum_squares(x - 2)), [x <= a])
+    prob.solve(solver=cp.SCS)
+
+    prob_copy = copy.deepcopy(prob)
+    assert prob_copy._solution is None
+    assert prob._solution is not None
+    prob.unpack(prob._solution)
