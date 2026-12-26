@@ -73,6 +73,6 @@ jobs:
         env:
           CVXPY_DEFAULT_CANON_BACKEND: ${{ matrix.backend }}
         run: |
-          uv run python -c "from cvxpy.cvxcore.python.canonInterface import get_default_canon_backend; print(get_default_canon_backend())"
-          uv run python -c "from cvxpy.cvxcore.python.canonInterface import get_default_canon_backend; assert get_default_canon_backend() == '${{ matrix.backend }}'"
+          uv run python -c "from cvxpy.lin_ops.backend_dispatch import get_default_canon_backend; print(get_default_canon_backend())"
+          uv run python -c "from cvxpy.lin_ops.backend_dispatch import get_default_canon_backend; assert get_default_canon_backend() == '${{ matrix.backend }}'"
           uv run pytest

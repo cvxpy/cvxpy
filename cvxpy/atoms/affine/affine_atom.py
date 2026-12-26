@@ -22,8 +22,8 @@ import cvxpy.lin_ops.lin_utils as lu
 import cvxpy.settings as s
 import cvxpy.utilities as u
 from cvxpy.atoms.atom import Atom
-from cvxpy.cvxcore.python import canonInterface
 from cvxpy.expressions.constants import Constant
+from cvxpy.lin_ops import backend_dispatch
 
 
 class AffAtom(Atom):
@@ -136,7 +136,7 @@ class AffAtom(Atom):
         else:
             canon_backend = None
         # Get the matrix representation of the function.
-        canon_mat = canonInterface.get_problem_matrix(
+        canon_mat = backend_dispatch.get_problem_matrix(
             [fake_expr],
             var_length,
             var_offsets,

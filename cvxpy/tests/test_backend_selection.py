@@ -12,7 +12,7 @@ import pytest
 
 import cvxpy as cp
 import cvxpy.settings as s
-from cvxpy.cvxcore.python import canonInterface
+from cvxpy.lin_ops import backend_dispatch
 from cvxpy.reductions.dcp2cone.cone_matrix_stuffing import ConeMatrixStuffing
 from cvxpy.reductions.solvers.solving_chain_utils import get_canon_backend
 from cvxpy.utilities.warn import CvxpyDeprecationWarning
@@ -42,13 +42,13 @@ class TestBackendSelectionDPP:
         else:
             monkeypatch.setenv("CVXPY_DEFAULT_CANON_BACKEND", override)
         calls = []
-        get_backend = canonInterface.get_backend
+        get_backend = backend_dispatch.get_backend
 
         def record_backend(name, *args):
             calls.append(name)
             return get_backend(name, *args)
 
-        monkeypatch.setattr(canonInterface, "get_backend", record_backend)
+        monkeypatch.setattr(backend_dispatch, "get_backend", record_backend)
         x = cp.Variable()
         problem = cp.Problem(cp.Minimize(x), [x >= cp.Parameter(value=2)])
         problem.get_problem_data(cp.CLARABEL)
