@@ -185,6 +185,11 @@ class Power(Elementwise):
 
         if isinstance(self.p, cvxtypes.constant()):
             self.p_used = float(self.p.value)
+            # Store an integral exponent as an int, as the rational
+            # approximation in PowerApprox does, so that is_power2 recognizes
+            # exponents such as 2.0 and is_incr/is_decr agree with it.
+            if self.p_used.is_integer():
+                self.p_used = int(self.p_used)
         else:
             self.p_used = None
         self.approx_error = 0.0

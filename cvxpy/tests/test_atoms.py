@@ -308,6 +308,27 @@ class TestAtoms(BaseTest):
         self.assertIsNone(param.p_used)
         self.assertEqual(param.curvature, s.UNKNOWN)
 
+    def test_exact_power_integral_float_exponent(self) -> None:
+        """An exact power with an integral float exponent acts like the int.
+
+        Exact ``power`` keeps p as given, so 2.0 must still be recognized as
+        an even power: decreasing on a nonpositive argument and not monotone
+        on an argument of unknown sign. The test compares monotonicity and
+        DCP status with the integer exponent for Python and NumPy scalars.
+        """
+        x = Variable()
+        neg = Variable(nonpos=True)
+        for p in (2, 2.0, np.int64(2), np.float64(2.0)):
+            expr = cp.power(neg, p, approx=False)
+            self.assertEqual(expr.p_used, 2)
+            self.assertIsInstance(expr.p_used, int)
+            self.assertTrue(expr.is_decr(0))
+            self.assertFalse(expr.is_incr(0))
+            # (|x| - 1)^2 is not convex.
+            self.assertFalse(cp.power(cp.abs(x) - 1, p, approx=False).is_dcp())
+        # A non-integral exponent is left as a float.
+        self.assertEqual(cp.power(x, 2.5, approx=False).p_used, 2.5)
+
     # Test the xexp class
     def test_xexp(self) -> None:
         # Test for positive x

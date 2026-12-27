@@ -933,6 +933,8 @@ def test_power_inverse_with_unsigned_parameter(values) -> None:
     The inverse of a power depends on the sign of the bound, which a
     parameter without a declared sign only has at solve time. With
     x = -1.5, square(ceil(x)) is 1; with y = 1.5, power(floor(y), 3) is 1.
+    The exact powers with float exponents 2.0 and 3.0 must give the same
+    results as their integer counterparts.
     Each problem is reused as the parameter changes, and the same bounds
     are also given as constants. The status is compared with whether every
     entry satisfies 1 <= t (or 1 >= t), so a vector bound with a negative
@@ -942,7 +944,10 @@ def test_power_inverse_with_unsigned_parameter(values) -> None:
     y = cp.Variable(nonneg=True)
     t = cp.Parameter(np.shape(values[0]))
     for u, fix in ((cp.square(cp.ceil(x)), x == -1.5),
-                   (cp.power(cp.floor(y), 3), y == 1.5)):
+                   (cp.power(cp.ceil(x), 2, approx=False), x == -1.5),
+                   (cp.power(cp.ceil(x), 2.0, approx=False), x == -1.5),
+                   (cp.power(cp.floor(y), 3), y == 1.5),
+                   (cp.power(cp.floor(y), 3.0, approx=False), y == 1.5)):
         upper = cp.Problem(cp.Minimize(0), [fix, u <= t])
         lower = cp.Problem(cp.Minimize(0), [fix, u >= t])
         for value in values:
