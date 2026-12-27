@@ -15,6 +15,8 @@ limitations under the License.
 """
 import warnings
 
+import numpy as np
+
 import cvxpy.error as error
 import cvxpy.problems as problems
 import cvxpy.settings as s
@@ -56,7 +58,15 @@ def _infeasible(problem) -> bool:
 
 def _feasible(problem) -> bool:
     if problem.status == s.USER_LIMIT:
-        # The solver stopped early, so its last iterate might not be feasible.
+        # The solver stopped early, so its last iterate might be missing or not
+        # feasible.
+        for var in problem.variables():
+            if var.value is None:
+                return False
+            if (var.attributes['boolean'] or var.attributes['integer']) and not np.allclose(
+                    var.value, var.project(var.value, strict=False),
+                    rtol=0, atol=_USER_LIMIT_FEAS_TOL):
+                return False
         # Recovered values are not guaranteed to respect variable attributes.
         constraints = problem.constraints + [
             constr for var in problem.variables() for constr in var.domain]

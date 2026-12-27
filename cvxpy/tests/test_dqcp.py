@@ -19,6 +19,7 @@ import pytest
 import cvxpy as cp
 import cvxpy.settings as s
 from cvxpy.reductions.dqcp2dcp.dqcp2dcp import Dqcp2Dcp
+from cvxpy.reductions.solution import Solution
 from cvxpy.reductions.solvers import bisection
 from cvxpy.reductions.solvers.conic_solvers.clarabel_conif import CLARABEL
 from cvxpy.tests import base_test
@@ -926,3 +927,13 @@ class TestDqcp(base_test.BaseTest):
         problem.solve(solver=SOLVER, qcp=True, verbose=True)
         self.assertEqual(problem.status, s.OPTIMAL)
         self.assertAlmostEqual(problem.value, 0.0, places=3)
+
+
+@pytest.mark.parametrize("attribute", ["boolean", "integer"])
+@pytest.mark.parametrize("value, expected", [(None, False), (0.5, False), (1.0, True)])
+def test_user_limit_discrete_point(attribute, value, expected) -> None:
+    """A point from an early stop must have values that respect integrality."""
+    x = cp.Variable(**{attribute: True})
+    problem = cp.Problem(cp.Minimize(0), [x >= 0.25])
+    problem.unpack(Solution(s.USER_LIMIT, 0.0, {x.id: value}, {}, {}))
+    assert bisection._feasible(problem) is expected
