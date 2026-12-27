@@ -132,3 +132,11 @@ class TestNDEinsum:
         assert np.allclose(cp.sum(x, axis=1, keepdims=True).value,
                            np.sum(x.value, axis=1, keepdims=True))
         _check_derivatives(problem)
+
+
+def test_einsum_issue_3845_derivatives():
+    """Check #3845 4-D reshape derivatives without requiring IPOPT."""
+    x = cp.Variable((3, 2))
+    x.value = np.arange(6, dtype=float).reshape(3, 2) / 10
+    problem = cp.Problem(cp.Maximize(cp.einsum("ij,kl->", x, x)), [x <= 1, x >= -1])
+    _check_derivatives(problem)
