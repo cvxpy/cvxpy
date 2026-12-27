@@ -188,6 +188,22 @@ class Problem(u.Canonical):
         # solver_context : The solver context: supported constrains and bounds.
         self.solver_context : SolverInfo | None = None
 
+    def __deepcopy__(self, memo):
+        # The compiled program and the solver state are not copied: they refer
+        # to the original variable, parameter and constraint ids (the copy's
+        # leaves get new ids), and some hold objects that cannot be copied,
+        # such as a Clarabel solver. Seeding the memo gives the copy fresh
+        # ones without copying them or changing self.
+        memo[id(self._cache)] = Cache()
+        memo[id(self._solver_cache)] = {}
+        new = super().__deepcopy__(memo)
+        # The raw solution is keyed by the original ids too. It is dropped
+        # after copying rather than through the memo, so a solution object
+        # copied alongside the problem (e.g. deepcopy((p, p.solution))) is
+        # still copied normally.
+        new._solution = None
+        return new
+
     @perf.compute_once
     def _aggregate_metrics(self) -> dict:
         """
