@@ -2724,6 +2724,24 @@ class TestAtoms(BaseTest):
         self.assertEqual(str(cm.exception),
                          "Input matrix was not Hermitian/symmetric.")
 
+    def test_tv_row_and_column(self) -> None:
+        """Test that tv of a row or a column equals tv of the vector.
+        """
+        v = np.array([1.0, 3.0, 0.0, 4.0])
+        w = np.array([2.0, 2.0, 5.0, 1.0])
+        for shape in [(4,), (1, 4), (4, 1)]:
+            self.assertAlmostEqual(cp.tv(v.reshape(shape)).value, 9)
+
+            x = cp.Variable(shape)
+            prob = cp.Problem(cp.Minimize(cp.sum_squares(x - v.reshape(shape)) + 5*cp.tv(x)))
+            prob.solve(solver=cp.CLARABEL)
+            self.assertItemsAlmostEqual(x.value, 2*np.ones(4), places=4)
+
+        # Several matrices are combined with the L2 norm at every position.
+        expected = np.sum(np.sqrt(np.diff(v)**2 + np.diff(w)**2))
+        for shape in [(1, 4), (4, 1)]:
+            self.assertAlmostEqual(cp.tv(v.reshape(shape), w.reshape(shape)).value, expected)
+
     def test_diff(self) -> None:
         """Test the diff atom.
         """
