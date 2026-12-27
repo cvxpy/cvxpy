@@ -49,9 +49,12 @@ def inverse(expr):
         def power_inv(t):
             if expr.p.value == 1:
                 return t
-            # An even power of a nonpositive argument is decreasing in it,
-            # so its inverse is the negative root.
-            nonpos_arg = expr.p.value > 1 and expr.args[0].is_nonpos()
+            # A power with p > 1 that is decreasing in its argument (p a
+            # power of two and a nonpositive argument) is inverted with the
+            # negative root. Other powers with p > 1, such as p = 3, are
+            # increasing on their domain z >= 0.
+            nonpos_arg = (expr.p.value > 1 and expr.is_decr(0)
+                          and not expr.is_incr(0))
             if t.is_nonneg():
                 root = atoms.power(t, 1/expr.p.value)
                 return -root if nonpos_arg else root
@@ -91,6 +94,15 @@ def inverse(expr):
         return lambda t: t
     else:
         raise ValueError
+
+
+def sign_dependent(expr) -> bool:
+    """Whether the inverse of an invertible atom depends on the sign of t.
+
+    These inverses return an infinite value when t is not known to be
+    nonnegative, so they need t's sign at canonicalization time.
+    """
+    return isinstance(expr, atoms.Power) and expr.p.value != 1
 
 
 def invertible(expr):

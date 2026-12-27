@@ -24,6 +24,7 @@ from cvxpy.atoms.elementwise.minimum import minimum
 from cvxpy.atoms.max import max as max_atom
 from cvxpy.atoms.min import min as min_atom
 from cvxpy.constraints import Inequality
+from cvxpy.expressions.constants.constant import Constant
 from cvxpy.expressions.constants.parameter import Parameter
 from cvxpy.expressions.variable import Variable
 from cvxpy.problems.objective import Minimize
@@ -59,6 +60,18 @@ def _get_lazy_and_real_constraints(constraints):
         else:
             real_constraints.append(c)
     return lazy_constraints, real_constraints
+
+
+def _needs_value(atom, bound) -> bool:
+    """Whether inverting atom needs the value of a parameterized bound.
+
+    Some inverses depend on the sign of the bound. When the bound
+    contains parameters and is not known to be nonnegative, its sign is
+    only known once the parameters have values, so the constraint is
+    made lazy.
+    """
+    return (inverse.invertible(atom) and inverse.sign_dependent(atom)
+            and bool(bound.parameters()) and not bound.is_nonneg())
 
 
 class Dqcp2Dcp(Canonicalization):
@@ -143,6 +156,20 @@ class Dqcp2Dcp(Canonicalization):
             constrs += c
         return canon_args, constrs
 
+    def _lazy_inverse(self, make_constr, bound):
+        """Returns a lazy constraint that inverts once bound has a value.
+
+        make_constr builds the constraint from a bound; when the lazy
+        constraint is evaluated, it receives the bound's current value as
+        a constant, whose sign is known.
+        """
+        def lazy_constr():
+            if bound.value is None:
+                return False
+            return self._canonicalize_constraint(
+                make_constr(Constant(bound.value)))
+        return lazy_constr
+
     def _canonicalize_constraint(self, constr):
         """Recursively canonicalize a constraint.
 
@@ -185,15 +212,19 @@ class Dqcp2Dcp(Canonicalization):
         # either lhs or rhs is quasiconvex (and not convex)
         assert isinstance(constr, Inequality)
 
-        # short-circuit zero-valued expressions to simplify inverse logic
-        if lhs.is_zero():
+        # short-circuit zero-valued expressions to simplify inverse logic;
+        # a side that is already a constant is left alone, since replacing
+        # it with 0 would recurse forever
+        if lhs.is_zero() and not isinstance(lhs, Constant):
             return self._canonicalize_constraint(0 <= rhs)
-        if rhs.is_zero():
+        if rhs.is_zero() and not isinstance(rhs, Constant):
             return self._canonicalize_constraint(lhs <= 0)
 
         if lhs.is_quasiconvex() and not lhs.is_convex():
             # quasiconvex <= constant
             assert rhs.is_constant(), rhs
+            if _needs_value(lhs, rhs):
+                return [self._lazy_inverse(lambda c: lhs <= c, rhs)]
             if inverse.invertible(lhs):
                 # Apply inverse to both sides of constraint.
                 rhs = inverse.inverse(lhs)(rhs)
@@ -216,6 +247,8 @@ class Dqcp2Dcp(Canonicalization):
         # constant <= quasiconcave
         assert rhs.is_quasiconcave()
         assert lhs.is_constant()
+        if _needs_value(rhs, lhs):
+            return [self._lazy_inverse(lambda c: c <= rhs, lhs)]
         if inverse.invertible(rhs):
             # Apply inverse to both sides of constraint.
             lhs = inverse.inverse(rhs)(lhs)

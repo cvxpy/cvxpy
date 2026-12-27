@@ -884,3 +884,66 @@ class TestDqcp(base_test.BaseTest):
                 self.assertEqual(problem.status, status)
                 if value is not None:
                     self.assertAlmostEqual(problem.value, value, places=3)
+
+    def test_increasing_power_of_nonpos_arg(self) -> None:
+        """A power that is increasing in its argument keeps the positive root.
+
+        For p > 1 that is not a power of two, CVXPY restricts power(z, p)
+        to z >= 0, where it is increasing. With x nonpositive,
+        power(ceil(x), p) >= 1 must become ceil(x) >= 1, which is
+        infeasible, and power(ceil(x), p) <= 8 holds at x = -0.5, where
+        ceil(x) = 0. Each problem is solved through DQCP and its status is
+        compared with that answer.
+        """
+        for p in (3, 1.5, 6):
+            x = cp.Variable(nonpos=True)
+            infeasible = cp.Problem(
+                cp.Minimize(0), [cp.power(cp.ceil(x), p) >= 1, x >= -5])
+            feasible = cp.Problem(
+                cp.Minimize(0), [cp.power(cp.ceil(x), p) <= 8, x == -0.5])
+            for problem, status in ((infeasible, s.INFEASIBLE),
+                                    (feasible, s.OPTIMAL)):
+                with self.subTest(p=p, problem=str(problem)):
+                    problem.solve(SOLVER, qcp=True)
+                    self.assertEqual(problem.status, status)
+
+    def test_power_inverse_with_unsigned_parameter(self) -> None:
+        """A power bounded by a parameter of unknown sign uses its value.
+
+        The inverse of a power depends on the sign of the bound, which a
+        parameter without a declared sign only has at solve time. With
+        x = -1.5, square(ceil(x)) is 1; with y = 1.5, power(floor(y), 3)
+        is 1. Each bound is solved for several parameter values, and the
+        status is compared with whether 1 <= t (or 1 >= t) holds.
+        """
+        x = cp.Variable(nonpos=True)
+        y = cp.Variable(nonneg=True)
+        t = cp.Parameter()
+        exprs = [(cp.square(cp.ceil(x)), x == -1.5),
+                 (cp.power(cp.floor(y), 3), y == 1.5)]
+        for expr, fix in exprs:
+            for value in (4.0, 0.5, 0.0, -1.0):
+                t.value = value
+                for bound, holds in ((expr <= t, 1 <= value),
+                                     (expr >= t, 1 >= value)):
+                    with self.subTest(bound=str(bound), t=value):
+                        problem = cp.Problem(cp.Minimize(0), [fix, bound])
+                        problem.solve(SOLVER, qcp=True)
+                        self.assertEqual(
+                            problem.status,
+                            s.OPTIMAL if holds else s.INFEASIBLE)
+
+    def test_power_objective_with_unsigned_bisection_parameter(self) -> None:
+        """A power is inverted when the bisection parameter's sign is unknown.
+
+        square(ceil(x)) - 1 has no known sign, so the bisection parameter
+        has none either. With x <= -1.5, ceil(x) <= -1, so the minimum is
+        (-1) ** 2 - 1 = 0. The problem is solved through DQCP and its
+        optimal value is compared with 0.
+        """
+        x = cp.Variable(nonpos=True)
+        problem = cp.Problem(
+            cp.Minimize(cp.square(cp.ceil(x)) - 1), [x <= -1.5])
+        problem.solve(SOLVER, qcp=True)
+        self.assertEqual(problem.status, s.OPTIMAL)
+        self.assertAlmostEqual(problem.value, 0.0, places=3)

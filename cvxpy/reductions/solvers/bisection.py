@@ -22,11 +22,28 @@ from cvxpy.problems.objective import Minimize
 from cvxpy.reductions.solution import failure_solution
 
 
+def _evaluate_lazy(constraints):
+    """Evaluates lazy constraints.
+
+    A lazy constraint returns a constraint, a bool, or a list of these,
+    which may itself contain lazy constraints.
+    """
+    evaluated = []
+    for c in constraints:
+        if callable(c):
+            c = c()
+        if isinstance(c, list):
+            evaluated += _evaluate_lazy(c)
+        else:
+            evaluated.append(c)
+    return evaluated
+
+
 def _lower_problem(problem):
     """Evaluates lazy constraints."""
     return problems.problem.Problem(
             Minimize(0),
-            problem.constraints + [c() for c in problem._lazy_constraints])
+            problem.constraints + _evaluate_lazy(problem._lazy_constraints))
 
 
 def _solve(problem, solver) -> None:
