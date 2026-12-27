@@ -353,6 +353,7 @@ class TestBackward(BaseTest):
         perturbcheck(prob)
 
     def test_symmetric_parameter_backward(self) -> None:
+        """The gradient of a symmetric, PSD or NSD parameter counts each off-diagonal entry once."""
         weights = np.array([[1., 2.], [4., 5.]])
         delta = np.array([[0., 1.], [1., 0.]])
         for attr in ("symmetric", "PSD", "NSD"):
@@ -622,6 +623,7 @@ class TestBackwardDgp(BaseTest):
             self.skipTest("diffcp not installed.")
 
     def test_symmetric_parameter_backward(self) -> None:
+        """The same holds for a positive symmetric parameter in a DGP."""
         P = cp.Parameter((2, 2), pos=True, symmetric=True, value=np.array([[2., 1.], [1., 3.]]))
         X = cp.Variable((2, 2), pos=True)
         prob = cp.Problem(cp.Minimize(cp.sum(X)), [X >= P**2])
