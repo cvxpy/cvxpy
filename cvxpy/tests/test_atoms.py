@@ -3321,6 +3321,26 @@ class TestAtoms(BaseTest):
             cp.cummax(x, axis=2).value, expected, places=4
         )
 
+    def test_cummax_axis_validation(self) -> None:
+        """cummax rejects axis=None and several axes when it is built.
+
+        These used to construct and then fail later in .value, .grad or
+        canonicalization with unrelated errors. A single axis, as an int or a
+        one-element tuple, still works.
+        """
+        x = cp.Variable((2, 3))
+        for axis in [None, (0, 1), [0, 1], ()]:
+            with self.subTest(axis=axis):
+                with pytest.raises(ValueError, match="single integer axis"):
+                    cp.cummax(x, axis=axis)
+        x.value = np.arange(6.0).reshape((2, 3))
+        for axis in [1, -1, (1,)]:
+            with self.subTest(axis=axis):
+                self.assertItemsAlmostEqual(
+                    cp.cummax(x, axis=axis).value,
+                    np.maximum.accumulate(x.value, axis=1),
+                )
+
     def test_log_det_outside_positive_domain(self):
         """Positive determinant does not imply positive definiteness."""
         for complex_input in [False, True]:
