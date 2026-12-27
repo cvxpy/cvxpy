@@ -97,19 +97,20 @@ class PerspectiveAtom(Atom):
             f = self.f_recession
             values[0] = 1
 
-        old_x_vals = [var.value for var in f.variables()]
-
-        def set_vals(vals, s_val):
-            for var, val in zip(f.variables(), vals):
-                var.value = None if val is None else val / s_val
-
-        set_vals(values[1:], s_val=values[0])
-
-        ret_val = np.array([f.value*s_val])
-
-        set_vals(old_x_vals, s_val=1)
-
-        return ret_val
+        variables = f.variables()
+        old_x_vals = [var.value for var in variables]
+        try:
+            for var, val in zip(variables, values[1:]):
+                scaled = None if val is None else val / values[0]
+                # Integrality applies to x, while f is evaluated at x/s.
+                if var.attributes['integer'] or var.attributes['boolean']:
+                    var.save_value(scaled)
+                else:
+                    var.value = scaled
+            return np.array([f.value * s_val])
+        finally:
+            for var, val in zip(variables, old_x_vals):
+                var.save_value(val)
 
     def sign_from_args(self) -> tuple[bool, bool]:
         f_pos = self.f.is_nonneg()

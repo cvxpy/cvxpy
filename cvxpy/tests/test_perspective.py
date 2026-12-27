@@ -522,3 +522,32 @@ def test_s_eq_0():
 
     assert np.isclose(x.value, -1)
     assert np.isclose(s.value, 0)
+
+
+@pytest.mark.parametrize("kind", ["integer", "boolean"])
+def test_perspective_discrete_input(kind):
+    """Solve for a discrete x whose optimum is 1 and check that 4*abs(x/4 - 1) is 3."""
+    x = cp.Variable(**{kind: True})
+    s = cp.Variable(nonneg=True)
+    loss = cp.perspective(cp.abs(x - 1), s)
+    problem = cp.Problem(cp.Minimize(loss), [x >= 0, x <= 1, s == 4])
+
+    assert problem.solve(solver=cp.SCIPY) == pytest.approx(3)
+    assert problem.status == cp.OPTIMAL
+    assert x.value == pytest.approx(1)
+    assert s.value == pytest.approx(4)
+    with pytest.raises(ValueError):
+        x.value = 0.25
+
+
+def test_perspective_restores_values_on_error():
+    """Scaling a bounded variable out of range must still raise and restore earlier inputs."""
+    y = cp.Variable(value=2.0)
+    x = cp.Variable(bounds=[1, 20], value=1.0)
+    s = cp.Variable(nonneg=True, value=4.0)
+    loss = cp.perspective(cp.abs(y + x - 1), s)
+
+    with pytest.raises(ValueError, match="in bounds"):
+        _ = loss.value
+    assert y.value == 2.0
+    assert x.value == 1.0
