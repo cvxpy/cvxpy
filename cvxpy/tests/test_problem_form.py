@@ -180,6 +180,46 @@ class TestProblemForm(BaseTest):
         prob = cp.Problem(cp.Minimize(cp.sum(cp.abs(1j * x))), [x >= 1])
         self.assertNotIn(SOC, ProblemForm(prob).cones())
 
+    def test_real_problem_skips_complex_modulus_walk(self) -> None:
+        """A problem with no complex leaves must not walk the tree for moduli."""
+        x = cp.Variable(3)
+        constrs = [cp.abs(x[i % 3]) <= i + 1 for i in range(20)]
+        prob = cp.Problem(cp.Minimize(cp.norm1(x) + cp.norm_inf(x)), constrs)
+        with patch("cvxpy.problems.problem_form._has_complex_modulus") as walk:
+            self.assertNotIn(SOC, ProblemForm(prob).cones())
+            self.assertNotIn(SOC, ProblemForm(prob).cones(quad_obj=True))
+        walk.assert_not_called()
+
+    def test_abs_real_product_plus_imaginary_term(self) -> None:
+        """Two imaginary factors give a real product, so adding 1j*x makes abs need SOC."""
+        x = cp.Variable()
+        a = cp.Constant([1j])
+        z = cp.Variable(1, imag=True)
+        with self.assertWarns(cp.CvxpyDeprecationWarning):
+            legacy = cp.conv(a, z)
+        for product in (legacy, cp.convolve(a, z), cp.kron(a[:, None], z[:, None])):
+            with self.subTest(atom=type(product).__name__):
+                prob = cp.Problem(cp.Maximize(x), [cp.abs(product + 1j * x) <= 1])
+                self.assertIn(SOC, ProblemForm(prob).cones())
+                self.assertTrue(product.is_real())
+
+    def test_imaginary_convolution_stays_linear(self) -> None:
+        """With just one imaginary factor, the 1-norm needs no second-order cone."""
+        x = cp.Variable(2)
+        for product in (cp.convolve([1j], x), cp.convolve([1.0], 1j * x)):
+            prob = cp.Problem(cp.Minimize(cp.norm1(product)))
+            self.assertNotIn(SOC, ProblemForm(prob).cones())
+
+    def test_abs_inside_suppfunc(self) -> None:
+        """The unit disk and its polar need SOC even though the outer variable is real."""
+        x, y, z = cp.Variable(2), cp.Variable(2), cp.Variable(2)
+        disk = cp.suppfunc(x, [cp.abs(x[0] + 1j * x[1]) <= 1])
+        polar = cp.suppfunc(y, [disk(y) <= 1])
+        for depth, support in enumerate((disk, polar), start=1):
+            with self.subTest(depth=depth):
+                prob = cp.Problem(cp.Minimize(support(z)), [z[0] == 1])
+                self.assertIn(SOC, ProblemForm(prob).cones())
+
     def test_sdp_nsd_variable(self) -> None:
         """NSD variable triggers PSD cone."""
         X = cp.Variable((2, 2), NSD=True)
@@ -328,6 +368,24 @@ class TestResolveAndBuildChain(BaseTest):
             resolve_and_build_chain(prob, solver=cp.SCIPY)
         prob.solve(solver=cp.CLARABEL)
         self.assertAlmostEqual(prob.value, 2.0, places=5)
+
+    def test_abs_imaginary_divisor(self) -> None:
+        """Both moduli equal |x|, so the SCIPY LP must return a maximum of one."""
+        x = cp.Variable()
+        for z in (x / 1j, (1j * x) / 1j):
+            with self.subTest(z=str(z)):
+                prob = cp.Problem(cp.Maximize(x), [cp.abs(z) <= 1])
+                self.assertAlmostEqual(prob.solve(solver=cp.SCIPY), 1.0)
+
+    def test_abs_imaginary_parameter(self) -> None:
+        """Substituting a zero or tiny imaginary parameter must preserve the LP bound."""
+        x = cp.Variable()
+        for value in (0.0, 0j, 1e-6j):
+            with self.subTest(value=value):
+                p = cp.Parameter(imag=True, value=value)
+                prob = cp.Problem(cp.Maximize(x), [cp.abs(1j * x + p) <= 1])
+                optimum = prob.solve(solver=cp.SCIPY, ignore_dpp=True)
+                self.assertAlmostEqual(optimum, 1 - value.imag, places=8)
 
     def test_custom_solver_instance(self) -> None:
         """Solver instance passed directly -> works."""

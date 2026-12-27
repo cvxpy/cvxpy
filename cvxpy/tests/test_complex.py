@@ -283,6 +283,25 @@ class TestComplex(BaseTest):
         assert z.is_complex()
         assert z.is_imag()
 
+    def test_evaluated_imaginary_equality(self) -> None:
+        """An imaginary parameter at zero still needs just one equality row and dual."""
+        z = Variable(imag=True)
+        equality = z == Parameter(imag=True, value=0j)
+        prob = Problem(Minimize(cp.imag(z)), [equality])
+        data, _, _ = prob.get_problem_data(cp.CLARABEL, ignore_dpp=True)
+        self.assertEqual(data['dims'].zero, 1)
+        prob.solve(solver=cp.CLARABEL, ignore_dpp=True)
+        self.assertAlmostEqual(equality.dual_value, -1j)
+
+        # Nonzero purely imaginary Hermitian parameter stays a Hermitian Constant.
+        from cvxpy.reductions.eval_params import replace_params_with_consts
+        sigma_y = np.array([[0, -1j], [1j, 0]])
+        herm = Parameter((2, 2), imag=True, hermitian=True, value=sigma_y)
+        evaluated = replace_params_with_consts(herm)
+        self.assertIsInstance(evaluated, Constant)
+        self.assertTrue(evaluated.is_hermitian())
+        self.assertTrue(evaluated.is_imag())
+
     def test_objective(self) -> None:
         """Test objectives.
         """

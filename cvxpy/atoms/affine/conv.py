@@ -22,12 +22,13 @@ import cvxpy.lin_ops.lin_op as lo
 import cvxpy.lin_ops.lin_utils as lu
 import cvxpy.utilities as u
 from cvxpy.atoms.affine.affine_atom import AffAtom
+from cvxpy.atoms.affine.binary_operators import ProductLike
 from cvxpy.constraints.constraint import Constraint
 from cvxpy.expressions.constants.parameter import is_param_free
 from cvxpy.utilities.warn import CvxpyDeprecationWarning, warn
 
 
-class conv(AffAtom):
+class conv(ProductLike):
     """ 1D discrete convolution of two vectors.
 
     The discrete convolution :math:`c` of vectors :math:`a` and :math:`b` of
@@ -96,11 +97,6 @@ class conv(AffAtom):
         else:
             return (output_length,)
 
-    def sign_from_args(self) -> tuple[bool, bool]:
-        """Same as times.
-        """
-        return u.sign.mul_sign(self.args[0], self.args[1])
-
     def is_incr(self, idx) -> bool:
         """Is the composition non-decreasing in argument idx?
         """
@@ -133,7 +129,7 @@ class conv(AffAtom):
         return (lu.conv(arg_objs[0], arg_objs[1], shape), [])
 
 
-class convolve(AffAtom):
+class convolve(ProductLike):
     """ 1D discrete convolution of two vectors.
 
     The discrete convolution :math:`c` of vectors :math:`a` and :math:`b` of
@@ -192,11 +188,6 @@ class convolve(AffAtom):
         lh_length = self.args[0].size
         rh_length = self.args[1].size
         return (lh_length + rh_length - 1,)
-
-    def sign_from_args(self) -> tuple[bool, bool]:
-        """Same as times.
-        """
-        return u.sign.mul_sign(self.args[0], self.args[1])
 
     def is_incr(self, idx) -> bool:
         """Is the composition non-decreasing in argument idx?

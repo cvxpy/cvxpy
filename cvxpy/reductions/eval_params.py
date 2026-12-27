@@ -1,8 +1,20 @@
+from typing import Any, cast
+
+import numpy as np
+import scipy.sparse as sp
+
 from cvxpy import problems
 from cvxpy.error import ParameterError
 from cvxpy.expressions.constants.constant import Constant
 from cvxpy.expressions.constants.parameter import Parameter
+from cvxpy.expressions.expression import ExpressionValue
 from cvxpy.reductions.reduction import Reduction
+
+
+def _imag_part(value: ExpressionValue) -> ExpressionValue:
+    if isinstance(value, (sp.sparray, sp.spmatrix)):
+        return cast(Any, value).imag
+    return np.imag(value)
 
 
 def replace_params_with_consts(expr):
@@ -11,9 +23,14 @@ def replace_params_with_consts(expr):
     elif len(expr.parameters()) == 0:
         return expr
     elif isinstance(expr, Parameter):
-        if expr.value is None:
+        value = expr.value
+        if value is None:
             raise ParameterError("Problem contains unspecified parameters.")
-        return Constant(expr.value)
+        const = Constant(value)
+        if expr.is_imag() and not const.is_imag():
+            # Constant.is_imag() cannot distinguish zero or tiny imaginary values.
+            return 1j * Constant(_imag_part(value))
+        return const
     else:
         new_args = []
         for arg in expr.args:

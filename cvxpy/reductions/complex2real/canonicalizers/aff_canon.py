@@ -127,7 +127,8 @@ def div_canon(expr, real_args, imag_args, real2imag):
         # Real divisor: real and imaginary parts divide separately.
         return multiply_like_canon(expr, real_args, imag_args, real2imag)
     if re_c is None:
-        re_c = Constant(np.zeros(im_c.shape))
+        # (a + ib)/(ic) = b/c - i*a/c. Keep absent parts as None for abs_canon.
+        return join(expr, imag_args[0], im_c), join(expr, real_args[0], -im_c)
     abs_sq = multiply(re_c, re_c) + multiply(im_c, im_c)
     # Real and imaginary parts of 1/c = conj(c)/|c|^2.
     recip_real = re_c / abs_sq

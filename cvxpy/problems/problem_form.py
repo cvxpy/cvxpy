@@ -52,6 +52,7 @@ from cvxpy.constraints.constraint import Constraint
 from cvxpy.error import DCPError, DGPError
 from cvxpy.expressions.expression import Expression
 from cvxpy.expressions.leaf import Leaf
+from cvxpy.reductions.complex2real import complex2real
 from cvxpy.reductions.cone2cone.approx import APPROX_CONE_CONVERSIONS
 from cvxpy.reductions.dcp2cone.canonicalizers import CANON_METHODS
 from cvxpy.reductions.dcp2cone.canonicalizers.quad import QUAD_CANON_METHODS
@@ -269,7 +270,15 @@ class ProblemForm:
                 if isinstance(expr, SuppFuncAtom):
                     for c in expr._parent.constraints:
                         constr_types.add(type(c))
-                        atoms.extend(c.atoms())
+                        inner_atoms = c.atoms()
+                        atoms.extend(inner_atoms)
+                        # The support set runs Complex2Real even if the outer problem is real.
+                        if (SOC not in cones
+                                and any(issubclass(a, _COMPLEX_MODULUS_ATOMS) for a in inner_atoms)
+                                and _has_complex_modulus(c, eval_params)):
+                            cones.add(SOC)
+                        if SuppFuncAtom in inner_atoms:
+                            _collect_suppfunc_info(c)
                 for arg in expr.args:
                     _collect_suppfunc_info(arg)
             _collect_suppfunc_info(problem.objective.expr)
@@ -306,9 +315,11 @@ class ProblemForm:
         # Complex2Real turns abs and the norms of complex entries into 2-norms
         # of their real and imaginary parts, so they need SOC even though
         # their real versions are linear.
-        if SOC not in cones and any(
-                _has_complex_modulus(e, eval_params)
-                for e in [problem.objective.expr, *relevant_constrs]):
+        if (SOC not in cones
+                and any(issubclass(a, _COMPLEX_MODULUS_ATOMS) for a in set(atoms))
+                and complex2real.accepts(problem)
+                and any(_has_complex_modulus(e, eval_params)
+                        for e in [problem.objective.expr, *relevant_constrs])):
             cones.add(SOC)
 
         # This is the QP-filtered set (base).
