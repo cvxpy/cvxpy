@@ -64,24 +64,43 @@ class TestPowerAtom(BaseTest):
         self.assertEqual(soc, 0)
         self.assertGreater(p3d, 0)
 
-    def test_approx_power_domain(self) -> None:
-        """Minimizing under unit power bounds stops at zero for 4/3 but allows -1 for 4."""
-        x = cp.Variable(2)
-        prob = cp.Problem(cp.Minimize(cp.sum(x)), [x[0]**(4/3) <= 1, x[1]**4 <= 1])
+    def test_approx_nonneg_input(self) -> None:
+        """The 4/3 power needs only one nonnegative inequality per nonnegative entry."""
+        x = cp.Variable(3, nonneg=True)
+        prob = cp.Problem(cp.Minimize(cp.sum(x**(4/3))))
+        data, _, _ = prob.get_problem_data(cp.CLARABEL)
+        self.assertEqual(data["dims"].nonneg, x.size)
+
+    def test_approx_power_at_zero(self) -> None:
+        """Clarabel can return a slightly negative iterate for x fixed at zero."""
+        x = cp.Variable()
+        expr = x**(8/5)
+        prob = cp.Problem(cp.Minimize(expr + x), [x == 0])
         prob.solve(solver=cp.CLARABEL)
         self.assertEqual(prob.status, cp.OPTIMAL)
-        self.assertItemsAlmostEqual(x.value, [0, -1], places=5)
+        self.assertAlmostEqual(expr.value, 0)
+        self.assertAlmostEqual(prob.value, 0)
+
+    def test_approx_power_outside_domain(self) -> None:
+        """A negative assignment outside rounding tolerance still violates the domain."""
+        x = cp.Variable()
+        expr = x**(8/5)
+        x.value = -0.1
+        with np.errstate(invalid="ignore"):
+            self.assertTrue(np.isnan(expr.value))
+        self.assertAlmostEqual(expr.domain[0].violation(), 0.1)
 
     def test_approx_and_exact_agree(self) -> None:
-        """Approx and exact power cones give the same answer for all p ranges."""
-        # p < 0 (low), 0 < p < 1 (mid), p > 1 non-integer (high), p > 1 even integer
+        """Compare both formulations and check the lower endpoints for 4/3 and 4."""
         cases = [
-            (-1.5, "<="),
-            (0.8, ">="),
-            (4.5, "<="),
-            (8, "<="),
+            (-1.5, "<=", None),
+            (0.8, ">=", None),
+            (4/3, "<=", 0),
+            (4.5, "<=", None),
+            (4, "<=", -1),
+            (8, "<=", None),
         ]
-        for p, direction in cases:
+        for p, direction, endpoint in cases:
             with self.subTest(p=p):
                 x = cp.Variable(3)
                 if direction == "<=":
@@ -92,6 +111,8 @@ class TestPowerAtom(BaseTest):
                 prob = cp.Problem(obj, constr)
                 prob.solve(solver=cp.CLARABEL)
                 x_approx = x.value.copy()
+                if endpoint is not None:
+                    self.assertAlmostEqual(x_approx[0], endpoint, places=5)
 
                 if direction == "<=":
                     constr = [cp.power(x, p, approx=False) <= np.ones(3)]
