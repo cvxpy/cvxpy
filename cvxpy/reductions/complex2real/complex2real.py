@@ -211,7 +211,7 @@ class Complex2Real(Reduction):
                     full_imag_grad = np.zeros((n, n))
                     full_imag_grad[np.triu_indices(n, k=1)] = imag_grad
                     full_imag_grad = full_imag_grad - full_imag_grad.T
-                    grad = grad + 1j * full_imag_grad
+                    grad = grad + 0.5j * full_imag_grad
                 else:
                     grad = grad + 1j * imag_grad
             # Parts with a diag attribute have SciPy sparse gradients.

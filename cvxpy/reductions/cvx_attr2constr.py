@@ -363,8 +363,11 @@ class CvxAttr2Constr(Reduction):
         result = dict(dparams)
         for param, reduced_param in self._parameters.items():
             if reduced_param.id in result:
-                result[param.id] = recover_value_for_leaf(
-                    param, result.pop(reduced_param.id))
+                grad = recover_value_for_leaf(param, result.pop(reduced_param.id))
+                if attributes_present([param], SYMMETRIC_ATTRIBUTES):
+                    # Each off-diagonal gradient already sums both mirrored entries.
+                    grad[..., ~np.eye(param.shape[-1], dtype=bool)] *= 0.5
+                result[param.id] = grad
         return result
 
     def param_forward(self, param_deltas):

@@ -352,6 +352,24 @@ class TestBackward(BaseTest):
         gradcheck(prob)
         perturbcheck(prob)
 
+    def test_symmetric_parameter_backward(self) -> None:
+        weights = np.array([[1., 2.], [4., 5.]])
+        delta = np.array([[0., 1.], [1., 0.]])
+        for attr in ("symmetric", "PSD", "NSD"):
+            with self.subTest(attr=attr):
+                value = -np.eye(2) if attr == "NSD" else np.eye(2)
+                P = cp.Parameter((2, 2), value=value, **{attr: True})
+                X = cp.Variable((2, 2))
+                prob = cp.Problem(cp.Minimize(cp.sum_squares(X - P)))
+                prob.solve(requires_grad=True, eps=1e-10)
+                X.gradient = weights
+                prob.backward()
+                P.delta = delta
+                prob.derivative()
+                np.testing.assert_allclose(X.delta, delta, atol=1e-6)
+                np.testing.assert_allclose(P.gradient, (weights + weights.T) / 2, atol=1e-6)
+                self.assertAlmostEqual(np.sum(P.gradient * delta), np.sum(weights * X.delta))
+
     def test_batched_symmetric_backward(self) -> None:
         """backward() and derivative() must work with batched symmetric variables.
 
@@ -440,7 +458,7 @@ class TestBackwardComplex(BaseTest):
         # Minimize x such that x*I >= P
         prob = cp.Problem(cp.Minimize(x), [x * np.eye(n) >> P])
 
-        P_val = np.array([[1.0, 0.5j], [-0.5j, 2.0]])
+        P_val = np.array([[1.0, 0.5 + 0.5j], [0.5 - 0.5j, 2.0]])
         P.value = P_val
         prob.solve(requires_grad=True)
         max_eig = np.max(np.linalg.eigvalsh(P_val))
@@ -449,8 +467,9 @@ class TestBackwardComplex(BaseTest):
         x.gradient = 1.0
         prob.backward()
 
-        # Gradient should be Hermitian
-        self.assertTrue(np.allclose(P.gradient, P.gradient.conj().T))
+        # The gradient of a simple largest eigenvalue is its eigenprojector.
+        v = np.linalg.eigh(P_val)[1][:, -1]
+        np.testing.assert_allclose(P.gradient, np.outer(v, v.conj()), atol=1e-3)
 
     def test_forward_hermitian_delta(self) -> None:
         """Forward differentiation with Hermitian parameter delta."""
@@ -601,6 +620,14 @@ class TestBackwardDgp(BaseTest):
             diffcp  # for flake8
         except ModuleNotFoundError:
             self.skipTest("diffcp not installed.")
+
+    def test_symmetric_parameter_backward(self) -> None:
+        P = cp.Parameter((2, 2), pos=True, symmetric=True, value=np.array([[2., 1.], [1., 3.]]))
+        X = cp.Variable((2, 2), pos=True)
+        prob = cp.Problem(cp.Minimize(cp.sum(X)), [X >= P**2])
+        prob.solve(gp=True, requires_grad=True, eps=1e-10)
+        prob.backward()
+        np.testing.assert_allclose(P.gradient, 2 * P.value, atol=1e-6)
 
     def test_one_minus_analytic(self) -> None:
         # construct a problem with solution
