@@ -19,6 +19,7 @@ from typing import Any
 import numpy as np
 
 from cvxpy import problems
+from cvxpy.atoms.elementwise.ceil import ceil, floor
 from cvxpy.atoms.elementwise.maximum import maximum
 from cvxpy.atoms.elementwise.minimum import minimum
 from cvxpy.atoms.elementwise.power import Power, power
@@ -171,11 +172,15 @@ class Dqcp2Dcp(Canonicalization):
         p > 0, where the inverse below is exact for every value;
         otherwise the constraint is made lazy and lowered from the
         parameters' values at solve time. A vector bound on a scalar power
-        is reduced to its tightest entry.
+        is reduced to its tightest entry, so a parameterized vector bound
+        is always lazy.
+
+        The domain of z is kept separately from the value bound, so it is
+        not lost when the bound is redundant; see _domain_constraints.
         """
         p = expr.p.value
         if bound.parameters():
-            if p > 0 and bound.is_nonneg():
+            if p > 0 and bound.is_nonneg() and bound.is_scalar():
                 root = power(bound, 1 / p)
             else:
                 return [self._lazy_constraint(
@@ -206,12 +211,42 @@ class Dqcp2Dcp(Canonicalization):
                 constrs.append(z >= -root if w_upper else z <= -root)
             else:
                 constrs.append(z <= root if w_upper else z >= root)
-        if not nonpos_branch and not z.is_nonneg() and (
-                root is None or w_upper):
-            # domain z >= 0, unless z >= root >= 0 already implies it
-            constrs.append(z >= 0)
-        return [c for constr in constrs
-                for c in self._canonicalize_constraint(constr)]
+        domain = list(z.domain)
+        if not nonpos_branch and (root is None or w_upper):
+            # domain z >= 0, unless z >= root >= 0 already implies it. An
+            # integer-valued z is >= 0 exactly when it is > -1, written as
+            # z >= -1/2 so that ceil(x) >= 0 becomes x >= -1, the closure
+            # of x > -1, rather than x >= 0.
+            if isinstance(z, (ceil, floor)):
+                domain.append(z >= -0.5)
+            else:
+                domain.append(z >= 0)
+        lowered = [c for constr in constrs
+                   for c in self._canonicalize_constraint(constr)]
+        return lowered + self._domain_constraints(domain)
+
+    def _domain_constraints(self, constrs):
+        """Canonicalize domain constraints of an inner expression.
+
+        A constraint that holds for every value of its expression, given
+        the expression's sign, is skipped. A constraint that is not DQCP,
+        such as maximum(x, -x) >= 0, is also skipped, as before: its set
+        is not convex in general, so DQCP cannot represent it.
+        """
+        lowered = []
+        for constr in constrs:
+            if isinstance(constr, Inequality):
+                lhs, rhs = constr.args
+                if (lhs.is_constant() and not lhs.parameters()
+                        and rhs.is_nonneg() and np.all(lhs.value <= 0)):
+                    continue
+                if (rhs.is_constant() and not rhs.parameters()
+                        and lhs.is_nonpos() and np.all(rhs.value >= 0)):
+                    continue
+            if not constr.is_dqcp():
+                continue
+            lowered += self._canonicalize_constraint(constr)
+        return lowered
 
     def _lazy_constraint(self, make_constrs, bound):
         """Returns a lazy constraint that is lowered once bound has a value.

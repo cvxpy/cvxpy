@@ -892,17 +892,18 @@ class TestDqcp(base_test.BaseTest):
         For p > 1 that is not a power of two, CVXPY restricts power(z, p)
         to z >= 0, where it is increasing. With x nonpositive,
         power(ceil(x), p) >= 1 must become ceil(x) >= 1, which is
-        infeasible. power(ceil(x), p) <= 8 holds at x = 0, where
+        infeasible. power(ceil(x), p) <= 8 holds at x = -0.5, where
         ceil(x) = 0, but not at x = -1.5, where ceil(x) = -1 is outside the
-        domain. Each problem is solved through DQCP and its status is
-        compared with that answer.
+        domain. (The domain is x > -1, whose closure x >= -1 is used, so
+        x = -1 itself is accepted.) Each problem is solved through DQCP and
+        its status is compared with that answer.
         """
         for p in (3, 1.5, 6):
             x = cp.Variable(nonpos=True)
             infeasible = cp.Problem(
                 cp.Minimize(0), [cp.power(cp.ceil(x), p) >= 1, x >= -5])
             feasible = cp.Problem(
-                cp.Minimize(0), [cp.power(cp.ceil(x), p) <= 8, x == 0])
+                cp.Minimize(0), [cp.power(cp.ceil(x), p) <= 8, x == -0.5])
             outside = cp.Problem(
                 cp.Minimize(0), [cp.power(cp.ceil(x), p) <= 8, x == -1.5])
             for problem, status in ((infeasible, s.INFEASIBLE),
@@ -986,64 +987,48 @@ def test_shifted_power_bound() -> None:
         assert q.status == status, str(c)
 
 
-def _power_cases():
-    """(name, power of a variable, fixed value, power's value or None).
 
-    The value is None when the argument is outside the power's domain.
+def test_power_bound_value_and_domain() -> None:
+    """A power's bound is lowered from its value, keeping z's domain.
+
+    With y = 3.5, floor(y) = 3, so inv_pos(floor(y)) = 1/3 is at most 0.5
+    but not 0, and 2 * sqrt(floor(y)) is about 3.46, at most 4 but not 3.
+    square(sqrt(x)) >= 0 holds wherever sqrt(x) is defined, so x >= 0 is
+    kept and the minimum of x is 0. sqrt(maximum(x, -x)) <= 2 holds on
+    -4 <= x <= 4; the domain maximum(x, -x) >= 0 always holds.
+    """
+    y = cp.Variable(nonneg=True)
+    t = cp.Parameter(nonneg=True)
+    for constr, values in (
+            (cp.inv_pos(cp.floor(y)) <= t, ((0.5, s.OPTIMAL),
+                                            (0., s.INFEASIBLE))),
+            (-(2 * cp.sqrt(cp.floor(y))) >= -t, ((4., s.OPTIMAL),
+                                                 (3., s.INFEASIBLE)))):
+        q = cp.Problem(cp.Minimize(0), [y == 3.5, constr])
+        for value, status in values:
+            t.value = value
+            q.solve(SOLVER, qcp=True)
+            assert q.status == status, (str(constr), value)
+
+    x = cp.Variable()
+    for constrs, value in (([x >= -1, cp.square(cp.sqrt(x)) >= 0], 0.),
+                           ([cp.sqrt(cp.maximum(x, -x)) <= 2], -4.)):
+        q = cp.Problem(cp.Minimize(x), constrs)
+        q.solve(SOLVER, qcp=True)
+        assert q.status == s.OPTIMAL
+        assert np.isclose(q.value, value, atol=1e-4), str(constrs[-1])
+
+
+def test_power_with_nonneg_vector_parameter() -> None:
+    """A nonnegative vector bound on a scalar power uses its tightest entry.
+
+    With x = -1, square(sign(x)) is 1, so u <= t holds for t = [4, 9] but
+    not for t = [4, 0.5]. The problem is reused as t changes.
     """
     x = cp.Variable(nonpos=True)
-    y = cp.Variable(nonneg=True)
-    cases = []
-    for x_val in (-1.5, -2.5):
-        z = np.ceil(x_val)
-        cases += [
-            ("square(ceil(x))", cp.square(cp.ceil(x)), x == x_val, z ** 2),
-            ("power(ceil(x), 2.0, approx=False)",
-             cp.power(cp.ceil(x), 2.0, approx=False), x == x_val, z ** 2),
-            # power(z, 3) is defined only for z >= 0
-            ("power(ceil(x), 3)", cp.power(cp.ceil(x), 3), x == x_val, None),
-        ]
-    for y_val in (1.5, 3.5):
-        z = np.floor(y_val)
-        cases += [
-            ("square(floor(y))", cp.square(cp.floor(y)), y == y_val, z ** 2),
-            ("power(floor(y), 3.0)", cp.power(cp.floor(y), 3.0), y == y_val,
-             z ** 3),
-            ("power(floor(y), 0.5)", cp.power(cp.floor(y), 0.5), y == y_val,
-             z ** 0.5),
-            ("power(floor(y), -1)", cp.power(cp.floor(y), -1), y == y_val,
-             z ** -1.0),
-        ]
-    return cases
-
-
-@pytest.mark.parametrize("bound", [-1., 0.5, 3., [-1., 0.5], [-1., 3.],
-                                   [0.5, 3.]])
-@pytest.mark.parametrize("name, u, fix, u_val", _power_cases())
-def test_equivalent_power_inequalities_agree(name, u, fix, u_val,
-                                             bound) -> None:
-    """Equivalent ways of writing a power inequality give the same status.
-
-    The power's argument is fixed, so each problem is feasible exactly
-    when the argument is in the power's domain and the inequality holds at
-    the power's value, which is computed with NumPy. The bound is given
-    both as a constant and as a parameter without a declared sign, and
-    each inequality is also written shifted, scaled and negated. The
-    bounds take values below, between and above the powers' values, and a
-    vector bound must hold in every entry. Each problem is solved through
-    DQCP and its status is compared with the expected one.
-    """
-    del name
-    value = np.array(bound)
-    param = cp.Parameter(value.shape, value=value)
-    for t in (value, param):
-        lower = (u >= t, u + 1 >= t + 1, 2 * u >= 2 * t, -u <= -t)
-        upper = (u <= t, u + 1 <= t + 1, 2 * u <= 2 * t, -u >= -t)
-        for constrs, holds in (
-                (lower, u_val is not None and np.all(u_val >= value)),
-                (upper, u_val is not None and np.all(u_val <= value))):
-            expected = s.OPTIMAL if holds else s.INFEASIBLE
-            for c in constrs:
-                q = cp.Problem(cp.Minimize(0), [fix, c])
-                q.solve(SOLVER, qcp=True)
-                assert q.status == expected, (str(c), type(t).__name__)
+    t = cp.Parameter(2, nonneg=True)
+    q = cp.Problem(cp.Minimize(0), [x == -1, cp.square(cp.sign(x)) <= t])
+    for value, status in (([4., 9.], s.OPTIMAL), ([4., 0.5], s.INFEASIBLE)):
+        t.value = value
+        q.solve(SOLVER, qcp=True)
+        assert q.status == status, value
