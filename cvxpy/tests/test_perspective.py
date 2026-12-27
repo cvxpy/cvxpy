@@ -525,19 +525,33 @@ def test_s_eq_0():
 
 
 @pytest.mark.parametrize("kind", ["integer", "boolean"])
-def test_perspective_discrete_input(kind):
-    """Solve for a discrete x whose optimum is 1 and check that 4*abs(x/4 - 1) is 3."""
-    x = cp.Variable(**{kind: True})
-    s = cp.Variable(nonneg=True)
-    loss = cp.perspective(cp.abs(x - 1), s)
-    problem = cp.Problem(cp.Minimize(loss), [x >= 0, x <= 1, s == 4])
+@pytest.mark.parametrize("indexed", [False, True], ids=["scalar", "indexed_vector"])
+def test_perspective_discrete_input(kind, indexed):
+    """Check 4*abs(1/4 - 1) for a scalar or the first entry of a discrete vector.
 
+    A (1, 1) scale must not turn x[0] into a row containing both entries.
+    """
+    if indexed:
+        x = cp.Variable(2, **{kind: True})
+        s = cp.Variable((1, 1), nonneg=True)
+        loss = cp.perspective(cp.norm1(x[0] - 1), s)
+        constraints = [s == 4, x == [1, 0]]
+        expected_x = [1, 0]
+    else:
+        x = cp.Variable(**{kind: True})
+        s = cp.Variable(nonneg=True)
+        loss = cp.perspective(cp.abs(x - 1), s)
+        constraints = [x >= 0, x <= 1, s == 4]
+        expected_x = 1
+
+    problem = cp.Problem(cp.Minimize(loss), constraints)
     assert problem.solve(solver=cp.SCIPY) == pytest.approx(3)
     assert problem.status == cp.OPTIMAL
-    assert x.value == pytest.approx(1)
-    assert s.value == pytest.approx(4)
+    assert (loss <= 3).violation() == pytest.approx(0)
+    np.testing.assert_allclose(x.value, expected_x)
+    assert s.value.item() == pytest.approx(4)
     with pytest.raises(ValueError):
-        x.value = 0.25
+        x.value = np.full(x.shape, 0.25)
 
 
 def test_perspective_restores_values_on_error():
