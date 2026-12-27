@@ -249,6 +249,12 @@ class Dqcp2Dcp(Canonicalization):
         assert lhs.is_constant()
         if _needs_value(rhs, lhs):
             return [self._lazy_inverse(lambda c: c <= rhs, lhs)]
+        if (inverse.sign_dependent(rhs) and rhs.is_scalar()
+                and lhs.size > 1 and not lhs.parameters()):
+            # A scalar power is at least every entry of the bound exactly
+            # when it is at least the largest one; inverting the vector
+            # instead would let one negative entry hide the others.
+            lhs = Constant(np.max(lhs.value))
         if inverse.invertible(rhs):
             # Apply inverse to both sides of constraint.
             lhs = inverse.inverse(rhs)(lhs)

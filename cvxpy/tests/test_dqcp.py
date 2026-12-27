@@ -907,32 +907,6 @@ class TestDqcp(base_test.BaseTest):
                     problem.solve(SOLVER, qcp=True)
                     self.assertEqual(problem.status, status)
 
-    def test_power_inverse_with_unsigned_parameter(self) -> None:
-        """A power bounded by a parameter of unknown sign uses its value.
-
-        The inverse of a power depends on the sign of the bound, which a
-        parameter without a declared sign only has at solve time. With
-        x = -1.5, square(ceil(x)) is 1; with y = 1.5, power(floor(y), 3)
-        is 1. Each bound is solved for several parameter values, and the
-        status is compared with whether 1 <= t (or 1 >= t) holds.
-        """
-        x = cp.Variable(nonpos=True)
-        y = cp.Variable(nonneg=True)
-        t = cp.Parameter()
-        exprs = [(cp.square(cp.ceil(x)), x == -1.5),
-                 (cp.power(cp.floor(y), 3), y == 1.5)]
-        for expr, fix in exprs:
-            for value in (4.0, 0.5, 0.0, -1.0):
-                t.value = value
-                for bound, holds in ((expr <= t, 1 <= value),
-                                     (expr >= t, 1 >= value)):
-                    with self.subTest(bound=str(bound), t=value):
-                        problem = cp.Problem(cp.Minimize(0), [fix, bound])
-                        problem.solve(SOLVER, qcp=True)
-                        self.assertEqual(
-                            problem.status,
-                            s.OPTIMAL if holds else s.INFEASIBLE)
-
     def test_power_objective_with_unsigned_bisection_parameter(self) -> None:
         """A power is inverted when the bisection parameter's sign is unknown.
 
@@ -947,3 +921,39 @@ class TestDqcp(base_test.BaseTest):
         problem.solve(SOLVER, qcp=True)
         self.assertEqual(problem.status, s.OPTIMAL)
         self.assertAlmostEqual(problem.value, 0.0, places=3)
+
+
+@pytest.mark.parametrize("values", [
+    (4., 0.5, 0., -1.),
+    ([-1., 4.], [-1., 0.5], [-1., 4.]),
+])
+def test_power_inverse_with_unsigned_parameter(values) -> None:
+    """A power bounded by a bound of unknown sign uses the bound's value.
+
+    The inverse of a power depends on the sign of the bound, which a
+    parameter without a declared sign only has at solve time. With
+    x = -1.5, square(ceil(x)) is 1; with y = 1.5, power(floor(y), 3) is 1.
+    Each problem is reused as the parameter changes, and the same bounds
+    are also given as constants. The status is compared with whether every
+    entry satisfies 1 <= t (or 1 >= t), so a vector bound with a negative
+    entry must not hide its other entries.
+    """
+    x = cp.Variable(nonpos=True)
+    y = cp.Variable(nonneg=True)
+    t = cp.Parameter(np.shape(values[0]))
+    for u, fix in ((cp.square(cp.ceil(x)), x == -1.5),
+                   (cp.power(cp.floor(y), 3), y == 1.5)):
+        upper = cp.Problem(cp.Minimize(0), [fix, u <= t])
+        lower = cp.Problem(cp.Minimize(0), [fix, u >= t])
+        for value in values:
+            t.value = value
+            const = np.array(value)
+            for p, holds in (
+                    (upper, np.all(1 <= const)),
+                    (lower, np.all(1 >= const)),
+                    (cp.Problem(cp.Minimize(0), [fix, u <= const]),
+                     np.all(1 <= const)),
+                    (cp.Problem(cp.Minimize(0), [fix, u >= const]),
+                     np.all(1 >= const))):
+                p.solve(SOLVER, qcp=True)
+                assert p.status == (s.OPTIMAL if holds else s.INFEASIBLE)
