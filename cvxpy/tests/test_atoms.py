@@ -3871,3 +3871,28 @@ def test_tv_rejects_mismatched_channels(shape) -> None:
     """Matrices of different shapes raise an error, even with equal numbers of differences."""
     with pytest.raises(ValueError, match="same shape"):
         cp.tv(np.zeros((1, 5)), np.zeros(shape))
+
+
+@pytest.mark.parametrize("row", [False, True])
+@pytest.mark.parametrize("n", [2, 3])
+def test_complex_tv_support(row, n) -> None:
+    """Linearizing the tv of a complex row or column gives a lower bound."""
+    x = cp.Variable(2, value=[0., 1.])
+    z = cp.vstack([0., cp.sum(x), 0.]) + 1j * np.arange(3.)[:, None]
+    z = z[:n, :]
+    f = cp.tv(z.T if row else z)
+    line = cp.real(cp.linearize(f))
+    x.value = [0., 2.]
+    np.testing.assert_allclose(f.value, (n - 1) * np.sqrt(5))
+    assert line.value.item() <= f.value
+
+
+def test_complex_tv_support_imaginary() -> None:
+    """The lower bound also holds when the variable is in the imaginary part."""
+    x = cp.Variable(2, value=[0., 1.])
+    f = cp.tv(cp.hstack([0., 1. + 1j * cp.sum(x)]))
+    line = cp.real(cp.linearize(f))
+    x.value = [0., 2.]
+    np.testing.assert_allclose(f.value, np.sqrt(5))
+    np.testing.assert_allclose(line.value, 1.5 * np.sqrt(2))
+    assert line.value.item() <= f.value
