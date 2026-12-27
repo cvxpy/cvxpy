@@ -205,6 +205,9 @@ def quad_canon(expr,
         elif expr.args[1].is_nsd():
             matrix = nsd_wrap(matrix)
 
+    if matrix is None:
+        matrix, _ = _complete_complex_pair(None, imag_args[1])
+
     return expr.copy([vec, matrix]), None
 
 

@@ -628,6 +628,15 @@ class TestComplex(BaseTest):
                 reduced, _ = Complex2Real().apply(problem)
                 self.assertTrue(reduced.is_dcp())
 
+            zero = 1j * cp.Constant(np.zeros((2, 2)))
+            x.value = [1, 2]
+            for v in (x, 1j * x):
+                with self.subTest(wrap=wrap, imag=v.is_imag()):
+                    problem = cp.Problem(objective(cp.quad_form(v, wrap(zero))))
+                    reduced, _ = Complex2Real().apply(problem)
+                    self.assertTrue(reduced.is_dcp())
+                    self.assertEqual(reduced.objective.value, 0)
+
     def test_partial_trace_psd_wrap(self) -> None:
         """Tracing out I/2 recovers P, whose real quadratic has minimum 1."""
         P = np.array([[2, 1j], [-1j, 2]])
