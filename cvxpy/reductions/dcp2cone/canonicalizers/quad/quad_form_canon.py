@@ -20,7 +20,7 @@ from cvxpy.utilities.solver_context import SolverInfo
 
 
 def quad_form_canon(expr, args, solver_context: SolverInfo | None = None):
-    affine_expr = expr.args[0]
+    affine_expr = args[0]
     P = expr.args[1]
     # The SymbolicQuadForm argument must remain a true Variable through
     # CvxAttr2Constr; variables with dim-reducing attributes (symmetric,

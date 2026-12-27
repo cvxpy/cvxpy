@@ -351,6 +351,23 @@ class TestNonOptimal(BaseTest):
         assert "indefinite" in str(exc_info.value)
         assert "PSD" in str(exc_info.value)
 
+    def test_quad_form_cumsum(self) -> None:
+        """Solve with cumulative sums: fixing the final sum leaves the first free to vanish."""
+        x = cp.Variable(2)
+        objective = cp.quad_form(cp.cumsum(x), np.eye(2))
+        prob = cp.Problem(cp.Minimize(objective), [cp.sum(x) == 1])
+        prob.solve(solver=cp.CLARABEL, canon_backend="DIFFENGINE")
+        assert_allclose(x.value, [0, 1], atol=1e-6)
+
+    def test_quad_form_square(self) -> None:
+        """Minimizing x[0]**4 + 8*x[1]**4 on the simplex requires x[0] = 2*x[1]."""
+        x = cp.Variable(2)
+        objective = cp.quad_form(cp.square(x), np.diag([1.0, 8.0]))
+        prob = cp.Problem(cp.Minimize(objective), [cp.sum(x) == 1, x >= 0])
+        prob.solve(solver=cp.CLARABEL, canon_backend="DIFFENGINE")
+        assert_allclose(x.value, [2 / 3, 1 / 3], atol=1e-4)
+        assert_allclose(prob.value, 8 / 27, atol=1e-6)
+
     def test_quad_form_monotonicity_in_x(self) -> None:
         """Test DCP compositions requiring correct quad_form monotonicity in x."""
         P = np.array([[2.0, 0.5], [0.5, 1.0]])
