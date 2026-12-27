@@ -21,11 +21,12 @@ import cvxpy.lin_ops.lin_op as lo
 import cvxpy.lin_ops.lin_utils as lu
 import cvxpy.utilities as u
 from cvxpy.atoms.affine.affine_atom import AffAtom
+from cvxpy.atoms.affine.binary_operators import ProductLike
 from cvxpy.constraints.constraint import Constraint
 from cvxpy.expressions.constants.parameter import is_param_affine, is_param_free
 
 
-class kron(AffAtom):
+class kron(ProductLike):
     """Kronecker product.
     """
     # TODO(akshayka): make DGP-compatible
@@ -68,11 +69,6 @@ class kron(AffAtom):
         """Is the atom concave?
         """
         return self.is_atom_convex()
-
-    def sign_from_args(self) -> tuple[bool, bool]:
-        """Same as times.
-        """
-        return u.sign.mul_sign(self.args[0], self.args[1])
 
     def is_incr(self, idx) -> bool:
         """Is the composition non-decreasing in argument idx?

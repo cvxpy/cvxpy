@@ -45,7 +45,24 @@ def _as_sparse_array(value):
     return value
 
 
-class BinaryOperator(AffAtom):
+class ProductLike(AffAtom):
+    """Two-argument atoms with the sign and complex rules of multiplication."""
+
+    def sign_from_args(self) -> tuple[bool, bool]:
+        return u.sign.mul_sign(self.args[0], self.args[1])
+
+    def is_imag(self) -> bool:
+        left, right = self.args
+        return ((left.is_imag() and right.is_real()) or
+                (left.is_real() and right.is_imag()))
+
+    def is_complex(self) -> bool:
+        left, right = self.args
+        return ((left.is_complex() or right.is_complex()) and
+                not (left.is_imag() and right.is_imag()))
+
+
+class BinaryOperator(ProductLike):
     """
     Base class for expressions involving binary operators. (other than addition)
 
@@ -94,23 +111,6 @@ class BinaryOperator(AffAtom):
         """Applies the binary operator to the values.
         """
         return reduce(self.OP_FUNC, values)
-
-    def sign_from_args(self) -> tuple[bool, bool]:
-        """Default to rules for times.
-        """
-        return u.sign.mul_sign(self.args[0], self.args[1])
-
-    def is_imag(self) -> bool:
-        """Is the expression imaginary?
-        """
-        return (self.args[0].is_imag() and self.args[1].is_real()) or \
-            (self.args[0].is_real() and self.args[1].is_imag())
-
-    def is_complex(self) -> bool:
-        """Is the expression complex valued?
-        """
-        return (self.args[0].is_complex() or self.args[1].is_complex()) and \
-            not (self.args[0].is_imag() and self.args[1].is_imag())
 
     def bounds_from_args(self) -> tuple[np.ndarray, np.ndarray]:
         """Returns bounds for elementwise multiplication based on argument bounds."""
