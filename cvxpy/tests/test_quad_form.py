@@ -366,7 +366,7 @@ class TestNonOptimal(BaseTest):
         prob = cp.Problem(cp.Minimize(objective), [cp.sum(x) == 1, x >= 0])
         prob.solve(solver=cp.CLARABEL, canon_backend="DIFFENGINE")
         assert_allclose(x.value, [2 / 3, 1 / 3], atol=1e-4)
-        assert_allclose(prob.value, 8 / 27, atol=1e-6)
+        assert_allclose([prob.solution.opt_val, prob.value], 8 / 27, atol=1e-6)
 
     def test_quad_form_monotonicity_in_x(self) -> None:
         """Test DCP compositions requiring correct quad_form monotonicity in x."""
