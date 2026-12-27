@@ -35,7 +35,7 @@ from cvxpy.atoms.affine.unary_operators import NegExpression
 from cvxpy.atoms.affine.vstack import Vstack
 from cvxpy.atoms.affine.concatenate import Concatenate
 from cvxpy.atoms.affine.upper_tri import vec_to_upper_tri
-from cvxpy.atoms.affine.wraps import hermitian_wrap, skew_symmetric_wrap
+from cvxpy.atoms.affine.wraps import hermitian_wrap, nsd_wrap, psd_wrap, skew_symmetric_wrap
 from cvxpy.atoms.norm_nuc import normNuc
 from cvxpy.constraints import (PSD, SOC, Equality, Inequality,
                                OpRelEntrConeQuad, Zero,)
@@ -94,6 +94,8 @@ CANON_METHODS = {
     imag: imag_canon,
     real: real_canon,
     hermitian_wrap: hermitian_wrap_canon,
+    psd_wrap: hermitian_wrap_canon,
+    nsd_wrap: hermitian_wrap_canon,
     Variable: variable_canon,
     Constant: constant_canon,
     Parameter: param_canon,

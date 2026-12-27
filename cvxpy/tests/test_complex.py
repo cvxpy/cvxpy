@@ -607,6 +607,36 @@ class TestComplex(BaseTest):
 
         assert not problem.is_dcp()
 
+    def test_complex_assume_psd(self) -> None:
+        """Solve for the complex weights to check that the imaginary part survives."""
+        P = np.array([[3, 1 + 1j], [1 - 1j, 2]])
+        x = cp.Variable(2, complex=True)
+        risk = cp.quad_form(x, P, assume_PSD=True)
+        problem = cp.Problem(cp.Minimize(risk), [cp.sum(x) == 1])
+        problem.solve(solver=cp.CLARABEL)
+        self.assertAlmostEqual(problem.value, 4 / 3)
+        np.testing.assert_allclose(x.value, np.array([1 - 1j, 2 + 1j]) / 3, atol=1e-6)
+
+    def test_semidefinite_wrap_real_part(self) -> None:
+        """For real weights, the reduced quadratic must retain the parameter's curvature."""
+        P = cp.Parameter((2, 2), hermitian=True)
+        x = cp.Variable(2)
+        for wrap, objective in [(cp.psd_wrap, cp.Minimize),
+                                (cp.atoms.affine.wraps.nsd_wrap, cp.Maximize)]:
+            with self.subTest(wrap=wrap):
+                problem = cp.Problem(objective(cp.quad_form(x, wrap(P))))
+                reduced, _ = Complex2Real().apply(problem)
+                self.assertTrue(reduced.is_dcp())
+
+    def test_partial_trace_psd_wrap(self) -> None:
+        """Tracing out I/2 recovers P, whose real quadratic has minimum 1."""
+        P = np.array([[2, 1j], [-1j, 2]])
+        reduced = cp.partial_trace(np.kron(np.eye(2) / 2, P), (2, 2))
+        x = cp.Variable(2)
+        problem = cp.Problem(cp.Minimize(cp.quad_form(x, reduced)), [cp.sum(x) == 1])
+        problem.solve(solver=cp.CLARABEL)
+        self.assertAlmostEqual(problem.value, 1)
+
     def test_quad_form(self) -> None:
         """Test quad_form atom.
         """

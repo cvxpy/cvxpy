@@ -17,7 +17,7 @@ limitations under the License.
 import numpy as np
 
 from cvxpy.atoms.affine.binary_operators import multiply
-from cvxpy.atoms.affine.wraps import skew_symmetric_wrap, symmetric_wrap
+from cvxpy.atoms.affine.wraps import nsd_wrap, psd_wrap, skew_symmetric_wrap, symmetric_wrap
 from cvxpy.expressions.constants import Constant
 
 
@@ -61,10 +61,13 @@ def hermitian_wrap_canon(expr, real_args, imag_args, real2imag):
     else:
         # This is a weird code path to hit.
         imag_arg = None
-    if real_args[0] is not None:
-        real_arg = symmetric_wrap(real_args[0])
-    else:
+    if real_args[0] is None:
         real_arg = None
+    elif isinstance(expr, (psd_wrap, nsd_wrap)):
+        # The real part of a Hermitian matrix retains its semidefinite sign.
+        real_arg = expr.copy(real_args)
+    else:
+        real_arg = symmetric_wrap(real_args[0])
     return real_arg, imag_arg
 
 
