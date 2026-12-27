@@ -447,6 +447,35 @@ class TestDqcp(base_test.BaseTest):
         problem.solve(SOLVER, qcp=True)
         self.assertIn(problem.status, (s.INFEASIBLE, s.INFEASIBLE_INACCURATE))
 
+    def test_constraint_against_literal_zero(self) -> None:
+        # A non-DCP side compared with a literal 0 used to recurse forever
+        # while canonicalizing.
+        x = cp.Variable()
+        y = cp.Variable(pos=True)
+        v = cp.Variable(3)
+
+        problem = cp.Problem(cp.Minimize(cp.square(x - 3)), [cp.ceil(x) <= 0])
+        problem.solve(SOLVER, qcp=True)
+        self.assertEqual(problem.status, s.OPTIMAL)
+        self.assertAlmostEqual(x.value, 0.0, places=3)
+
+        problem = cp.Problem(cp.Minimize(cp.square(x + 3)), [0 <= cp.ceil(x)])
+        problem.solve(SOLVER, qcp=True)
+        self.assertEqual(problem.status, s.OPTIMAL)
+        self.assertAlmostEqual(x.value, 0.0, places=3)
+
+        problem = cp.Problem(cp.Minimize(cp.square(x - 3)),
+                             [x / y <= 0, y <= 2])
+        problem.solve(SOLVER, qcp=True)
+        self.assertEqual(problem.status, s.OPTIMAL)
+        self.assertAlmostEqual(x.value, 0.0, places=3)
+
+        problem = cp.Problem(cp.Minimize(cp.sum_squares(v - 1)),
+                             [cp.length(v) <= 0])
+        problem.solve(SOLVER, qcp=True)
+        self.assertEqual(problem.status, s.OPTIMAL)
+        np.testing.assert_allclose(v.value, np.zeros(3), atol=1e-3)
+
     def test_sign(self) -> None:
         x = cp.Variable()
         problem = cp.Problem(cp.Minimize(cp.sign(x)), [-2 <= x, x <= -0.5])
