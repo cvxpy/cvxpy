@@ -14,6 +14,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 """
 
+import numbers
+
 import numpy as np
 import scipy.sparse as sp
 
@@ -29,6 +31,17 @@ class cummax(AxisAtom):
 
     def __init__(self, x, axis: int = 0) -> None:
         super(cummax, self).__init__(x, axis=axis)
+
+    def validate_arguments(self) -> None:
+        """Checks that the axis is a single axis.
+        """
+        if self.axis is None or (
+            not isinstance(self.axis, numbers.Integral) and len(self.axis) != 1
+        ):
+            raise ValueError(
+                f"cummax takes a single integer axis, got axis={self.axis!r}."
+            )
+        super(cummax, self).validate_arguments()
 
     @Atom.numpy_numeric
     def numeric(self, values):

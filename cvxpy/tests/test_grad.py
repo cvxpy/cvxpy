@@ -1046,6 +1046,28 @@ class TestSpecialCases:
             grad = cp.cummax(X, axis=axis).grad[X].toarray()
             np.testing.assert_array_equal(grad, expected[axis])
 
+    def test_cummax_grad_ties(self):
+        """With tied entries, cummax's gradient still picks one input per output.
+
+        For a constant vector every entry is a running maximum, and the
+        gradient credits each output to its own entry, giving the identity.
+        For [2, 1, 2] the second output is still the first input, and the
+        tie at the third entry goes to that entry. Each column has a single 1.
+        """
+        x = cp.Variable(3)
+        x.value = np.array([1.0, 1.0, 1.0])
+        np.testing.assert_array_equal(cp.cummax(x).grad[x].toarray(), np.eye(3))
+
+        x.value = np.array([2.0, 1.0, 2.0])
+        expected = np.array([
+            [1, 1, 0],
+            [0, 0, 0],
+            [0, 0, 1],
+        ])
+        grad = cp.cummax(x).grad[x].toarray()
+        np.testing.assert_array_equal(grad, expected)
+        np.testing.assert_array_equal(grad.sum(axis=0), np.ones(3))
+
     def test_grad_undefined_atoms(self):
         """Atoms with undefined gradients should return None per variable, not crash."""
         from cvxpy.atoms.sign import sign
