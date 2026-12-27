@@ -3851,3 +3851,23 @@ def test_geo_mean_rejects_invalid_weights(approx, weights) -> None:
     """Check that constructing either mean rejects negative and all-zero weights."""
     with pytest.raises(ValueError, match="powers must be nonnegative and not all zero"):
         cp.geo_mean(cp.Variable(3), weights, approx=approx)
+
+
+@pytest.mark.parametrize("shape", [(1, 4), (4, 1)], ids=["row", "column"])
+def test_tv_single_channel_qp(shape) -> None:
+    """The tv of one row or column is a QP, like the tv of a vector.
+
+    The optimum is x == 2, so the objective is 1 + 1 + 4 + 4 = 10.
+    """
+    x = cp.Variable(shape)
+    v = np.array([1., 3., 0., 4.]).reshape(shape)
+    prob = cp.Problem(cp.Minimize(cp.sum_squares(x - v) + 5 * cp.tv(x)))
+    assert prob.is_qp()
+    assert prob.solve(solver=cp.OSQP) == pytest.approx(10, abs=1e-4)
+
+
+@pytest.mark.parametrize("shape", [(2, 3), (5, 1), (5,)], ids=["equal_edges", "column", "vector"])
+def test_tv_rejects_mismatched_channels(shape) -> None:
+    """Matrices of different shapes raise an error, even with equal numbers of differences."""
+    with pytest.raises(ValueError, match="same shape"):
+        cp.tv(np.zeros((1, 5)), np.zeros(shape))
