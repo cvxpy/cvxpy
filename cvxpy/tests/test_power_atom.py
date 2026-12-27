@@ -64,6 +64,14 @@ class TestPowerAtom(BaseTest):
         self.assertEqual(soc, 0)
         self.assertGreater(p3d, 0)
 
+    def test_approx_power_domain(self) -> None:
+        """Minimizing under unit power bounds stops at zero for 4/3 but allows -1 for 4."""
+        x = cp.Variable(2)
+        prob = cp.Problem(cp.Minimize(cp.sum(x)), [x[0]**(4/3) <= 1, x[1]**4 <= 1])
+        prob.solve(solver=cp.CLARABEL)
+        self.assertEqual(prob.status, cp.OPTIMAL)
+        self.assertItemsAlmostEqual(x.value, [0, -1], places=5)
+
     def test_approx_and_exact_agree(self) -> None:
         """Approx and exact power cones give the same answer for all p ranges."""
         # p < 0 (low), 0 < p < 1 (mid), p > 1 non-integer (high), p > 1 even integer
