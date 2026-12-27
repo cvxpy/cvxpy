@@ -886,13 +886,15 @@ class TestDqcp(base_test.BaseTest):
                     self.assertAlmostEqual(problem.value, value, places=3)
 
     def test_increasing_power_of_nonpos_arg(self) -> None:
-        """A power that is increasing in its argument keeps the positive root.
+        """A power that is increasing in its argument keeps the positive root
+        and its domain.
 
         For p > 1 that is not a power of two, CVXPY restricts power(z, p)
         to z >= 0, where it is increasing. With x nonpositive,
         power(ceil(x), p) >= 1 must become ceil(x) >= 1, which is
-        infeasible, and power(ceil(x), p) <= 8 holds at x = -0.5, where
-        ceil(x) = 0. Each problem is solved through DQCP and its status is
+        infeasible. power(ceil(x), p) <= 8 holds at x = 0, where
+        ceil(x) = 0, but not at x = -1.5, where ceil(x) = -1 is outside the
+        domain. Each problem is solved through DQCP and its status is
         compared with that answer.
         """
         for p in (3, 1.5, 6):
@@ -900,9 +902,12 @@ class TestDqcp(base_test.BaseTest):
             infeasible = cp.Problem(
                 cp.Minimize(0), [cp.power(cp.ceil(x), p) >= 1, x >= -5])
             feasible = cp.Problem(
-                cp.Minimize(0), [cp.power(cp.ceil(x), p) <= 8, x == -0.5])
+                cp.Minimize(0), [cp.power(cp.ceil(x), p) <= 8, x == 0])
+            outside = cp.Problem(
+                cp.Minimize(0), [cp.power(cp.ceil(x), p) <= 8, x == -1.5])
             for problem, status in ((infeasible, s.INFEASIBLE),
-                                    (feasible, s.OPTIMAL)):
+                                    (feasible, s.OPTIMAL),
+                                    (outside, s.INFEASIBLE)):
                 with self.subTest(p=p, problem=str(problem)):
                     problem.solve(SOLVER, qcp=True)
                     self.assertEqual(problem.status, status)
@@ -962,3 +967,83 @@ def test_power_inverse_with_unsigned_parameter(values) -> None:
                      np.all(1 >= const))):
                 p.solve(SOLVER, qcp=True)
                 assert p.status == (s.OPTIMAL if holds else s.INFEASIBLE)
+
+
+def test_shifted_power_bound() -> None:
+    """Adding 1 to both sides of a power inequality keeps its status.
+
+    With x = -1 and y = 1, u = (x / y) ** 2 is 1, so u >= 3 and u + 1 >= 4
+    fail and u <= 3 and u + 1 <= 4 hold. Inverting the addition leaves the
+    bound 4 - 1, whose sign is unknown but whose value is 3. Each problem
+    is solved through DQCP and its status is compared with that answer.
+    """
+    x, y = cp.Variable(nonpos=True), cp.Variable(pos=True)
+    u = cp.square(x / y)
+    for c, status in ((u >= 3, s.INFEASIBLE), (u + 1 >= 4, s.INFEASIBLE),
+                      (u <= 3, s.OPTIMAL), (u + 1 <= 4, s.OPTIMAL)):
+        q = cp.Problem(cp.Minimize(0), [x == -1, y == 1, c])
+        q.solve(solver=SOLVER, qcp=True)
+        assert q.status == status, str(c)
+
+
+def _power_cases():
+    """(name, power of a variable, fixed value, power's value or None).
+
+    The value is None when the argument is outside the power's domain.
+    """
+    x = cp.Variable(nonpos=True)
+    y = cp.Variable(nonneg=True)
+    cases = []
+    for x_val in (-1.5, -2.5):
+        z = np.ceil(x_val)
+        cases += [
+            ("square(ceil(x))", cp.square(cp.ceil(x)), x == x_val, z ** 2),
+            ("power(ceil(x), 2.0, approx=False)",
+             cp.power(cp.ceil(x), 2.0, approx=False), x == x_val, z ** 2),
+            # power(z, 3) is defined only for z >= 0
+            ("power(ceil(x), 3)", cp.power(cp.ceil(x), 3), x == x_val, None),
+        ]
+    for y_val in (1.5, 3.5):
+        z = np.floor(y_val)
+        cases += [
+            ("square(floor(y))", cp.square(cp.floor(y)), y == y_val, z ** 2),
+            ("power(floor(y), 3.0)", cp.power(cp.floor(y), 3.0), y == y_val,
+             z ** 3),
+            ("power(floor(y), 0.5)", cp.power(cp.floor(y), 0.5), y == y_val,
+             z ** 0.5),
+            ("power(floor(y), -1)", cp.power(cp.floor(y), -1), y == y_val,
+             z ** -1.0),
+        ]
+    return cases
+
+
+@pytest.mark.parametrize("bound", [-1., 0.5, 3., [-1., 0.5], [-1., 3.],
+                                   [0.5, 3.]])
+@pytest.mark.parametrize("name, u, fix, u_val", _power_cases())
+def test_equivalent_power_inequalities_agree(name, u, fix, u_val,
+                                             bound) -> None:
+    """Equivalent ways of writing a power inequality give the same status.
+
+    The power's argument is fixed, so each problem is feasible exactly
+    when the argument is in the power's domain and the inequality holds at
+    the power's value, which is computed with NumPy. The bound is given
+    both as a constant and as a parameter without a declared sign, and
+    each inequality is also written shifted, scaled and negated. The
+    bounds take values below, between and above the powers' values, and a
+    vector bound must hold in every entry. Each problem is solved through
+    DQCP and its status is compared with the expected one.
+    """
+    del name
+    value = np.array(bound)
+    param = cp.Parameter(value.shape, value=value)
+    for t in (value, param):
+        lower = (u >= t, u + 1 >= t + 1, 2 * u >= 2 * t, -u <= -t)
+        upper = (u <= t, u + 1 <= t + 1, 2 * u <= 2 * t, -u >= -t)
+        for constrs, holds in (
+                (lower, u_val is not None and np.all(u_val >= value)),
+                (upper, u_val is not None and np.all(u_val <= value))):
+            expected = s.OPTIMAL if holds else s.INFEASIBLE
+            for c in constrs:
+                q = cp.Problem(cp.Minimize(0), [fix, c])
+                q.solve(SOLVER, qcp=True)
+                assert q.status == expected, (str(c), type(t).__name__)

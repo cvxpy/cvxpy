@@ -21,6 +21,7 @@ import numpy as np
 from cvxpy import problems
 from cvxpy.atoms.elementwise.maximum import maximum
 from cvxpy.atoms.elementwise.minimum import minimum
+from cvxpy.atoms.elementwise.power import Power, power
 from cvxpy.atoms.max import max as max_atom
 from cvxpy.atoms.min import min as min_atom
 from cvxpy.constraints import Inequality
@@ -62,16 +63,9 @@ def _get_lazy_and_real_constraints(constraints):
     return lazy_constraints, real_constraints
 
 
-def _needs_value(atom, bound) -> bool:
-    """Whether inverting atom needs the value of a parameterized bound.
-
-    Some inverses depend on the sign of the bound. When the bound
-    contains parameters and is not known to be nonnegative, its sign is
-    only known once the parameters have values, so the constraint is
-    made lazy.
-    """
-    return (inverse.invertible(atom) and inverse.sign_dependent(atom)
-            and bool(bound.parameters()) and not bound.is_nonneg())
+def _is_power(expr) -> bool:
+    """Whether expr is a power that DQCP inverts with _canonicalize_power."""
+    return isinstance(expr, Power) and expr.p.value != 1
 
 
 class Dqcp2Dcp(Canonicalization):
@@ -156,18 +150,79 @@ class Dqcp2Dcp(Canonicalization):
             constrs += c
         return canon_args, constrs
 
-    def _lazy_inverse(self, make_constr, bound):
-        """Returns a lazy constraint that inverts once bound has a value.
+    def _canonicalize_power(self, expr, bound, upper):
+        """Canonicalize expr <= bound (upper) or bound <= expr (not upper).
 
-        make_constr builds the constraint from a bound; when the lazy
-        constraint is evaluated, it receives the bound's current value as
-        a constant, whose sign is known.
+        expr is a power z**p with p != 1. Every inequality between a power
+        and a bound is lowered here, including those reached by inverting
+        affine atoms such as a * z**p + b, which leave a constant
+        expression as the bound.
+
+        DQCP only reaches this with a scalar power that is monotone in z,
+        so z lies on one branch: z >= 0, or z <= 0 when p is a power of
+        two and z is nonpositive. Writing w = |z| on that branch, w**p is
+        increasing in w for p > 0 and decreasing for p < 0, it is
+        nonnegative, and w >= 0 is the power's domain.
+
+        The inverse depends on the bound's value, not just its sign:
+        a negative bound makes a lower bound redundant and an upper bound
+        infeasible. The value of a parameter-free bound is used directly.
+        A parameterized bound is used as is when it is nonnegative and
+        p > 0, where the inverse below is exact for every value;
+        otherwise the constraint is made lazy and lowered from the
+        parameters' values at solve time. A vector bound on a scalar power
+        is reduced to its tightest entry.
+        """
+        p = expr.p.value
+        if bound.parameters():
+            if p > 0 and bound.is_nonneg():
+                root = power(bound, 1 / p)
+            else:
+                return [self._lazy_constraint(
+                    lambda: self._canonicalize_power(
+                        expr, Constant(bound.value), upper),
+                    bound)]
+        else:
+            value = np.asarray(bound.value, dtype=float)
+            value = value.min() if upper else value.max()
+            if upper and (value < 0 or (p < 0 and value <= 0)):
+                # w**p is nonnegative, and positive when p < 0
+                return [False]
+            if not upper and value <= 0:
+                # every point of the domain satisfies the bound
+                root = None
+            else:
+                root = Constant(value ** (1 / p))
+
+        z = expr.args[0]
+        nonpos_branch = p > 1 and expr.is_decr(0) and not expr.is_incr(0)
+        # w = |z| on the branch; the root bounds w from above when the power
+        # is increasing and bounds expr from above, or when it is decreasing
+        # and bounds expr from below
+        w_upper = upper == (p > 0)
+        constrs = []
+        if root is not None:
+            if nonpos_branch:
+                constrs.append(z >= -root if w_upper else z <= -root)
+            else:
+                constrs.append(z <= root if w_upper else z >= root)
+        if not nonpos_branch and not z.is_nonneg() and (
+                root is None or w_upper):
+            # domain z >= 0, unless z >= root >= 0 already implies it
+            constrs.append(z >= 0)
+        return [c for constr in constrs
+                for c in self._canonicalize_constraint(constr)]
+
+    def _lazy_constraint(self, make_constrs, bound):
+        """Returns a lazy constraint that is lowered once bound has a value.
+
+        make_constrs returns the lowered constraints, using bound's value
+        at the time it is called.
         """
         def lazy_constr():
             if bound.value is None:
                 return False
-            return self._canonicalize_constraint(
-                make_constr(Constant(bound.value)))
+            return make_constrs()
         return lazy_constr
 
     def _canonicalize_constraint(self, constr):
@@ -223,8 +278,8 @@ class Dqcp2Dcp(Canonicalization):
         if lhs.is_quasiconvex() and not lhs.is_convex():
             # quasiconvex <= constant
             assert rhs.is_constant(), rhs
-            if _needs_value(lhs, rhs):
-                return [self._lazy_inverse(lambda c: lhs <= c, rhs)]
+            if _is_power(lhs):
+                return self._canonicalize_power(lhs, rhs, upper=True)
             if inverse.invertible(lhs):
                 # Apply inverse to both sides of constraint.
                 rhs = inverse.inverse(lhs)(rhs)
@@ -247,14 +302,8 @@ class Dqcp2Dcp(Canonicalization):
         # constant <= quasiconcave
         assert rhs.is_quasiconcave()
         assert lhs.is_constant()
-        if _needs_value(rhs, lhs):
-            return [self._lazy_inverse(lambda c: c <= rhs, lhs)]
-        if (inverse.sign_dependent(rhs) and rhs.is_scalar()
-                and lhs.size > 1 and not lhs.parameters()):
-            # A scalar power is at least every entry of the bound exactly
-            # when it is at least the largest one; inverting the vector
-            # instead would let one negative entry hide the others.
-            lhs = Constant(np.max(lhs.value))
+        if _is_power(rhs):
+            return self._canonicalize_power(rhs, lhs, upper=False)
         if inverse.invertible(rhs):
             # Apply inverse to both sides of constraint.
             lhs = inverse.inverse(rhs)(lhs)
