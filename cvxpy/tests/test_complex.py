@@ -637,6 +637,56 @@ class TestComplex(BaseTest):
                     self.assertTrue(reduced.is_dcp())
                     self.assertEqual(reduced.objective.value, 0)
 
+    def test_quad_form_small_real_part(self) -> None:
+        """Real parts below the tolerance of is_imag() must survive scaling inside P.
+
+        P equals diag(1, 4) (plus 3I for the shifted case) but is built from a constant
+        that is_imag() classifies as imaginary. The reduced quadratic must keep its exact
+        value at x = (1, 2), also when a parameter supplies the scale.
+        """
+        C = cp.Constant(np.diag([1e-6 + 1j, 4e-6 + 1j]))
+        self.assertTrue(C.is_imag())
+        scale = cp.Parameter(nonneg=True, value=5e5)
+        x = cp.Variable(2)
+        x.value = [1, 2]
+        for P, expected in [(5e5 * (C + C.H), 17),
+                            (5e5 * (C + C.H) + 3 * np.eye(2), 32),
+                            (scale * (C + C.H), 17)]:
+            for v, factor in [(x, 1), (1j * x, 1), ((1 + 1j) * x, 2)]:
+                with self.subTest(P=P, v=v):
+                    problem = cp.Problem(cp.Minimize(cp.quad_form(v, P, assume_PSD=True)))
+                    reduced, _ = Complex2Real().apply(problem)
+                    self.assertAlmostEqual(reduced.objective.value, factor * expected)
+
+        limit = cp.quad_form(x, 5e5 * (C + C.H), assume_PSD=True) <= 1
+        problem = cp.Problem(cp.Maximize(x[0]), [x[0] <= 2, x[1] == 0, limit])
+        problem.solve(solver=cp.CLARABEL)
+        self.assertAlmostEqual(problem.value, 1, places=5)
+
+    def test_nearly_imaginary_constant(self) -> None:
+        """Outside P, a constant that is_imag() accepts must reduce to its imaginary part.
+
+        abs(c * x) is then piecewise linear, so LP solvers accept it, and c * (1j * x) is
+        real. Both hold for roundoff, as in exp(1j * pi / 2), and up to the tolerance.
+        """
+        x = cp.Variable()
+        for c in (np.exp(1j * np.pi / 2), 1e-10 + 1j, 1e-6 + 1j):
+            self.assertNotEqual(c.real, 0)
+            for expr in (cp.abs(c * x), cp.norm1(c * x), cp.norm_inf(c * x), -c * (1j * x)):
+                with self.subTest(c=c, expr=expr):
+                    problem = cp.Problem(cp.Maximize(x), [expr <= 1])
+                    problem.solve(solver=cp.SCIPY)
+                    self.assertAlmostEqual(problem.value, 1)
+
+            # Inside P the product of two imaginary constants is still typed as real.
+            with self.subTest(c=c, P="exp"):
+                P = cp.exp(cp.Constant(c) * cp.Constant(1j)) * np.eye(2)
+                y = cp.Variable(2)
+                y.value = [1, 2]
+                problem = cp.Problem(cp.Minimize(cp.quad_form(y, P)))
+                reduced, _ = Complex2Real().apply(problem)
+                self.assertAlmostEqual(reduced.objective.value, 5 / np.e)
+
     def test_partial_trace_psd_wrap(self) -> None:
         """Tracing out I/2 recovers P, whose real quadratic has minimum 1."""
         P = np.array([[2, 1j], [-1j, 2]])

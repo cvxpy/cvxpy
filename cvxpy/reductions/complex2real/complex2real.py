@@ -20,6 +20,7 @@ import scipy.sparse as sp
 from cvxpy import problems
 from cvxpy import settings as s
 from cvxpy.atoms.affine.upper_tri import vec_to_upper_tri
+from cvxpy.atoms.quad_form import QuadForm
 from cvxpy.constraints import (
     PSD,
     SOC,
@@ -29,6 +30,7 @@ from cvxpy.constraints import (
 )
 from cvxpy.constraints.constraint import Constraint
 from cvxpy.expressions import cvxtypes
+from cvxpy.expressions.constants import Constant
 from cvxpy.expressions.variable import Variable
 from cvxpy.lin_ops import lin_utils as lu
 from cvxpy.reductions import InverseData, Solution
@@ -48,6 +50,13 @@ from cvxpy.reductions.reduction import Reduction
 def accepts(problem) -> bool:
     leaves = problem.variables() + problem.parameters() + problem.constants()
     return any(leaf.is_complex() for leaf in leaves)
+
+
+def exact_imag_constants(expr) -> dict:
+    """Map constants that is_imag() accepts despite a nonzero real part to both parts."""
+    return {const: (Constant(const.value.real), Constant(const.value.imag))
+            for const in expr.constants()
+            if const.is_imag() and not Constant(const.value.real).is_zero()}
 
 
 class Complex2Real(Reduction):
@@ -411,7 +420,10 @@ class Complex2Real(Reduction):
         else:
             real_args = []
             imag_args = []
-            for arg in expr.args:
+            for idx, arg in enumerate(expr.args):
+                if idx == 1 and isinstance(expr, QuadForm):
+                    # Scaling in P can make real parts that is_imag() ignores significant.
+                    leaf_map = {**leaf_map, **exact_imag_constants(arg)}
                 real_arg, imag_arg = self.canonicalize_tree(arg, real2imag, leaf_map)
                 real_args.append(real_arg)
                 imag_args.append(imag_arg)
@@ -433,6 +445,7 @@ class Complex2Real(Reduction):
                 leaf_map[expr] = result
             return result
         else:
-            assert all(v is None for v in imag_args)
+            # Products of imaginary constants are real but can carry a negligible imaginary part.
+            assert all(v is None or arg.is_real() for arg, v in zip(expr.args, imag_args))
             real_out = expr.copy(real_args)
             return real_out, None
