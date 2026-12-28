@@ -29,12 +29,12 @@ def _lower_problem(problem):
             problem.constraints + [c() for c in problem._lazy_constraints])
 
 
-def _solve(problem, solver) -> None:
+def _solve(problem, solver, **solver_opts) -> None:
     with warnings.catch_warnings():
         # TODO(akshayka): Try to emit DPP problems in Dqcp2Dcp
         warnings.filterwarnings('ignore', message=r'.*DPP.*')
         try:
-            problem.solve(solver=solver)
+            problem.solve(solver=solver, **solver_opts)
         except error.SolverError:
             warnings.warn(
                 "Solver failed, attempting to continue bisection.",
@@ -54,7 +54,7 @@ def _infeasible(problem) -> bool:
 # become invalidated. Either support lazy constraints that do not need
 # recompilation, or (if possible) find rewritings that 'just work'.
 def _find_bisection_interval(problem, t, solver=None, low=None, high=None,
-                             max_iters=100):
+                             max_iters=100, **solver_opts):
     """Finds an interval for bisection."""
     if low is None:
         low = 0 if t.is_nonneg() else -1
@@ -67,7 +67,7 @@ def _find_bisection_interval(problem, t, solver=None, low=None, high=None,
         if not feasible_high:
             t.value = high
             lowered = _lower_problem(problem)
-            _solve(lowered, solver)
+            _solve(lowered, solver, **solver_opts)
             if _infeasible(lowered):
                 low = high
                 high = high * 2 if high != 0 else 1
@@ -81,7 +81,7 @@ def _find_bisection_interval(problem, t, solver=None, low=None, high=None,
         if not infeasible_low:
             t.value = low
             lowered = _lower_problem(problem)
-            _solve(lowered, solver=solver)
+            _solve(lowered, solver, **solver_opts)
             if _infeasible(lowered):
                 infeasible_low = True
             elif lowered.status in s.SOLUTION_PRESENT:
@@ -101,7 +101,7 @@ def _find_bisection_interval(problem, t, solver=None, low=None, high=None,
 
 
 def _bisect(problem, solver, t, low, high, tighten_lower, tighten_higher,
-            eps=1e-6, verbose=False, max_iters=100):
+            eps=1e-6, verbose=False, max_iters=100, **solver_opts):
     """Bisect `problem` on the parameter `t`."""
 
     verbose_freq = 5
@@ -125,7 +125,7 @@ def _bisect(problem, solver, t, low, high, tighten_lower, tighten_higher,
             print("(iteration %d) query point: %0.6f " % (i, query_pt))
         t.value = query_pt
         lowered = _lower_problem(problem)
-        _solve(lowered, solver=solver)
+        _solve(lowered, solver, **solver_opts)
 
         if _infeasible(lowered):
             if verbose and i % verbose_freq == 0:
@@ -158,10 +158,11 @@ def _bisect(problem, solver, t, low, high, tighten_lower, tighten_higher,
 
 
 def bisect(problem, solver=None, low=None, high=None, eps: float = 1e-6, verbose: bool = False,
-           max_iters: int = 100, max_iters_interval_search: int = 100):
+           max_iters: int = 100, max_iters_interval_search: int = 100, **solver_opts):
     """Bisection on a one-parameter family of DCP problems.
 
     Bisects on a one-parameter family of DCP problems emitted by `Dqcp2Dcp`.
+    Keyword arguments not listed below are passed to the solver for each subproblem.
 
     Parameters
     ------
@@ -194,7 +195,7 @@ def bisect(problem, solver=None, low=None, high=None, eps: float = 1e-6, verbose
               "Preparing to bisect problem\n\n%s\n" % _lower_problem(problem))
 
     lowered_feas = _lower_problem(feas_problem)
-    _solve(lowered_feas, solver)
+    _solve(lowered_feas, solver, **solver_opts)
     if _infeasible(lowered_feas):
         if verbose:
             print("Problem is infeasible.")
@@ -204,14 +205,14 @@ def bisect(problem, solver=None, low=None, high=None, eps: float = 1e-6, verbose
         if verbose:
             print("Finding interval for bisection ...")
         low, high = _find_bisection_interval(problem, t, solver, low, high,
-                                             max_iters_interval_search)
+                                             max_iters_interval_search, **solver_opts)
     if verbose:
         print("initial lower bound: %0.6f" % low)
         print("initial upper bound: %0.6f\n" % high)
 
     soln, low, high = _bisect(
         problem, solver, t, low, high, tighten_lower, tighten_higher,
-        eps, verbose, max_iters)
+        eps, verbose, max_iters, **solver_opts)
     soln.opt_val = (low + high) / 2.0
     if verbose:
         print("Bisection completed, with lower bound %0.6f and upper bound "
