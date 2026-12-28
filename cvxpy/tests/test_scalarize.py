@@ -500,6 +500,6 @@ class ScalarizeTest(BaseTest):
             with pytest.raises(ValueError, match="objectives must be non-empty"):
                 fn([], [])
 
-        for bad_gamma in (0, 0.0, -1.0):
+        for bad_gamma in (0, 0.0, -1.0, float("nan")):
             with pytest.raises(ValueError, match="gamma must be positive"):
                 scalarize.log_sum_exp(self.objectives, [1, 1], gamma=bad_gamma)
