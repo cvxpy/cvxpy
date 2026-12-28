@@ -46,15 +46,16 @@ from cvxpy.constraints import (
 )
 from cvxpy.constraints.constraint import Constraint
 from cvxpy.error import DCPError, DGPError
+from cvxpy.expressions.expression import Expression
 from cvxpy.expressions.leaf import Leaf
 from cvxpy.reductions.cone2cone.approx import APPROX_CONE_CONVERSIONS
 from cvxpy.reductions.dcp2cone.canonicalizers import CANON_METHODS
 from cvxpy.reductions.dcp2cone.canonicalizers.quad import QUAD_CANON_METHODS
 from cvxpy.reductions.solvers import defines as slv_def
+from cvxpy.transforms.indicator import indicator
 from cvxpy.utilities.debug_tools import build_non_disciplined_error_msg
 
 if TYPE_CHECKING:
-    from cvxpy.expressions.expression import Expression
     from cvxpy.problems.problem import Problem
     from cvxpy.reductions.solvers.solver import Solver
 
@@ -137,6 +138,24 @@ def _expr_cone_atoms(expr: Expression, eval_params: bool = False) -> list[type]:
     return result
 
 
+def _indicator_constraint_types(
+    objective: Expression, constraints: list[Constraint],
+) -> set[type[Constraint]]:
+    """Collect constraint types emitted by indicators in the expression tree."""
+    types: set[type[Constraint]] = set()
+    pending: list[Expression | Constraint] = [objective, *constraints]
+    seen: set[int] = set()
+    while pending:
+        node = pending.pop()
+        if id(node) in seen or not isinstance(node, (Expression, Constraint)):
+            continue
+        seen.add(id(node))
+        if isinstance(node, indicator) and (not node.is_constant() or node.parameters()):
+            types.update(type(constr) for constr in node.args)
+        pending.extend(node.args)
+    return types
+
+
 class ProblemForm:
     """Analyzes a CVXPY Problem to determine its structural properties.
 
@@ -193,16 +212,19 @@ class ProblemForm:
 
         problem = self._problem
         eval_params = self._eval_params
+        constraints = problem.constraints
 
         # When eval_params is set, constraints that are entirely
         # parameter-determined (no variables) will become trivial after
         # EvalParams runs, so exclude them from cone analysis.
         if eval_params:
-            relevant_constrs = [c for c in problem.constraints if c.variables()]
+            relevant_constrs = [c for c in constraints if c.variables()]
         else:
-            relevant_constrs = problem.constraints
+            relevant_constrs = constraints
 
         constr_types = {type(c) for c in relevant_constrs}
+        # DiffEngine can keep parameter-only indicators symbolic under ignore_dpp.
+        constr_types.update(_indicator_constraint_types(problem.objective.expr, constraints))
         cones: set[type] = set()
 
         # Collect atoms from constraints.
