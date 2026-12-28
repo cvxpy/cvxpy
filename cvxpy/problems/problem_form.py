@@ -28,6 +28,7 @@ from cvxpy.atoms import (
     PSD_ATOMS,
     SOC_ATOMS,
 )
+from cvxpy.atoms.atom import Atom
 from cvxpy.atoms.elementwise.power import Power
 from cvxpy.atoms.quad_over_lin import quad_over_lin
 from cvxpy.atoms.suppfunc import SuppFuncAtom
@@ -61,7 +62,8 @@ if TYPE_CHECKING:
 
 
 def _objective_cone_atoms(
-    expr: Expression, affine_above: bool = True, eval_params: bool = False,
+    expr: Expression, constr_types: set[type], affine_above: bool = True,
+    eval_params: bool = False, keep_param_indicators: bool = False,
 ) -> list[type]:
     """Collect atom types that need conic canonicalization under quad_obj=True.
 
@@ -74,7 +76,10 @@ def _objective_cone_atoms(
     ----------
     eval_params : bool
         When True, treat parameter-only sub-expressions as constant
-        (they will be evaluated by EvalParams before canonicalization).
+        (they will be evaluated before canonicalization).
+    keep_param_indicators : bool
+        Preserve cone types from parameter-only indicators when parameters
+        stay symbolic.
     """
     if isinstance(expr, Leaf):
         return []
@@ -84,8 +89,11 @@ def _objective_cone_atoms(
     if isinstance(expr, Constraint):
         result: list[type] = []
         for arg in expr.args:
-            result += _objective_cone_atoms(arg, False, eval_params)
+            result += _objective_cone_atoms(
+                arg, constr_types, False, eval_params, keep_param_indicators)
         return result
+    if isinstance(expr, indicator):
+        _collect_indicator_types(expr, constr_types, eval_params, keep_param_indicators)
     if expr.is_constant() and (eval_params or not expr.parameters()):
         return []
 
@@ -93,7 +101,8 @@ def _objective_cone_atoms(
     child_affine_above = is_affine and affine_above
     result: list[type] = []
     for arg in expr.args:
-        result += _objective_cone_atoms(arg, child_affine_above, eval_params)
+        result += _objective_cone_atoms(
+            arg, constr_types, child_affine_above, eval_params, keep_param_indicators)
 
     if affine_above and type(expr) in QUAD_CANON_METHODS:
         # Power with non-quadratic exponent falls back to cone canon.
@@ -109,51 +118,38 @@ def _objective_cone_atoms(
     return result
 
 
-def _expr_cone_atoms(expr: Expression, eval_params: bool = False) -> list[type]:
-    """Collect atom types needing conic canonicalization from an expression.
-
-    Unlike ``_objective_cone_atoms``, this does not apply QP-path filtering.
-    Used for constraint expressions and for the objective when the QP path
-    is not active.
-
-    Parameters
-    ----------
-    eval_params : bool
-        When True, treat parameter-only sub-expressions as constant.
-    """
-    if isinstance(expr, Leaf):
-        return []
-    if isinstance(expr, Constraint):
-        result: list[type] = []
-        for arg in expr.args:
-            result += _expr_cone_atoms(arg, eval_params)
-        return result
-    if expr.is_constant() and (eval_params or not expr.parameters()):
-        return []
-    result: list[type] = []
-    for arg in expr.args:
-        result += _expr_cone_atoms(arg, eval_params)
-    if type(expr) in CANON_METHODS:
-        result.append(type(expr))
-    return result
+def _collect_indicator_types(
+    expr: indicator, constr_types: set[type], eval_params: bool,
+    keep_param_indicators: bool,
+) -> None:
+    if not expr.is_constant() or (
+        (not eval_params or keep_param_indicators) and expr.parameters()
+    ):
+        constr_types.update(type(c) for c in expr.args)
 
 
-def _indicator_constraint_types(
-    objective: Expression, constraints: list[Constraint],
-) -> set[type[Constraint]]:
-    """Collect constraint types emitted by indicators in the expression tree."""
-    types: set[type[Constraint]] = set()
-    pending: list[Expression | Constraint] = [objective, *constraints]
-    seen: set[int] = set()
+def _expr_cone_atoms(
+    roots: list[Expression | Constraint], constr_types: set[type],
+    eval_params: bool = False, keep_param_indicators: bool = False,
+) -> set[type]:
+    """Collect atom and indicator constraint types without QP-path filtering."""
+    atoms: set[type] = set()
+    pending = list(roots)
     while pending:
-        node = pending.pop()
-        if id(node) in seen or not isinstance(node, (Expression, Constraint)):
+        expr = pending.pop()
+        if not isinstance(expr, (Expression, Constraint)):
+            # Partial optimization holds a Problem rather than expression args.
+            atoms.update(expr.atoms())
             continue
-        seen.add(id(node))
-        if isinstance(node, indicator) and (not node.is_constant() or node.parameters()):
-            types.update(type(constr) for constr in node.args)
-        pending.extend(node.args)
-    return types
+        atom_type = type(expr)
+        if atom_type is indicator:
+            _collect_indicator_types(expr, constr_types, eval_params, keep_param_indicators)
+        if eval_params and isinstance(expr, Expression) and expr.is_constant():
+            continue
+        if not eval_params or atom_type in CANON_METHODS:
+            atoms.add(atom_type)
+        pending.extend(expr.args)
+    return atoms if eval_params else {t for t in atoms if issubclass(t, Atom)}
 
 
 class ProblemForm:
@@ -165,10 +161,12 @@ class ProblemForm:
 
     def __init__(
         self, problem: Problem, gp: bool = False, eval_params: bool = False,
+        keep_param_indicators: bool = False,
     ) -> None:
         self._problem = problem
         self._gp = gp
         self._eval_params = eval_params
+        self._keep_param_indicators = keep_param_indicators
         self._has_quadratic_objective: bool | None = None
         self._is_mixed_integer: bool | None = None
         self._cones_full: set[type] | None = None
@@ -223,32 +221,26 @@ class ProblemForm:
             relevant_constrs = constraints
 
         constr_types = {type(c) for c in relevant_constrs}
-        # DiffEngine can keep parameter-only indicators symbolic under ignore_dpp.
-        constr_types.update(_indicator_constraint_types(problem.objective.expr, constraints))
         cones: set[type] = set()
 
-        # Collect atoms from constraints.
-        constr_atoms: list[type] = []
-        for constr in relevant_constrs:
-            if eval_params:
-                constr_atoms += _expr_cone_atoms(constr, eval_params=True)
-            else:
-                constr_atoms += constr.atoms()
+        # DiffEngine can keep parameter-only indicators symbolic under ignore_dpp.
+        keep_param_indicators = self._keep_param_indicators
+        constr_atoms = _expr_cone_atoms(
+            constraints if keep_param_indicators else relevant_constrs, constr_types,
+            eval_params, keep_param_indicators)
 
         # Use QP-filtered objective atoms as the base: when the objective
         # is quadratic, _objective_cone_atoms excludes atoms handled by the
         # QP path (all of which map to SOC).
         if self.has_quadratic_objective():
             base_obj_atoms = _objective_cone_atoms(
-                problem.objective.expr, eval_params=eval_params)
+                problem.objective.expr, constr_types, eval_params=eval_params,
+                keep_param_indicators=keep_param_indicators)
         else:
-            if eval_params:
-                base_obj_atoms = _expr_cone_atoms(
-                    problem.objective.expr, eval_params=True)
-            else:
-                base_obj_atoms = problem.objective.expr.atoms()
+            base_obj_atoms = _expr_cone_atoms(
+                [problem.objective.expr], constr_types, eval_params, keep_param_indicators)
 
-        atoms = base_obj_atoms + constr_atoms
+        atoms = constr_atoms.union(base_obj_atoms)
 
         # SuppFuncAtom creates constraints during canonicalization that
         # aren't visible at the problem level.  Collect their constraint
@@ -258,7 +250,7 @@ class ProblemForm:
                 if isinstance(expr, SuppFuncAtom):
                     for c in expr._parent.constraints:
                         constr_types.add(type(c))
-                        atoms.extend(c.atoms())
+                        atoms.update(c.atoms())
                 for arg in expr.args:
                     _collect_suppfunc_info(arg)
             _collect_suppfunc_info(problem.objective.expr)
@@ -412,7 +404,9 @@ def pick_default_solver(problem_form: ProblemForm) -> Solver | None:
     return _get(slv_def.SOLVER_MAP_CONIC, s.CLARABEL)
 
 
-def make_problem_form(problem: Problem, gp: bool, ignore_dpp: bool) -> ProblemForm:
+def make_problem_form(
+    problem: Problem, gp: bool, ignore_dpp: bool, canon_backend: str | None = None,
+) -> ProblemForm:
     """Validate DCP/DGP compliance and build a ProblemForm.
 
     Parameters
@@ -423,6 +417,8 @@ def make_problem_form(problem: Problem, gp: bool, ignore_dpp: bool) -> ProblemFo
         If True, validate DGP rules instead of DCP.
     ignore_dpp : bool
         When True, treat parameters as constants for cone analysis.
+    canon_backend : str or None
+        Requested canonicalization backend, if specified.
 
     Returns
     -------
@@ -457,4 +453,6 @@ def make_problem_form(problem: Problem, gp: bool, ignore_dpp: bool) -> ProblemFo
         raise DGPError("Problem does not follow DGP rules." + append)
 
     eval_params = ignore_dpp and bool(problem.parameters())
-    return ProblemForm(problem, gp=gp, eval_params=eval_params)
+    keep_param_indicators = eval_params and canon_backend in (None, s.DIFFENGINE_CANON_BACKEND)
+    return ProblemForm(problem, gp=gp, eval_params=eval_params,
+                       keep_param_indicators=keep_param_indicators)

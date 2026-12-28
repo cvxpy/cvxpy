@@ -499,7 +499,9 @@ def resolve_and_build_chain(
         If no suitable solver is found or the specified solver cannot handle
         the problem.
     """
-    problem_form = make_problem_form(problem, gp, ignore_dpp)
+    requested_backend = (canon_backend if canon_backend is not None
+                         else os.environ.get('CVXPY_DEFAULT_CANON_BACKEND'))
+    problem_form = make_problem_form(problem, gp, ignore_dpp, requested_backend)
     solver_instance = _resolve_solver(solver, problem_form, gp)
     return _build_solving_chain(
         problem,

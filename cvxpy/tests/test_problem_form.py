@@ -327,6 +327,44 @@ class TestResolveAndBuildChain(BaseTest):
         problem.solve(**options)
         self.assertEqual(problem.status, cp.INFEASIBLE)
 
+    def test_satisfied_indicator_psd_with_highs(self) -> None:
+        """Solve an integer LP with a satisfied parameter-only or constant PSD indicator.
+
+        SciPy substitutes parameters before canonicalization. Both backends can
+        use HiGHS when the indicator is already constant. The optimum is 1.
+        """
+        for p, backend in (
+            (cp.Parameter(value=1.0), cp.SCIPY_CANON_BACKEND),
+            (cp.Constant(1.0), cp.SCIPY_CANON_BACKEND),
+            (cp.Constant(1.0), s.DIFFENGINE_CANON_BACKEND),
+        ):
+            with self.subTest(p=p, backend=backend):
+                x = cp.Variable(integer=True)
+                ok = cp.transforms.indicator([p * np.eye(2) >> 0])
+                problem = cp.Problem(cp.Minimize(x), [x >= 1, ok <= 0])
+                self.assertAlmostEqual(
+                    problem.solve(solver=cp.HIGHS, ignore_dpp=True,
+                                  canon_backend=backend), 1.0)
+                self.assertEqual(problem.status, cp.OPTIMAL)
+
+    def test_symbolic_indicator_psd_rejects_highs(self) -> None:
+        """Reject HiGHS when a parameter-only PSD indicator stays symbolic.
+
+        DiffEngine keeps it symbolic under ignore_dpp, as does SciPy under DPP.
+        """
+        x = cp.Variable(integer=True)
+        p = cp.Parameter(value=1.0)
+        ok = cp.transforms.indicator([p * np.eye(2) >> 0])
+        problem = cp.Problem(cp.Minimize(x), [x >= 1, ok <= 0])
+        for backend, ignore_dpp in (
+            (s.DIFFENGINE_CANON_BACKEND, True),
+            (cp.SCIPY_CANON_BACKEND, False),
+        ):
+            with self.subTest(backend=backend, ignore_dpp=ignore_dpp):
+                with self.assertRaises(SolverError):
+                    problem.get_problem_data(cp.HIGHS, ignore_dpp=ignore_dpp,
+                                             canon_backend=backend)
+
     def test_solver_string_clarabel(self) -> None:
         """solver='CLARABEL', SOCP -> solves correctly."""
         x = cp.Variable(2)
