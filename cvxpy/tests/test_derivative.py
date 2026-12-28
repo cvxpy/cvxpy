@@ -412,6 +412,43 @@ class TestBackwardComplex(BaseTest):
         self.assertAlmostEqual(np.real(p.gradient), 1.0, places=3)
         self.assertAlmostEqual(np.imag(p.gradient), 1.0, places=3)
 
+    def test_backward_complex_variable(self) -> None:
+        """Backpropagate a complex loss gradient through the solution x = p."""
+        p = cp.Parameter(2, complex=True, value=np.array([2 + 3j, -1j]))
+        x = cp.Variable(2, complex=True)
+        problem = cp.Problem(cp.Minimize(cp.sum_squares(x - p)))
+        problem.solve(requires_grad=True, eps=1e-10)
+
+        x.gradient = np.array([1 + 2j, 3 - 1j])
+        problem.backward()
+        np.testing.assert_allclose(p.gradient, [1 + 2j, 3 - 1j], atol=1e-6)
+
+    def test_backward_imaginary_variable(self) -> None:
+        """Backpropagate the loss 2*imag(x) through the solution x = 1j*p."""
+        p = cp.Parameter(value=3.0)
+        x = cp.Variable(imag=True)
+        problem = cp.Problem(cp.Minimize(cp.square(cp.imag(x) - p)))
+        problem.solve(requires_grad=True, eps=1e-10)
+
+        x.gradient = 2j
+        problem.backward()
+        np.testing.assert_allclose(p.gradient, 2.0, atol=1e-6)
+
+    def test_backward_hermitian_variable(self) -> None:
+        """Backpropagate a lower-triangle loss through Hermitian projection."""
+        p = cp.Parameter((2, 2), complex=True, value=np.array([[1, 2 + 1j], [-3j, -1]]))
+        x = cp.Variable((2, 2), hermitian=True)
+        residual = x - p
+        problem = cp.Problem(cp.Minimize(
+            cp.sum_squares(cp.real(residual)) + cp.sum_squares(cp.imag(residual))
+        ))
+        problem.solve(requires_grad=True, eps=1e-10)
+
+        # The adjoint of Hermitian projection is the same projection.
+        x.gradient = np.array([[0, 0], [-2j, 0]])
+        problem.backward()
+        np.testing.assert_allclose(p.gradient, [[0, 1j], [-1j, 0]], atol=1e-6)
+
     def test_forward_complex_delta(self) -> None:
         """Forward differentiation with complex delta."""
         p = cp.Parameter(complex=True)

@@ -1263,8 +1263,8 @@ class Problem(u.Canonical):
             if variable.gradient is None:
                 del_vars[variable.id] = np.broadcast_to(1.0, variable.shape)
             else:
-                del_vars[variable.id] = np.asarray(variable.gradient,
-                                                   dtype=np.float64)
+                dtype = np.complex128 if variable.is_complex() else np.float64
+                del_vars[variable.id] = np.asarray(variable.gradient, dtype=dtype)
 
         # Apply chain rule through reductions (forward: outer -> inner)
         for reduction in self._cache.solving_chain.reductions:
