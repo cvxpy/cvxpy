@@ -1,3 +1,5 @@
+import math
+
 import pytest
 
 import cvxpy as cp
@@ -503,3 +505,23 @@ class ScalarizeTest(BaseTest):
         for bad_gamma in (0, 0.0, -1.0, float("nan")):
             with pytest.raises(ValueError, match="gamma must be positive"):
                 scalarize.log_sum_exp(self.objectives, [1, 1], gamma=bad_gamma)
+
+    def test_log_sum_exp_parameter_gamma(self) -> None:
+        """log_sum_exp accepts a positive Parameter as gamma."""
+        x = cp.Variable()
+        g = cp.Parameter(pos=True, value=1.0)
+        obj = scalarize.log_sum_exp([cp.Minimize(x), cp.Minimize(-2*x)], [1, 1], gamma=g)
+        prob = cp.Problem(obj)
+        assert prob.is_dcp()
+        for v in (1.0, 2.0):
+            g.value = v
+            prob.solve(solver=cp.CLARABEL)
+            self.assertAlmostEqual(float(x.value), math.log(2)/(3*v), places=3)
+
+    def test_log_sum_exp_constant_gamma(self) -> None:
+        """log_sum_exp validates constant gamma values."""
+        obj = scalarize.log_sum_exp(self.objectives, [1, 1], gamma=cp.Constant(2.0))
+        assert cp.Problem(obj).is_dcp()
+        for bad_gamma in (0.0, -1.0, float("nan")):
+            with pytest.raises(ValueError, match="gamma must be positive"):
+                scalarize.log_sum_exp(self.objectives, [1, 1], gamma=cp.Constant(bad_gamma))

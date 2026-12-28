@@ -15,6 +15,8 @@ limitations under the License.
 """
 
 import cvxpy.atoms as atoms
+from cvxpy.expressions.constants.constant import Constant
+from cvxpy.expressions.expression import Expression
 from cvxpy.problems.objective import Maximize, Minimize
 from cvxpy.transforms import indicator
 
@@ -165,7 +167,11 @@ def log_sum_exp(
         raise ValueError("Number of objectives and weights must match.")
     if len(objectives) == 0:
         raise ValueError("objectives must be non-empty.")
-    if not (gamma > 0):
+    gamma_value = gamma
+    if isinstance(gamma, Constant) and gamma.shape == ():
+        gamma_value = gamma.value
+    # Symbolic gamma, such as a positive Parameter, cannot be compared strictly.
+    if not isinstance(gamma_value, Expression) and not (gamma_value > 0):
         raise ValueError("gamma must be positive.")
     num_objs = len(objectives)
     terms = [(objectives[i]*weights[i]).args[0] for i in range(num_objs)]
