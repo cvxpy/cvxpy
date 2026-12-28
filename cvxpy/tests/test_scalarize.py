@@ -478,13 +478,32 @@ class ScalarizeTest(BaseTest):
         prob.solve(solver=cp.CLARABEL)
         self.assertAlmostEqual(float(self.x.value), x_max, places=2)
 
-    def test_max_and_log_sum_exp_maximize_not_dcp(self) -> None:
-        """max() and log_sum_exp() with Maximize objectives are not DCP."""
+    def test_max_and_log_sum_exp_maximize(self) -> None:
+        """max() and log_sum_exp() negate Maximize objectives."""
         x = cp.Variable()
         objs = [cp.Maximize(-cp.square(x)), cp.Maximize(-cp.square(x - 1))]
 
-        scalarized = scalarize.max(objs, [1, 1])
-        assert not cp.Problem(scalarized).is_dcp()
+        for scalarization in (scalarize.max, scalarize.log_sum_exp):
+            prob = cp.Problem(scalarization(objs, [1, 1]))
+            assert prob.is_dcp()
+            prob.solve(solver=cp.CLARABEL)
+            self.assertAlmostEqual(float(x.value), 0.5, places=3)
 
-        scalarized = scalarize.log_sum_exp(objs, [1, 1])
-        assert not cp.Problem(scalarized).is_dcp()
+    def test_max_and_log_sum_exp_affine_maximize(self) -> None:
+        """Affine Maximize objectives are maximized, not minimized."""
+        x = cp.Variable(2)
+        constraints = [x >= 0, cp.sum(x) <= 1]
+        objs = [cp.Maximize(x[0]), cp.Maximize(x[1])]
+
+        cp.Problem(scalarize.max(objs, [1, 2]), constraints).solve(solver=cp.CLARABEL)
+        self.assertItemsAlmostEqual(x.value, [2/3, 1/3], places=3)
+
+        cp.Problem(scalarize.log_sum_exp(objs, [1, 2]), constraints).solve(solver=cp.CLARABEL)
+        self.assertAlmostEqual(float(cp.sum(x).value), 1, places=3)
+
+    def test_max_negative_weight(self) -> None:
+        """A negative weight flips the sense of an objective."""
+        x = cp.Variable(value=3)
+        low = cp.Minimize(-100)
+        assert scalarize.max([cp.Minimize(x), low], [-2, 1]).value == -6
+        assert scalarize.max([cp.Maximize(x), low], [-2, 1]).value == 6
