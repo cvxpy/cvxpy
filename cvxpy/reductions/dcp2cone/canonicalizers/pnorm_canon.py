@@ -20,7 +20,9 @@ from fractions import Fraction
 import numpy as np
 
 from cvxpy import settings
+from cvxpy.atoms.affine.reshape import reshape
 from cvxpy.atoms.affine.sum import sum
+from cvxpy.atoms.affine.transpose import transpose
 from cvxpy.atoms.affine.vec import vec
 from cvxpy.atoms.elementwise.abs import abs
 from cvxpy.constraints.power import PowCone3D
@@ -49,12 +51,18 @@ def _pnorm_p2_canon(expr, args, bounds=None):
         # are contiguous in column-major order, which is what the interleaved
         # sparse spacing assumes).
         return t, [SOC(vec(t, order="F"), x, axis)]
+    elif isinstance(axis, int) and x.size and t.size:
+        # Move the reduced axis to the first position. In column-major order
+        # that makes each fiber contiguous, so a single matrix-shaped SOC can
+        # represent every fiber. This avoids constructing one Expression and
+        # one SOC object per output element.
+        perm = (axis,) + tuple(i for i in range(x.ndim) if i != axis)
+        x = transpose(x, axes=perm)
+        x = reshape(x, (x.shape[0], t.size), order="F")
+        return t, [SOC(vec(t, order="F"), x, axis=0)]
     else:
-        # N-D X with axis >= 1: emit one scalar SOC per fiber instead of a
-        # single batched SOC. Fibers along an inner axis are not contiguous
-        # in either column-major or row-major order, so they cannot be
-        # isolated with a reshape; per-fiber emission preserves the
-        # mathematics exactly (each fiber is an affine expression).
+        # An empty tuple can reach this helper without being normalized to
+        # an integer. Preserve the original indexing and validation path.
         constraints = []
         keepdims = expr.keepdims
         # Enumerate only the non-reduced coordinates. With keepdims=True the
