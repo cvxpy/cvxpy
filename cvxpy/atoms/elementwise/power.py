@@ -16,14 +16,13 @@ limitations under the License.
 import numpy as np
 import scipy.sparse as sp
 
-import cvxpy.settings as s
 import cvxpy.utilities as u
 from cvxpy.atoms.elementwise.elementwise import Elementwise
 from cvxpy.constraints.constraint import Constraint
 from cvxpy.expressions import cvxtypes
 from cvxpy.expressions.expression import Expression
 from cvxpy.utilities import bounds as bounds_utils
-from cvxpy.utilities.power_tools import is_dyad_weight, is_power2, pow_high, pow_mid, pow_neg
+from cvxpy.utilities.power_tools import is_power2, pow_high, pow_mid, pow_neg
 
 
 def _is_const(p) -> bool:
@@ -194,13 +193,7 @@ class Power(Elementwise):
 
     @Elementwise.numpy_numeric
     def numeric(self, values):
-        x = values[0]
-        p = float(self.p.value)
-        if (isinstance(self, PowerApprox) and self.needs_nonneg_constraint
-                and not p.is_integer() and not self.args[0].is_constant()):
-            # A solver can return a small negative residual at the zero boundary.
-            x = np.where((-s.GENERAL_PROJECTION_TOL <= x) & (x < 0), 0, x)
-        return np.power(x, p)
+        return np.power(values[0], float(self.p.value))
 
     def sign_from_args(self) -> tuple[bool, bool]:
         """Returns sign (is positive, is negative) of the expression.
@@ -502,9 +495,3 @@ class PowerApprox(Power):
         self.p_used = p_val
         self.w = w
         self.approx_error = float(abs(self.p_used - self.p.value))
-
-    @property
-    def needs_nonneg_constraint(self) -> bool:
-        """Whether the SOC decomposition leaves the sign of the input free."""
-        p = self.p_used
-        return p is not None and p > 1 and not is_power2(p) and is_dyad_weight(self.w)

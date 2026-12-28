@@ -71,25 +71,6 @@ class TestPowerAtom(BaseTest):
         data, _, _ = prob.get_problem_data(cp.CLARABEL)
         self.assertEqual(data["dims"].nonneg, x.size)
 
-    def test_approx_power_at_zero(self) -> None:
-        """Clarabel can return a slightly negative iterate for x fixed at zero."""
-        x = cp.Variable()
-        expr = x**(8/5)
-        prob = cp.Problem(cp.Minimize(expr + x), [x == 0])
-        prob.solve(solver=cp.CLARABEL)
-        self.assertEqual(prob.status, cp.OPTIMAL)
-        self.assertAlmostEqual(expr.value, 0)
-        self.assertAlmostEqual(prob.value, 0)
-
-    def test_approx_power_outside_domain(self) -> None:
-        """A negative assignment outside rounding tolerance still violates the domain."""
-        x = cp.Variable()
-        expr = x**(8/5)
-        x.value = -0.1
-        with np.errstate(invalid="ignore"):
-            self.assertTrue(np.isnan(expr.value))
-        self.assertAlmostEqual(expr.domain[0].violation(), 0.1)
-
     def test_approx_and_exact_agree(self) -> None:
         """Compare both formulations and check the lower endpoints for 4/3 and 4."""
         cases = [
