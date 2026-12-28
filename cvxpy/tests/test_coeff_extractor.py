@@ -602,6 +602,18 @@ class TestSparseBlockPathEndToEnd:
     """End-to-end tests for parameterized problems that trigger the
     block path with sparse c (num_params > 1 + block_indices)."""
 
+    def test_row_weights_with_shared_parameter(self):
+        """Check the Hessian for distinct row weights plus a shared weight after updates."""
+        x = cp.Variable((3, 2))
+        weights = cp.Parameter(3, nonneg=True)
+        shared = cp.Parameter(nonneg=True)
+        cost = (weights + shared) @ cp.sum_squares(x, axis=1)
+        problem = cp.Problem(cp.Minimize(cost))
+        for weights.value, shared.value in [([0, 2, 5], 1), ([3, 0, 1], 0)]:
+            data, _, _ = problem.get_problem_data(cp.CLARABEL)
+            expected = 2 * np.tile(weights.value + shared.value, 2)
+            np.testing.assert_array_equal(data["P"].toarray(), np.diag(expected))
+
     def test_sum_squares_axis_with_parameter(self):
         """sum_squares(X, axis=1) with a parameter triggers the block path."""
         X = cp.Variable((3, 2))

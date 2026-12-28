@@ -420,7 +420,12 @@ class CoeffExtractor:
         )
         split_points = np.append(split_points, len(block_ids_sorted))
 
-        c_is_sparse = sp.issparse(c_part)
+        # Read each block's coefficients in parameter order without
+        # slicing and densifying a sparse row for every block.
+        sparse_c = c_part.tocsr(copy=True) if sp.issparse(c_part) else None
+        if sparse_c is not None:
+            sparse_c.sum_duplicates()
+            sparse_c.eliminate_zeros()
 
         for j in range(len(block_indices)):
             lo, hi = split_points[j], split_points[j + 1]
@@ -432,21 +437,16 @@ class CoeffExtractor:
             block_row = p_row[seg]
             block_col = p_col[seg]
 
-            # Coefficient for this output element.  Densify the
-            # single row so we can use plain scalar indexing regardless
-            # of whether c_part is sparse (1-D coo_array, 2-D csc, etc.).
-            if c_is_sparse:
-                coef_row = np.asarray(c_part[[j], :].todense()).ravel()
+            if sparse_c is not None:
+                start, stop = sparse_c.indptr[j:j + 2]
+                nonzero_params = sparse_c.indices[start:stop]
+                values = sparse_c.data[start:stop]
             else:
                 coef_row = c_part[j, :]
-            nonzero_params = np.nonzero(coef_row)[0]
+                nonzero_params = np.nonzero(coef_row)[0]
+                values = coef_row[nonzero_params]
 
-            if len(nonzero_params) == 0:
-                continue
-
-            # Scale by each non-zero coefficient
-            for param_idx in nonzero_params:
-                coef_val = coef_row[param_idx]
+            for param_idx, coef_val in zip(nonzero_params, values):
                 scaled_data = block_data * coef_val
                 all_data.append(scaled_data)
                 all_row.append(block_row)  # Already global coordinates
