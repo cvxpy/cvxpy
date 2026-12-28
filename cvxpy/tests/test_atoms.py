@@ -3291,7 +3291,17 @@ class TestAtoms(BaseTest):
             )
 
     def test_norm2_nd_inner_axis(self) -> None:
-        """Test the batched SOC representation for inner N-D axes."""
+        """Verify batched SOC canonicalization for 3-D 2-norms on nonzero axes.
+
+        Uses a deterministic (2, 3, 4) array with distinct axis sizes and
+        nonuniform fiber weights across axis in {1, 2} and keepdims in
+        {False, True}. Checks directly that _pnorm_p2_canon emits a single
+        batched SOC with the expected cone sizes and Fortran-ordered fiber
+        columns, then solves with Clarabel on both SCIPY and COO backends and
+        asserts prob.solution.opt_val matches the NumPy reference (since
+        norm.value and prob.value are recomputed from leaf values and could
+        pass even if the emitted SOC constraints were wrong).
+        """
         from cvxpy.reductions.dcp2cone.canonicalizers.pnorm_canon import (
             _pnorm_p2_canon,
         )
@@ -3347,6 +3357,13 @@ class TestAtoms(BaseTest):
                         )
 
     def test_norm2_nd_empty_tuple_canonicalization(self) -> None:
+        """Verify the per-element fallback path when axis=() on a 3-D 2-norm.
+
+        Checks that _pnorm_p2_canon preserves scalar SOC emission for each of
+        the 24 elements of a (2, 3, 4) variable, then solves an epigraph
+        problem with Clarabel for keepdims in {False, True} and asserts that
+        the objective, epigraph values, and dual shape match elementwise |c|.
+        """
         from cvxpy.reductions.dcp2cone.canonicalizers.pnorm_canon import (
             _pnorm_p2_canon,
         )
@@ -3371,6 +3388,13 @@ class TestAtoms(BaseTest):
             self.assertEqual(prob.constraints[1].dual_value.shape, x.shape)
 
     def test_norm2_nd_parameter_duals(self) -> None:
+        """Verify DPP re-solving and dual recovery for batched 4-D 2-norms.
+
+        Sets up a parameterized (2, 3, 2, 2) epigraph problem with nonuniform
+        weights along axis=(1,) and keepdims=True, enforces DPP across two
+        parameter shifts, and asserts that optimal objectives and constraint
+        duals match the analytical weighted norms and unit-vector gradients.
+        """
         shape = (2, 3, 2, 2)
         x = cp.Variable(shape)
         target = cp.Parameter(shape)
