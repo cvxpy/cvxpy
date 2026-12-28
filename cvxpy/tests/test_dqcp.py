@@ -1019,6 +1019,30 @@ def test_power_bound_value_and_domain() -> None:
         assert np.isclose(q.value, value, atol=1e-4), str(constrs[-1])
 
 
+@pytest.mark.parametrize("make_expr", [
+    lambda x: cp.inv_pos(cp.ceil(x)),
+    lambda x: cp.inv_pos(cp.floor(cp.ceil(x))),
+    lambda x: cp.power(cp.ceil(x), -1),
+    lambda x: cp.power(cp.ceil(x), -0.5),
+    lambda x: cp.power(cp.floor(cp.ceil(x)), -0.5),
+], ids=["inv_pos_ceil", "inv_pos_floor_ceil", "power_ceil_-1",
+        "power_ceil_-0.5", "power_floor_ceil_-0.5"])
+def test_negative_power_of_rounded_arg_excludes_zero(make_expr) -> None:
+    """A negative power of an integer-valued argument needs it positive.
+
+    ceil(-0.5) = 0 is outside the domain of z ** p for p < 0, while
+    ceil(0.5) = 1 gives exactly 1, and floor(ceil(x)) = ceil(x). So
+    make_expr(x) >= 1 rejects x = -0.5 and accepts x = 0.5. The same
+    variable is used for both points, so a value left over from the first
+    solve must not change the second.
+    """
+    x = cp.Variable()
+    for value, status in ((-0.5, s.INFEASIBLE), (0.5, s.OPTIMAL)):
+        q = cp.Problem(cp.Minimize(0), [x == value, make_expr(x) >= 1])
+        q.solve(SOLVER, qcp=True)
+        assert q.status == status, value
+
+
 def test_power_with_nonneg_vector_parameter() -> None:
     """A nonnegative vector bound on a scalar power uses its tightest entry.
 

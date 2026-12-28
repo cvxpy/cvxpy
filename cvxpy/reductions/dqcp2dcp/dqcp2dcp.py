@@ -69,6 +69,18 @@ def _is_power(expr) -> bool:
     return isinstance(expr, Power) and expr.p.value != 1
 
 
+def _strip_integer_rounding(expr):
+    """Returns expr without ceil and floor atoms that do not change it.
+
+    ceil and floor return integers, so ceil or floor of a ceil or floor,
+    such as floor(ceil(x)), equals its argument.
+    """
+    while (isinstance(expr, (ceil, floor))
+           and isinstance(expr.args[0], (ceil, floor))):
+        expr = expr.args[0]
+    return expr
+
+
 class Dqcp2Dcp(Canonicalization):
     """Reduce DQCP problems to a parameterized DCP problem.
 
@@ -213,12 +225,17 @@ class Dqcp2Dcp(Canonicalization):
                 constrs.append(z <= root if w_upper else z >= root)
         domain = list(z.domain)
         if not nonpos_branch and (root is None or w_upper):
-            # domain z >= 0, unless z >= root >= 0 already implies it. An
-            # integer-valued z is >= 0 exactly when it is > -1, written as
-            # z >= -1/2 so that ceil(x) >= 0 becomes x >= -1, the closure
-            # of x > -1, rather than x >= 0.
+            # domain z >= 0 (z > 0 when p < 0), unless z >= root > 0
+            # already implies it. An integer-valued z is >= 0 exactly when
+            # it is > -1, and > 0 exactly when it is >= 1.
+            # The cutoff is written halfway, as z >= -1/2 or z >= 1/2, so
+            # that ceil(x) >= -1/2 becomes x >= -1 and ceil(x) >= 1/2
+            # becomes x >= 0, the closures of x > -1 and x > 0. Rounding
+            # that does not change z is dropped first, so floor(ceil(x))
+            # gets the same cutoff as ceil(x).
             if isinstance(z, (ceil, floor)):
-                domain.append(z >= -0.5)
+                domain.append(_strip_integer_rounding(z) >= (
+                    0.5 if p < 0 else -0.5))
             else:
                 domain.append(z >= 0)
         lowered = [c for constr in constrs
@@ -289,8 +306,10 @@ class Dqcp2Dcp(Canonicalization):
 
         if isinstance(constr, Inequality):
             # taking inverses can yield +/- infinity; this is handled here.
-            lhs_val = np.array(lhs.value)
-            rhs_val = np.array(rhs.value)
+            # only constant sides are checked; the value of a side with
+            # variables is left over from an earlier solve
+            lhs_val = np.array(lhs.value if lhs.is_constant() else 0.)
+            rhs_val = np.array(rhs.value if rhs.is_constant() else 0.)
             if np.all(lhs_val == -np.inf) or np.all(rhs_val == np.inf):
                 # constraint is redundant
                 return [True]
