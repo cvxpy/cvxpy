@@ -343,3 +343,8 @@ example, ``problem.solve(qcp=True, solver=cp.SCS)``.) To obtain
 verbose output describing the bisection, supply the keyword argument
 ``verbose=True`` to the solve method (``problem.solve(qcp=True,
 verbose=True)``).
+
+The keyword arguments ``eps`` and ``max_iters`` set the tolerance and the maximum
+number of iterations of the bisection. Solver-specific options are passed to the
+solver for each subproblem, so ``problem.solve(qcp=True, solver=cp.CLARABEL,
+time_limit=10)`` limits the time of each subproblem, not of the whole bisection.

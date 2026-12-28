@@ -792,6 +792,17 @@ class TestDqcp(base_test.BaseTest):
         ):
             problem.solve(qcp=True, solver=cp.SCS, max_iters=1)
 
+    def test_solver_options(self) -> None:
+        """Solver options are used for every subproblem of the bisection."""
+        x = cp.Variable(pos=True)
+        problem = cp.Problem(cp.Minimize(cp.sqrt(x)), [x >= 4])
+        problem.solve(SOLVER, qcp=True, time_limit=60)
+        self.assertAlmostEqual(problem.value, 2, places=3)
+
+        # Loose tolerances accept query points below the optimal value.
+        problem.solve(SOLVER, qcp=True, tol_feas=1e-2, tol_gap_abs=1e-2, tol_gap_rel=1e-2)
+        self.assertLess(problem.value, 1.999)
+
     def test_dist_ratio_dqcp(self) -> None:
         """dist_ratio DQCP problem should give correct result."""
         x = cp.Variable(2)
