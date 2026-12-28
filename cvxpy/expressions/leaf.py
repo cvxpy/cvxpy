@@ -730,8 +730,10 @@ class Leaf(expression.Expression):
                 # Now that we have the residual, we need to measure it
                 # in some canonical way.
                 if self.attributes['PSD'] or self.attributes['NSD']:
-                    # For PSD/NSD Leafs, we use the largest-singular-value norm.
-                    close_enough = LA.norm(delta, ord=2) <= PSD_NSD_PROJECTION_TOL
+                    # For PSD/NSD Leafs, we use the largest-singular-value norm
+                    # of each matrix.
+                    norms = LA.norm(delta, ord=2, axis=(-2, -1))
+                    close_enough = np.all(norms <= PSD_NSD_PROJECTION_TOL)
                 else:
                     # For all other Leafs we use the infinity norm on
                     # the vectorized Leaf.
@@ -812,7 +814,9 @@ class Leaf(expression.Expression):
         elif self.attributes['diag']:
             return self.shape[0]
         elif self.attributes['symmetric'] or self.attributes['PSD'] or self.attributes['NSD']:
-            return self.shape[0] * (self.shape[0] + 1) // 2
+            n = self.shape[-1]
+            batch_size = int(np.prod(self.shape[:-2]))
+            return batch_size * (n * (n + 1) // 2)
         return self.size
 
     def _validate_sparse_bound(self, val):
