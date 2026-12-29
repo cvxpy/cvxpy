@@ -95,6 +95,32 @@ class TestPowerAtom(BaseTest):
                 self.assertIn(prob.status, [cp.OPTIMAL, cp.OPTIMAL_INACCURATE])
                 self.assertItemsAlmostEqual(x.value, x_approx, places=3)
 
+    def test_exact_even_power_monotonicity(self) -> None:
+        """Exact even powers are monotone only on arguments of known sign.
+
+        power(x, p, approx=False) with an even p is canonicalized as |x|**p on
+        the whole real line, so it is increasing only for a nonnegative
+        argument and decreasing only for a nonpositive one. The convex
+        argument square(y) - 1 takes both signs, so composing with it must not
+        be DCP: for p = 2, (y**2 - 1)**2 + y**2 is 1 at y = 0 and 0.75 at
+        y = sqrt(0.5), which a convex function equal to 1 at y = 0 and
+        symmetric in y cannot be. With approx=True, p = 6 is canonicalized with
+        x >= 0, so it stays increasing for any argument.
+        """
+        y = cp.Variable()
+        for p in (2, 4, 6):
+            with self.subTest(p=p):
+                atom = cp.power(y, p, approx=False)
+                self.assertFalse(atom.is_incr(0))
+                self.assertFalse(atom.is_decr(0))
+                self.assertTrue(cp.power(cp.Variable(nonneg=True), p, approx=False).is_incr(0))
+                self.assertTrue(cp.power(cp.Variable(nonpos=True), p, approx=False).is_decr(0))
+
+                self.assertFalse(cp.power(cp.square(y) - 1, p, approx=False).is_dcp())
+                self.assertTrue(cp.power(cp.square(y) + 1, p, approx=False).is_convex())
+
+        self.assertTrue(cp.power(y, 6, approx=True).is_incr(0))
+
     def test_approx_false_errors_without_power_cone_support(self) -> None:
         """approx=False raises SolverError when solver lacks power cone support."""
         if cp.ECOS not in cp.installed_solvers():
