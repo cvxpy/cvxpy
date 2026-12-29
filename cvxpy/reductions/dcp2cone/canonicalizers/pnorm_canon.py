@@ -61,8 +61,8 @@ def _pnorm_p2_canon(expr, args, bounds=None):
         x = reshape(x, (x.shape[0], t.size), order="F")
         return t, [SOC(vec(t, order="F"), x, axis=0)]
     else:
-        # An empty tuple can reach this helper without being normalized to
-        # an integer. Preserve the original indexing and validation path.
+        # Empty-tuple axes and zero-sized inputs/outputs reach this fallback.
+        # Preserve the original per-fiber indexing and validation path.
         constraints = []
         keepdims = expr.keepdims
         # Enumerate only the non-reduced coordinates. With keepdims=True the
