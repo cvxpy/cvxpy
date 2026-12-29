@@ -25,17 +25,15 @@ from cvxpy.atoms.affine.unary_operators import NegExpression
 # Sum, and cumsum) are only invertible in special cases, checked in the
 # `invertible` function.
 INVERTIBLE = set(
-    [atoms.ceil, atoms.floor, NegExpression, atoms.exp, atoms.log, atoms.log1p,
+    [NegExpression, atoms.exp, atoms.log, atoms.log1p,
      atoms.logistic, atoms.Power, atoms.PowerApprox, atoms.abs])
 
 
 # Inverses are extended-value functions
 def inverse(expr):
-    if type(expr) == atoms.ceil:
-        return lambda t: atoms.floor(t)
-    elif type(expr) == atoms.floor:
-        return lambda t: atoms.ceil(t)
-    elif type(expr) == NegExpression:
+    # ceil and floor are lowered by Dqcp2Dcp._canonicalize_rounding, since
+    # their inverses depend on the direction of the inequality.
+    if type(expr) == NegExpression:
         return lambda t: -t
     elif type(expr) == atoms.exp:
         return lambda t: atoms.log(t) if t.is_nonneg() else -np.inf

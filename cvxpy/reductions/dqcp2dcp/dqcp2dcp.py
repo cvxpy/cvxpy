@@ -19,6 +19,7 @@ from typing import Any
 import numpy as np
 
 from cvxpy import problems
+from cvxpy.atoms.atom import Atom
 from cvxpy.atoms.elementwise.ceil import ceil, floor
 from cvxpy.atoms.elementwise.maximum import maximum
 from cvxpy.atoms.elementwise.minimum import minimum
@@ -28,6 +29,7 @@ from cvxpy.atoms.min import min as min_atom
 from cvxpy.constraints import Inequality
 from cvxpy.expressions.constants.constant import Constant
 from cvxpy.expressions.constants.parameter import Parameter
+from cvxpy.expressions.leaf import Leaf
 from cvxpy.expressions.variable import Variable
 from cvxpy.problems.objective import Minimize
 from cvxpy.reductions.canonicalization import Canonicalization
@@ -69,16 +71,34 @@ def _is_power(expr) -> bool:
     return isinstance(expr, Power) and expr.p.value != 1
 
 
-def _strip_integer_rounding(expr):
-    """Returns expr without ceil and floor atoms that do not change it.
+def _is_integer_valued(expr) -> bool:
+    """Whether expr only takes integer values: ceil, floor, or an integer
+    or boolean leaf."""
+    if isinstance(expr, (ceil, floor)):
+        return True
+    return isinstance(expr, Leaf) and bool(
+        expr.attributes.get("integer") or expr.attributes.get("boolean"))
 
-    ceil and floor return integers, so ceil or floor of a ceil or floor,
-    such as floor(ceil(x)), equals its argument.
+
+def _atom_domain(expr) -> list:
+    """The domain of the atom expr itself, without that of its arguments.
+
+    For p < 0, z ** p needs z > 0; Power._domain gives its closure z >= 0.
+    An integer-valued z is > 0 exactly when it is >= 1, so that is used.
     """
-    while (isinstance(expr, (ceil, floor))
-           and isinstance(expr.args[0], (ceil, floor))):
-        expr = expr.args[0]
-    return expr
+    if (isinstance(expr, Power) and expr.p.value is not None
+            and expr.p.value < 0 and _is_integer_valued(expr.args[0])):
+        return [expr.args[0] >= 1]
+    return expr._domain()
+
+
+def _tree_domain(expr) -> list:
+    """The domain of expr, collected from every atom in its tree, like
+    expr.domain but with _atom_domain for each atom."""
+    if not isinstance(expr, Atom):
+        return list(expr.domain)
+    return _atom_domain(expr) + [c for arg in expr.args
+                                 for c in _tree_domain(arg)]
 
 
 class Dqcp2Dcp(Canonicalization):
@@ -223,24 +243,38 @@ class Dqcp2Dcp(Canonicalization):
                 constrs.append(z >= -root if w_upper else z <= -root)
             else:
                 constrs.append(z <= root if w_upper else z >= root)
-        domain = list(z.domain)
-        if not nonpos_branch and (root is None or w_upper):
-            # domain z >= 0 (z > 0 when p < 0), unless z >= root > 0
-            # already implies it. An integer-valued z is >= 0 exactly when
-            # it is > -1, and > 0 exactly when it is >= 1.
-            # The cutoff is written halfway, as z >= -1/2 or z >= 1/2, so
-            # that ceil(x) >= -1/2 becomes x >= -1 and ceil(x) >= 1/2
-            # becomes x >= 0, the closures of x > -1 and x > 0. Rounding
-            # that does not change z is dropped first, so floor(ceil(x))
-            # gets the same cutoff as ceil(x).
-            if isinstance(z, (ceil, floor)):
-                domain.append(_strip_integer_rounding(z) >= (
-                    0.5 if p < 0 else -0.5))
-            else:
-                domain.append(z >= 0)
+        # The domain of expr, including its own z >= 0 (z >= 1 for an
+        # integer-valued z when p < 0) and the domains of every atom inside
+        # z, collected the same way whether or not expr is itself nested.
+        domain = _tree_domain(expr)
         lowered = [c for constr in constrs
                    for c in self._canonicalize_constraint(constr)]
         return lowered + self._domain_constraints(domain)
+
+    def _canonicalize_rounding(self, expr, bound, upper):
+        """Canonicalize expr <= bound (upper) or bound <= expr (not upper).
+
+        expr is ceil(y) or floor(y). Two of the four inequalities are exact
+        in y: ceil(y) <= t iff y <= floor(t), and floor(y) >= t iff
+        y >= ceil(t). The other two are strict: ceil(y) >= t iff
+        y > ceil(t) - 1, and floor(y) <= t iff y < floor(t) + 1. DCP has no
+        strict inequalities, so their closures are used, which accept the
+        boundary point. When y is itself integer-valued, the strict forms
+        are exactly y >= ceil(t) and y <= floor(t). The result does not
+        depend on how an equivalent bound is written, e.g. 1 or 0.5.
+        """
+        y = expr.args[0]
+        integer = _is_integer_valued(y)
+        if isinstance(expr, ceil):
+            if upper:
+                constr = y <= floor(bound)
+            else:
+                constr = (ceil(bound) if integer else ceil(bound) - 1) <= y
+        elif upper:
+            constr = y <= (floor(bound) if integer else floor(bound) + 1)
+        else:
+            constr = ceil(bound) <= y
+        return self._canonicalize_constraint(constr)
 
     def _domain_constraints(self, constrs):
         """Canonicalize domain constraints of an inner expression.
@@ -334,6 +368,8 @@ class Dqcp2Dcp(Canonicalization):
             assert rhs.is_constant(), rhs
             if _is_power(lhs):
                 return self._canonicalize_power(lhs, rhs, upper=True)
+            if isinstance(lhs, (ceil, floor)):
+                return self._canonicalize_rounding(lhs, rhs, upper=True)
             if inverse.invertible(lhs):
                 # Apply inverse to both sides of constraint.
                 rhs = inverse.inverse(lhs)(rhs)
@@ -358,6 +394,8 @@ class Dqcp2Dcp(Canonicalization):
         assert lhs.is_constant()
         if _is_power(rhs):
             return self._canonicalize_power(rhs, lhs, upper=False)
+        if isinstance(rhs, (ceil, floor)):
+            return self._canonicalize_rounding(rhs, lhs, upper=False)
         if inverse.invertible(rhs):
             # Apply inverse to both sides of constraint.
             lhs = inverse.inverse(rhs)(lhs)

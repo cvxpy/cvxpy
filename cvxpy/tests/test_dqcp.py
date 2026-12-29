@@ -890,9 +890,10 @@ class TestDqcp(base_test.BaseTest):
         and its domain.
 
         For p > 1 that is not a power of two, CVXPY restricts power(z, p)
-        to z >= 0, where it is increasing. With x nonpositive,
-        power(ceil(x), p) >= 1 must become ceil(x) >= 1, which is
-        infeasible. power(ceil(x), p) <= 8 holds at x = -0.5, where
+        to z >= 0, where it is increasing. power(ceil(x), p) >= 1 must
+        become ceil(x) >= 1, i.e. x > 0, which fails for x <= -0.5. (DCP
+        uses the closure x >= 0, so with x only nonpositive, x = 0 would be
+        accepted.) power(ceil(x), p) <= 8 holds at x = -0.5, where
         ceil(x) = 0, but not at x = -1.5, where ceil(x) = -1 is outside the
         domain. (The domain is x > -1, whose closure x >= -1 is used, so
         x = -1 itself is accepted.) Each problem is solved through DQCP and
@@ -901,7 +902,7 @@ class TestDqcp(base_test.BaseTest):
         for p in (3, 1.5, 6):
             x = cp.Variable(nonpos=True)
             infeasible = cp.Problem(
-                cp.Minimize(0), [cp.power(cp.ceil(x), p) >= 1, x >= -5])
+                cp.Minimize(0), [cp.power(cp.ceil(x), p) >= 1, x <= -0.5])
             feasible = cp.Problem(
                 cp.Minimize(0), [cp.power(cp.ceil(x), p) <= 8, x == -0.5])
             outside = cp.Problem(
@@ -931,7 +932,7 @@ class TestDqcp(base_test.BaseTest):
 
 @pytest.mark.parametrize("values", [
     (4., 0.5, 0., -1.),
-    ([-1., 4.], [-1., 0.5], [-1., 4.]),
+    ([2., 4.], [-1., 4.], [-1., 0.5], [2., 4.]),
 ])
 def test_power_inverse_with_unsigned_parameter(values) -> None:
     """A power bounded by a bound of unknown sign uses the bound's value.
@@ -987,7 +988,6 @@ def test_shifted_power_bound() -> None:
         assert q.status == status, str(c)
 
 
-
 def test_power_bound_value_and_domain() -> None:
     """A power's bound is lowered from its value, keeping z's domain.
 
@@ -1041,6 +1041,38 @@ def test_negative_power_of_rounded_arg_excludes_zero(make_expr) -> None:
         q = cp.Problem(cp.Minimize(0), [x == value, make_expr(x) >= 1])
         q.solve(SOLVER, qcp=True)
         assert q.status == status, value
+
+
+@pytest.mark.parametrize("make_constr, value, nonpos, status", [
+    (lambda x: cp.square(cp.ceil(cp.floor(x))) <= 2.25, -1.5, True,
+     s.INFEASIBLE),
+    (lambda x: cp.square(cp.ceil(cp.floor(x))) >= 2.25, -1.5, True,
+     s.OPTIMAL),
+    (lambda x: cp.sqrt(cp.power(x, 2.0, approx=False)) <= 2, -1., False,
+     s.OPTIMAL),
+    (lambda x: cp.square(cp.sqrt(cp.ceil(x))) <= 1, -0.5, False, s.OPTIMAL),
+    (lambda x: cp.square(cp.inv_pos(cp.floor(x))) >= -1, 0.5, False,
+     s.INFEASIBLE),
+], ids=["ceil_floor_upper", "ceil_floor_lower", "float_even_power_domain",
+        "nested_sqrt_ceil", "nested_inv_pos_floor"])
+def test_nested_rounding_and_power_domain(make_constr, value, nonpos,
+                                          status) -> None:
+    """Nesting a rounded or powered expression keeps its value and domain.
+
+    x (nonpositive for the first two, so the square is monotone) is fixed
+    at value and the constraint is solved through DQCP; the status is
+    compared with evaluating it by hand:
+    - ceil(floor(-1.5)) = -2, so its square 4 is not <= 2.25 but is >= 2.25.
+    - power(-1, 2.0) = 1 like power(-1, 2), so sqrt of it is 1 <= 2.
+    - ceil(-0.5) = 0, so square(sqrt(ceil(x))) = 0 <= 1, as for the
+      unwrapped sqrt(ceil(x)) <= 1.
+    - floor(0.5) = 0 is outside the domain of inv_pos, so wrapping
+      inv_pos(floor(x)) in square must not drop it.
+    """
+    x = cp.Variable(nonpos=nonpos)
+    q = cp.Problem(cp.Minimize(0), [x == value, make_constr(x)])
+    q.solve(SOLVER, qcp=True)
+    assert q.status == status
 
 
 def test_power_with_nonneg_vector_parameter() -> None:

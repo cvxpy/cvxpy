@@ -438,7 +438,11 @@ class Power(Elementwise):
         if p is None:
             raise ValueError("Cannot compute domain of parametrized power when "
                              "parameter value is unspecified.")
-        elif (p < 1 and not p == 0) or (p > 1 and not is_power2(p)):
+        # Treat an integral exponent such as 2.0 as an int, as p_used does,
+        # so that is_power2 gives the same domain for 2 and 2.0.
+        if float(p).is_integer():
+            p = int(p)
+        if (p < 1 and not p == 0) or (p > 1 and not is_power2(p)):
             return [self.args[0] >= 0]
         else:
             return []
