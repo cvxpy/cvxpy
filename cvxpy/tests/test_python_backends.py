@@ -3718,3 +3718,95 @@ class TestTransformedParameterReshape:
         assert val_scipy is not None
         assert val_coo is not None
         np.testing.assert_allclose(val_scipy, val_coo, rtol=1e-3, atol=1e-6)
+
+
+class TestCooBackendFastPaths:
+    """Tests for COO backend zero-copy, contraction, and projection fast paths."""
+
+    @staticmethod
+    def _assert_problem_data_matches_scipy(prob: cp.Problem) -> None:
+        data_coo, _, _ = prob.get_problem_data(
+            cp.CLARABEL, canon_backend=cp.COO_CANON_BACKEND, enforce_dpp=True
+        )
+        data_scipy, _, _ = prob.get_problem_data(
+            cp.CLARABEL, canon_backend=cp.SCIPY_CANON_BACKEND, enforce_dpp=True
+        )
+        for key in ("A", "P"):
+            if key in data_coo or key in data_scipy:
+                diff = (data_coo[key].tocsc() - data_scipy[key].tocsc()).data
+                assert diff.size == 0 or float(np.max(np.abs(diff))) <= 1e-12
+        for key in ("b", "c"):
+            if key in data_coo or key in data_scipy:
+                np.testing.assert_allclose(data_coo[key], data_scipy[key], atol=1e-12)
+
+    def test_parametric_mul_elem_and_duplicate_entries(self):
+        """Set up elementwise multiplication with a direct parameter, a summed
+        duplicate parameter expression (P + P), and a mixed constant-parameter
+        expression (P + 2). Exercise the zero-copy CooTensor path in
+        _to_coo_tensor and the at-most-1-entry-per-row fast path in
+        coo_mul_elem, verifying exact problem-data parity with SCIPY."""
+        rng = np.random.default_rng(0)
+        x = cp.Variable((5, 4))
+        P = cp.Parameter((5, 4), value=rng.standard_normal((5, 4)))
+        prob = cp.Problem(
+            cp.Minimize(
+                cp.sum_squares(cp.multiply(P, x))
+                + cp.sum_squares(cp.multiply(P + P, x))
+                + cp.sum_squares(cp.multiply(P + 2.0, x))
+            )
+        )
+        self._assert_problem_data_matches_scipy(prob)
+
+    def test_div_by_summed_constant(self):
+        """Set up division of a parameterized expression by a sum of two
+        constants whose COO representation contains duplicate entries. Exercise
+        divisor canonicalization in CooCanonBackend.div and verify exact
+        problem-data parity with SCIPY."""
+        rng = np.random.default_rng(1)
+        x = cp.Variable((4, 3))
+        P = cp.Parameter((4, 3), value=rng.standard_normal((4, 3)))
+        c1 = np.full((4, 3), 2.0)
+        c2 = np.full((4, 3), 3.0)
+        prob = cp.Problem(cp.Minimize(cp.sum_squares(cp.multiply(P, x) / (c1 + c2))))
+        self._assert_problem_data_matches_scipy(prob)
+
+    def test_sum_entries_2d_and_3d_axes(self):
+        """Set up 2D and 3D parameterized expressions summed along every axis
+        subset. Exercise the closed-form Fortran-order strided projection in
+        sum_entries and verify exact problem-data parity with SCIPY."""
+        rng = np.random.default_rng(2)
+        X3 = cp.Variable((3, 4, 5))
+        Q3 = cp.Parameter((3, 4, 5), value=rng.standard_normal((3, 4, 5)))
+        for axis in (None, 0, 1, 2, (0, 1), (0, 2), (1, 2)):
+            prob = cp.Problem(cp.Minimize(cp.sum_squares(cp.sum(cp.multiply(Q3, X3), axis=axis))))
+            self._assert_problem_data_matches_scipy(prob)
+
+    def test_coo_matmul_functional_and_identity_fast_paths(self):
+        """Set up parametric matrix multiplication against an identity variable,
+        a sliced variable, a negated scaled variable, and a transposed variable.
+        Exercise both identity and 1-entry-per-row contraction fast paths in
+        coo_matmul and verify exact problem-data parity with SCIPY."""
+        rng = np.random.default_rng(3)
+        X = cp.Variable((6, 5))
+        A = cp.Parameter((4, 5), value=rng.standard_normal((4, 5)))
+        B = cp.Parameter((5, 3), value=rng.standard_normal((5, 3)))
+        prob = cp.Problem(
+            cp.Minimize(
+                cp.sum_squares(A @ X[:-1, :])
+                + cp.sum_squares(A @ (-2.0 * X[1:, :]))
+                + cp.sum_squares(A @ X.T[:5, :4])
+                + cp.sum_squares(X @ B)
+            )
+        )
+        self._assert_problem_data_matches_scipy(prob)
+
+    def test_promote_and_select_rows_duplicates(self):
+        """Set up scalar parameter promotion and broadcasting into a 2D
+        expression. Exercise direct promote replication and bincount-based
+        select_rows duplicate handling, verifying exact parity with SCIPY."""
+        rng = np.random.default_rng(4)
+        x = cp.Variable((5, 4))
+        s = cp.Parameter(value=1.5)
+        v = cp.Parameter((5, 1), value=rng.standard_normal((5, 1)))
+        prob = cp.Problem(cp.Minimize(cp.sum_squares(cp.multiply(v, x) + s)))
+        self._assert_problem_data_matches_scipy(prob)

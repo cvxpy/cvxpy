@@ -49,6 +49,34 @@ def _empty_int() -> np.ndarray:
     return _EMPTY_INT.copy()
 
 
+def _group_by_index(
+    indices: np.ndarray,
+    size: int,
+    values1: np.ndarray,
+    values2: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """
+    Group two value arrays by integer `indices` in range [0, size).
+
+    Returns (indptr, counts, sorted_values1, sorted_values2).
+    Avoids O(nnz log nnz) argsort and copies when `indices` is already sorted.
+    """
+    if len(indices) == 0:
+        zeros = np.zeros(size, dtype=np.int64)
+        return np.zeros(size + 1, dtype=np.int64), zeros, values1, values2
+
+    counts = np.bincount(indices, minlength=size)
+    indptr = np.empty(size + 1, dtype=np.int64)
+    indptr[0] = 0
+    np.cumsum(counts, out=indptr[1:])
+
+    if len(indices) <= 1 or bool(np.all(indices[:-1] <= indices[1:])):
+        return indptr, counts, values1, values2
+
+    sort_perm = np.argsort(indices)
+    return indptr, counts, values1[sort_perm], values2[sort_perm]
+
+
 def compute_indptr(indices: np.ndarray, size: int) -> tuple[np.ndarray, np.ndarray]:
     """
     Compute CSR/CSC-style indptr directly from COO indices.
@@ -69,15 +97,15 @@ def compute_indptr(indices: np.ndarray, size: int) -> tuple[np.ndarray, np.ndarr
     if len(indices) == 0:
         return np.zeros(size + 1, dtype=np.int64), np.array([], dtype=np.int64)
 
-    sort_perm = np.argsort(indices)
-    sorted_indices = indices[sort_perm]
+    counts = np.bincount(indices, minlength=size)
+    indptr = np.empty(size + 1, dtype=np.int64)
+    indptr[0] = 0
+    np.cumsum(counts, out=indptr[1:])
 
-    # Count entries per index using bincount
-    counts = np.bincount(sorted_indices, minlength=size)
-
-    # Cumsum to get indptr
-    indptr = np.zeros(size + 1, dtype=np.int64)
-    indptr[1:] = np.cumsum(counts)
+    if len(indices) <= 1 or bool(np.all(indices[:-1] <= indices[1:])):
+        sort_perm = np.arange(len(indices), dtype=np.int64)
+    else:
+        sort_perm = np.argsort(indices)
 
     return indptr, sort_perm
 
@@ -213,19 +241,30 @@ class CooTensor:
         """
         new_m = len(rows)
 
-        if self.nnz == 0:
+        if new_m == 0 or self.nnz == 0:
             return CooTensor.empty(new_m, self.n, self.param_size)
 
-        # Check for duplicates - avoid sorting if already sorted
-        diffs = np.diff(rows)
-        has_duplicates = (np.any(diffs == 0) if np.all(diffs >= 0)
-                          else np.any(np.diff(np.sort(rows)) == 0))
-        # Fast path: no duplicate rows (used by transpose, simple indexing)
-        if not has_duplicates:
-            return self._select_rows_no_duplicates(rows, new_m)
+        # Fast path: if new_m <= self.m and rows has no duplicates, build the
+        # reverse map once and verify injectivity via count_nonzero (pigeonhole
+        # principle) without sorting `rows`.
+        if new_m <= self.m and (new_m == 1 or int(rows.min()) >= 0):
+            row_map = np.full(self.m, -1, dtype=np.int64)
+            row_map[rows] = np.arange(new_m, dtype=np.int64)
+            if int(np.count_nonzero(row_map >= 0)) == new_m:
+                new_rows = row_map[self.row]
+                mask = new_rows >= 0
+                return CooTensor(
+                    data=self.data[mask],
+                    row=new_rows[mask],
+                    col=self.col[mask],
+                    param_idx=self.param_idx[mask],
+                    m=new_m,
+                    n=self.n,
+                    param_size=self.param_size
+                )
+
         # General path: handles duplicate rows (used by broadcast_to, promote)
-        else:
-            return self._select_rows_with_duplicates(rows, new_m)
+        return self._select_rows_with_duplicates(rows, new_m)
 
     def _select_rows_no_duplicates(self, rows: np.ndarray, new_m: int) -> CooTensor:
         """
@@ -315,22 +354,22 @@ class CooTensor:
         when we multiply each param slice by its value, these duplicated entries
         will all receive the same parameter value.
         """
-        # Sort rows to enable binary search for range queries
-        row_sort_perm = np.argsort(rows)
-        rows_sorted = rows[row_sort_perm]
-
-        # Find unique tensor rows and count how many times each appears in `rows`
-        # This tells us how many output entries each tensor entry will generate
-        unique_tensor_rows, inverse_idx = np.unique(self.row, return_inverse=True)
-        left = np.searchsorted(rows_sorted, unique_tensor_rows, side='left')
-        right = np.searchsorted(rows_sorted, unique_tensor_rows, side='right')
-        counts = right - left  # Number of occurrences of each unique row in `rows`
-
-        # Compute per-entry replication counts
-        entry_counts = counts[inverse_idx]
-        total_nnz = entry_counts.sum()
+        # Compute CSR-style grouping of `rows` directly via bincount (O(new_m + m)),
+        # avoiding np.unique and binary search on self.row.
+        counts = np.bincount(rows, minlength=self.m)
+        entry_counts = counts[self.row]
+        total_nnz = int(entry_counts.sum())
         if total_nnz == 0:
             return CooTensor.empty(new_m, self.n, self.param_size)
+
+        indptr = np.empty(self.m + 1, dtype=np.int64)
+        indptr[0] = 0
+        np.cumsum(counts, out=indptr[1:])
+
+        if new_m <= 1 or bool(np.all(rows[:-1] <= rows[1:])):
+            row_sort_perm = np.arange(new_m, dtype=np.int64)
+        else:
+            row_sort_perm = np.argsort(rows)
 
         # Replicate data, col, param_idx arrays according to counts
         # This is where param_idx gets duplicated for broadcast parameters
@@ -341,8 +380,11 @@ class CooTensor:
         # Build output row indices by gathering from row_sort_perm
         # For each tensor entry, we need to output to all positions where its
         # row value appears in `rows`. These positions are row_sort_perm[left:right].
-        entry_lefts = np.repeat(left[inverse_idx], entry_counts)
-        offsets = np.concatenate([[0], np.cumsum(entry_counts)[:-1]])
+        entry_lefts = np.repeat(indptr[self.row], entry_counts)
+        offsets = np.empty(len(entry_counts), dtype=np.int64)
+        offsets[0] = 0
+        if len(entry_counts) > 1:
+            np.cumsum(entry_counts[:-1], out=offsets[1:])
         positions = np.arange(total_nnz, dtype=np.int64) - np.repeat(offsets, entry_counts)
         out_row = row_sort_perm[entry_lefts + positions]
 
@@ -1102,16 +1144,70 @@ def coo_matmul(lhs: CooTensor, rhs: CooTensor) -> CooTensor:
         # Common case: parametrized lhs @ constant rhs
         # For each non-zero in lhs at (p, i, j), multiply by rhs row j
         # Result goes to (p, i, :)
+        if lhs.nnz == 0 or rhs.nnz == 0:
+            return CooTensor.empty(lhs.m, rhs.n, lhs.param_size)
+
+        # Fast path when rhs has at most 1 nonzero per row (covers identity
+        # variable tensors, sliced/permuted/scaled variables, diagonal matrices).
+        if rhs.nnz <= rhs.m:
+            rhs_counts = np.bincount(rhs.row, minlength=rhs.m)
+            if int(rhs_counts.max()) <= 1:
+                if (
+                    rhs.nnz == rhs.m == rhs.n
+                    and np.array_equal(rhs.row, rhs.col)
+                    and bool(np.all(rhs.data == 1.0))
+                ):
+                    return CooTensor(
+                        data=lhs.data,
+                        row=lhs.row,
+                        col=lhs.col,
+                        param_idx=lhs.param_idx,
+                        m=lhs.m,
+                        n=rhs.n,
+                        param_size=lhs.param_size,
+                    )
+                if rhs.nnz == rhs.m:
+                    row_to_col = np.empty(rhs.m, dtype=np.int64)
+                    row_to_col[rhs.row] = rhs.col
+                    row_to_val = np.empty(rhs.m, dtype=np.float64)
+                    row_to_val[rhs.row] = rhs.data
+                    return CooTensor(
+                        data=lhs.data * row_to_val[lhs.col],
+                        row=lhs.row,
+                        col=row_to_col[lhs.col],
+                        param_idx=lhs.param_idx,
+                        m=lhs.m,
+                        n=rhs.n,
+                        param_size=lhs.param_size,
+                    )
+                row_to_col = np.full(rhs.m, -1, dtype=np.int64)
+                row_to_col[rhs.row] = rhs.col
+                out_col = row_to_col[lhs.col]
+                mask = out_col >= 0
+                if not np.any(mask):
+                    return CooTensor.empty(lhs.m, rhs.n, lhs.param_size)
+                row_to_val = np.empty(rhs.m, dtype=np.float64)
+                row_to_val[rhs.row] = rhs.data
+                matched_cols = lhs.col[mask]
+                return CooTensor(
+                    data=lhs.data[mask] * row_to_val[matched_cols],
+                    row=lhs.row[mask],
+                    col=out_col[mask],
+                    param_idx=lhs.param_idx[mask],
+                    m=lhs.m,
+                    n=rhs.n,
+                    param_size=lhs.param_size,
+                )
 
         # Build CSR-style indptr for rhs for fast row access (without scipy)
-        rhs_indptr, rhs_sort_perm = compute_indptr(rhs.row, rhs.m)
-        rhs_indices = rhs.col[rhs_sort_perm]  # col indices sorted by row
-        rhs_data = rhs.data[rhs_sort_perm]
+        rhs_indptr, rhs_counts, rhs_indices, rhs_data = _group_by_index(
+            rhs.row, rhs.m, rhs.col, rhs.data
+        )
 
         # For each lhs entry, find how many rhs entries it will generate
         lhs_cols = lhs.col  # These index into rhs rows
-        nnz_per_lhs = np.diff(rhs_indptr)[lhs_cols]  # nnz in each rhs row
-        total_nnz = nnz_per_lhs.sum()
+        nnz_per_lhs = rhs_counts[lhs_cols]  # nnz in each rhs row
+        total_nnz = int(nnz_per_lhs.sum())
 
         if total_nnz == 0:
             return CooTensor.empty(lhs.m, rhs.n, lhs.param_size)
@@ -1124,10 +1220,11 @@ def coo_matmul(lhs: CooTensor, rhs: CooTensor) -> CooTensor:
         rhs_starts = rhs_indptr[lhs_cols]
 
         # Build gather indices for rhs
-        idx_offsets = np.arange(total_nnz) - np.repeat(
-            np.concatenate([[0], np.cumsum(nnz_per_lhs)[:-1]]),
-            nnz_per_lhs
-        )
+        offsets = np.empty(len(nnz_per_lhs), dtype=np.int64)
+        offsets[0] = 0
+        if len(nnz_per_lhs) > 1:
+            np.cumsum(nnz_per_lhs[:-1], out=offsets[1:])
+        idx_offsets = np.arange(total_nnz, dtype=np.int64) - np.repeat(offsets, nnz_per_lhs)
         gather_idx = np.repeat(rhs_starts, nnz_per_lhs) + idx_offsets
 
         out_col = rhs_indices[gather_idx]
@@ -1147,16 +1244,69 @@ def coo_matmul(lhs: CooTensor, rhs: CooTensor) -> CooTensor:
         # Constant lhs @ parametrized rhs
         # For each rhs entry at (p, j, k), multiply by all lhs entries with col == j
         # Result goes to (p, lhs.row, k)
+        if lhs.nnz == 0 or rhs.nnz == 0:
+            return CooTensor.empty(lhs.m, rhs.n, rhs.param_size)
+
+        # Fast path when lhs has at most 1 nonzero per column
+        if lhs.nnz <= lhs.n:
+            lhs_counts = np.bincount(lhs.col, minlength=lhs.n)
+            if int(lhs_counts.max()) <= 1:
+                if (
+                    lhs.nnz == lhs.m == lhs.n
+                    and np.array_equal(lhs.row, lhs.col)
+                    and bool(np.all(lhs.data == 1.0))
+                ):
+                    return CooTensor(
+                        data=rhs.data,
+                        row=rhs.row,
+                        col=rhs.col,
+                        param_idx=rhs.param_idx,
+                        m=lhs.m,
+                        n=rhs.n,
+                        param_size=rhs.param_size,
+                    )
+                if lhs.nnz == lhs.n:
+                    col_to_row = np.empty(lhs.n, dtype=np.int64)
+                    col_to_row[lhs.col] = lhs.row
+                    col_to_val = np.empty(lhs.n, dtype=np.float64)
+                    col_to_val[lhs.col] = lhs.data
+                    return CooTensor(
+                        data=col_to_val[rhs.row] * rhs.data,
+                        row=col_to_row[rhs.row],
+                        col=rhs.col,
+                        param_idx=rhs.param_idx,
+                        m=lhs.m,
+                        n=rhs.n,
+                        param_size=rhs.param_size,
+                    )
+                col_to_row = np.full(lhs.n, -1, dtype=np.int64)
+                col_to_row[lhs.col] = lhs.row
+                out_row = col_to_row[rhs.row]
+                mask = out_row >= 0
+                if not np.any(mask):
+                    return CooTensor.empty(lhs.m, rhs.n, rhs.param_size)
+                col_to_val = np.empty(lhs.n, dtype=np.float64)
+                col_to_val[lhs.col] = lhs.data
+                matched_rows = rhs.row[mask]
+                return CooTensor(
+                    data=col_to_val[matched_rows] * rhs.data[mask],
+                    row=out_row[mask],
+                    col=rhs.col[mask],
+                    param_idx=rhs.param_idx[mask],
+                    m=lhs.m,
+                    n=rhs.n,
+                    param_size=rhs.param_size,
+                )
 
         # Build CSC-style indptr for lhs for fast column access (without scipy)
-        lhs_indptr, lhs_sort_perm = compute_indptr(lhs.col, lhs.n)
-        lhs_indices = lhs.row[lhs_sort_perm]  # row indices sorted by col
-        lhs_data = lhs.data[lhs_sort_perm]
+        lhs_indptr, lhs_counts, lhs_indices, lhs_data = _group_by_index(
+            lhs.col, lhs.n, lhs.row, lhs.data
+        )
 
         # For each rhs entry, find how many lhs entries it will generate
         rhs_rows = rhs.row  # These index into lhs columns
-        nnz_per_rhs = np.diff(lhs_indptr)[rhs_rows]  # nnz in each lhs column
-        total_nnz = nnz_per_rhs.sum()
+        nnz_per_rhs = lhs_counts[rhs_rows]  # nnz in each lhs column
+        total_nnz = int(nnz_per_rhs.sum())
 
         if total_nnz == 0:
             return CooTensor.empty(lhs.m, rhs.n, rhs.param_size)
@@ -1169,10 +1319,11 @@ def coo_matmul(lhs: CooTensor, rhs: CooTensor) -> CooTensor:
         lhs_starts = lhs_indptr[rhs_rows]
 
         # Build gather indices for lhs
-        idx_offsets = np.arange(total_nnz) - np.repeat(
-            np.concatenate([[0], np.cumsum(nnz_per_rhs)[:-1]]),
-            nnz_per_rhs
-        )
+        offsets = np.empty(len(nnz_per_rhs), dtype=np.int64)
+        offsets[0] = 0
+        if len(nnz_per_rhs) > 1:
+            np.cumsum(nnz_per_rhs[:-1], out=offsets[1:])
+        idx_offsets = np.arange(total_nnz, dtype=np.int64) - np.repeat(offsets, nnz_per_rhs)
         gather_idx = np.repeat(lhs_starts, nnz_per_rhs) + idx_offsets
 
         out_row = lhs_indices[gather_idx]
@@ -1231,7 +1382,7 @@ def coo_mul_elem(lhs: CooTensor, rhs: CooTensor) -> CooTensor:
         # Check for scalar broadcast case: rhs is 1x1 constant
         if rhs.m == 1 and rhs.n == 1 and rhs.nnz > 0:
             # Scalar multiplication - multiply all lhs entries by rhs scalar
-            scalar_val = rhs.data[0] if rhs.nnz == 1 else 0.0
+            scalar_val = float(rhs.data.sum())
             if scalar_val == 0:
                 return CooTensor.empty(lhs.m, lhs.n, lhs.param_size)
             return CooTensor(
@@ -1248,15 +1399,70 @@ def coo_mul_elem(lhs: CooTensor, rhs: CooTensor) -> CooTensor:
         # This happens with parametric mul_elem: param is (m, 1), var is (m, num_vars)
         # For element-wise multiply, match by row and use rhs columns
         if lhs.n == 1 and rhs.n > 1:
+            if lhs.nnz == 0 or rhs.nnz == 0:
+                return CooTensor.empty(lhs.m, rhs.n, lhs.param_size)
+
+            # Fast path when rhs has at most 1 nonzero per row (covers identity
+            # variable tensors, sliced/permuted/scaled variables).
+            if rhs.nnz <= rhs.m:
+                rhs_counts = np.bincount(rhs.row, minlength=rhs.m)
+                if int(rhs_counts.max()) <= 1:
+                    if (
+                        rhs.nnz == rhs.m == rhs.n
+                        and np.array_equal(rhs.row, rhs.col)
+                        and bool(np.all(rhs.data == 1.0))
+                    ):
+                        return CooTensor(
+                            data=lhs.data,
+                            row=lhs.row,
+                            col=lhs.row,
+                            param_idx=lhs.param_idx,
+                            m=lhs.m,
+                            n=rhs.n,
+                            param_size=lhs.param_size,
+                        )
+                    if rhs.nnz == rhs.m:
+                        row_to_col = np.empty(rhs.m, dtype=np.int64)
+                        row_to_col[rhs.row] = rhs.col
+                        row_to_val = np.empty(rhs.m, dtype=np.float64)
+                        row_to_val[rhs.row] = rhs.data
+                        return CooTensor(
+                            data=lhs.data * row_to_val[lhs.row],
+                            row=lhs.row,
+                            col=row_to_col[lhs.row],
+                            param_idx=lhs.param_idx,
+                            m=lhs.m,
+                            n=rhs.n,
+                            param_size=lhs.param_size,
+                        )
+                    row_to_col = np.full(rhs.m, -1, dtype=np.int64)
+                    row_to_col[rhs.row] = rhs.col
+                    out_col = row_to_col[lhs.row]
+                    mask = out_col >= 0
+                    if not np.any(mask):
+                        return CooTensor.empty(lhs.m, rhs.n, lhs.param_size)
+                    row_to_val = np.empty(rhs.m, dtype=np.float64)
+                    row_to_val[rhs.row] = rhs.data
+                    matched_rows = lhs.row[mask]
+                    return CooTensor(
+                        data=lhs.data[mask] * row_to_val[matched_rows],
+                        row=matched_rows,
+                        col=out_col[mask],
+                        param_idx=lhs.param_idx[mask],
+                        m=lhs.m,
+                        n=rhs.n,
+                        param_size=lhs.param_size,
+                    )
+
             # Vectorized: build CSR-style index on rhs by row
-            rhs_indptr, rhs_sort_perm = compute_indptr(rhs.row, rhs.m)
-            rhs_col_sorted = rhs.col[rhs_sort_perm]
-            rhs_data_sorted = rhs.data[rhs_sort_perm]
+            rhs_indptr, rhs_counts, rhs_col_sorted, rhs_data_sorted = _group_by_index(
+                rhs.row, rhs.m, rhs.col, rhs.data
+            )
 
             # For each lhs entry, count matching rhs entries by row
             lhs_rows = lhs.row
-            nnz_per_lhs = np.diff(rhs_indptr)[lhs_rows]
-            total_nnz = nnz_per_lhs.sum()
+            nnz_per_lhs = rhs_counts[lhs_rows]
+            total_nnz = int(nnz_per_lhs.sum())
 
             if total_nnz == 0:
                 return CooTensor.empty(lhs.m, rhs.n, lhs.param_size)
@@ -1268,10 +1474,11 @@ def coo_mul_elem(lhs: CooTensor, rhs: CooTensor) -> CooTensor:
 
             # Build gather indices for rhs (same pattern as coo_matmul)
             rhs_starts = rhs_indptr[lhs_rows]
-            idx_offsets = np.arange(total_nnz) - np.repeat(
-                np.concatenate([[0], np.cumsum(nnz_per_lhs)[:-1]]),
-                nnz_per_lhs
-            )
+            offsets = np.empty(len(nnz_per_lhs), dtype=np.int64)
+            offsets[0] = 0
+            if len(nnz_per_lhs) > 1:
+                np.cumsum(nnz_per_lhs[:-1], out=offsets[1:])
+            idx_offsets = np.arange(total_nnz, dtype=np.int64) - np.repeat(offsets, nnz_per_lhs)
             gather_idx = np.repeat(rhs_starts, nnz_per_lhs) + idx_offsets
 
             out_col = rhs_col_sorted[gather_idx]
@@ -1291,30 +1498,22 @@ def coo_mul_elem(lhs: CooTensor, rhs: CooTensor) -> CooTensor:
         # This happens in div: lhs is param view (m, n), rhs is column vector (m, 1)
         # For element-wise multiply, broadcast rhs across all lhs columns
         if lhs.n > 1 and rhs.n == 1:
-            # Build CSR-style index on rhs by row for efficient lookup
-            rhs_indptr, rhs_sort_perm = compute_indptr(rhs.row, rhs.m)
-            rhs_data_sorted = rhs.data[rhs_sort_perm]
+            if lhs.nnz == 0 or rhs.nnz == 0:
+                return CooTensor.empty(lhs.m, lhs.n, lhs.param_size)
 
-            # Vectorized: for each lhs entry, check if rhs has an entry at same row
-            lhs_rows = lhs.row
-            rhs_starts = rhs_indptr[lhs_rows]
-            rhs_ends = rhs_indptr[lhs_rows + 1]
-            has_match = rhs_ends > rhs_starts  # Boolean mask
+            # Accumulate rhs values per row in O(nnz_rhs + m) (also sums duplicates)
+            row_vals = np.bincount(rhs.row, weights=rhs.data, minlength=rhs.m)
+            rhs_vals = row_vals[lhs.row]
+            has_match = rhs_vals != 0
 
             if not np.any(has_match):
                 return CooTensor.empty(lhs.m, lhs.n, lhs.param_size)
 
-            # Filter to only entries with matching rhs values
-            out_data = lhs.data[has_match] * rhs_data_sorted[rhs_starts[has_match]]
-            out_row = lhs.row[has_match]
-            out_col = lhs.col[has_match]
-            out_param = lhs.param_idx[has_match]
-
             return CooTensor(
-                data=out_data,
-                row=out_row,
-                col=out_col,
-                param_idx=out_param,
+                data=lhs.data[has_match] * rhs_vals[has_match],
+                row=lhs.row[has_match],
+                col=lhs.col[has_match],
+                param_idx=lhs.param_idx[has_match],
                 m=lhs.m,
                 n=lhs.n,
                 param_size=lhs.param_size
@@ -1697,17 +1896,18 @@ class CooCanonBackend(PythonCanonBackend):
                 )
             view.accumulate_over_variables(func, is_param_free_function=True)
         else:
-            # Sum along specific axis
-            # row_map[i] tells us which output row input row i maps to
-            row_map = self._get_sum_row_map(shape, axis)
+            # Sum along specific axis using closed-form Fortran-order strided
+            # projection in O(nnz), avoiding dense np.indices(shape) allocation.
             axis_tuple = normalize_axis_tuple(axis, len(shape))
-            out_axes = [i for i in range(len(shape)) if i not in axis_tuple]
+            axis_set = set(axis_tuple)
+            out_axes = [i for i in range(len(shape)) if i not in axis_set]
             new_m = int(np.prod([shape[i] for i in out_axes])) if out_axes else 1
 
             def func(compact, p):
+                out_row = self._project_sum_rows(compact.row, shape, axis_set)
                 return CooTensor(
                     data=compact.data.copy(),
-                    row=row_map[compact.row],  # Map each entry's row to output row
+                    row=out_row,
                     col=compact.col.copy(),
                     param_idx=compact.param_idx.copy(),
                     m=new_m,
@@ -1718,18 +1918,41 @@ class CooCanonBackend(PythonCanonBackend):
 
         return view
 
-    def _get_sum_row_map(self, shape: tuple, axis) -> np.ndarray:
+    @staticmethod
+    def _project_sum_rows(
+        rows: np.ndarray, shape: tuple[int, ...], axis_set: set[int]
+    ) -> np.ndarray:
         """
-        Compute row mapping for axis-specific sum.
+        Project Fortran-order linear row indices along summed axes in O(nnz).
 
-        Returns array where row_map[i] is the output row for input row i.
+        For shape (d_0, ..., d_{k-1}) and summed axes A, each F-order index
+        q = sum_a i_a * prod_{b<a} d_b maps to
+            pi_A(q) = sum_{a not in A} ((q // S_a) % d_a) * S'_a
+        where S_a = prod_{b<a} d_b and S'_a = prod_{b<a, b not in A} d_b.
         """
-        axis = normalize_axis_tuple(axis, len(shape))
-        out_axes = np.isin(range(len(shape)), axis, invert=True)
-        out_idx = np.indices(shape)[out_axes]
-        out_dims = np.array(shape)[out_axes]
-        row_idx = np.ravel_multi_index(out_idx, dims=out_dims, order='F')
-        return row_idx.flatten(order='F')
+        if len(rows) == 0:
+            return _empty_int()
+        if len(shape) == 2:
+            if axis_set == {0}:
+                return rows // shape[0]
+            if axis_set == {1}:
+                return rows % shape[0]
+            if axis_set == {0, 1}:
+                return np.zeros(len(rows), dtype=np.int64)
+
+        out_row = np.zeros(len(rows), dtype=np.int64)
+        in_stride = 1
+        out_stride = 1
+        for ax, dim in enumerate(shape):
+            if ax not in axis_set:
+                coord = (rows % dim) if in_stride == 1 else ((rows // in_stride) % dim)
+                if out_stride == 1:
+                    out_row += coord
+                else:
+                    out_row += coord * out_stride
+                out_stride *= dim
+            in_stride *= dim
+        return out_row
 
     def reshape(self, lin_op, view: CooTensorView) -> CooTensorView:
         """Reshape tensor (column-major/Fortran order).
@@ -1980,8 +2203,12 @@ class CooCanonBackend(PythonCanonBackend):
         rhs, is_param_free_rhs = self.get_constant_data(lin_op.data, view, target_shape=None)
         assert is_param_free_rhs, "div doesn't support parametrized divisor"
 
-        # Get reciprocal values
-        rhs_compact = self._to_coo_tensor(rhs)
+        # Get reciprocal values; canonicalize/sum duplicates first because
+        # reciprocal is nonlinear (1 / (a + b) != 1 / a + 1 / b).
+        if isinstance(rhs, CooTensor):
+            rhs_compact = CooTensor.from_stacked_sparse(rhs.to_stacked_sparse(), param_size=1)
+        else:
+            rhs_compact = self._to_coo_tensor(rhs)
         # Check for zero divisors (both explicit zeros and implicit zeros from sparsity)
         if np.any(rhs_compact.data == 0):
             raise ValueError("Division by zero encountered in divisor (explicit zero)")
@@ -2043,18 +2270,25 @@ class CooCanonBackend(PythonCanonBackend):
         """
         Promote a scalar to a higher-dimensional shape by repeating.
 
-        Creates rows = [0, 0, 0, ...] (all zeros), which causes the single
-        scalar entry to be replicated to all output positions via
-        _select_rows_with_duplicates.
-
-        For a parametric scalar, this means the same param_idx=0 entry
-        will appear multiple times in the output, once for each position
-        in the target shape.
+        Directly replicates each scalar entry (m=1) across output rows
+        0..num_entries-1 without allocating or sorting an all-zero index array.
         """
         num_entries = int(np.prod(lin_op.shape))
-        # All zeros = copy the single row (scalar) to every output position
-        rows = np.zeros(num_entries, dtype=np.int64)
-        view.select_rows(rows)
+
+        def func(compact, p):
+            if compact.nnz == 0 or num_entries == 0:
+                return CooTensor.empty(num_entries, compact.n, compact.param_size)
+            return CooTensor(
+                data=np.repeat(compact.data, num_entries),
+                row=np.tile(np.arange(num_entries, dtype=np.int64), compact.nnz),
+                col=np.repeat(compact.col, num_entries),
+                param_idx=np.repeat(compact.param_idx, num_entries),
+                m=num_entries,
+                n=compact.n,
+                param_size=compact.param_size,
+            )
+
+        view.apply_all(func)
         return view
 
     @staticmethod
@@ -2136,6 +2370,9 @@ class CooCanonBackend(PythonCanonBackend):
         """Convert sparse matrix or dense array to CooTensor."""
         if isinstance(matrix, dict):
             raise ValueError("Expected single matrix, got dict")
+
+        if isinstance(matrix, CooTensor):
+            return matrix
 
         if isinstance(matrix, np.ndarray):
             # Dense array: extract nonzeros directly
