@@ -1388,6 +1388,18 @@ class TestExpressions(BaseTest):
         self.assertEqual(prob.status, cp.OPTIMAL)
         self.assertItemsAlmostEqual(P[True, 0].value, A[True, 0])
 
+    def test_sparse_scalar_bool_indices(self) -> None:
+        """Scalar masks on a sparse constant should select the same entries as NumPy."""
+        A = np.array([[1., 0., 2.], [4., 5., 0.]])
+        C = Constant(sp.csc_array(A))
+        for key in ((True, 0), (1, np.True_), True, np.array(True), (True, [1, 0], 2)):
+            expr = C[key]
+            self.assertEqual(expr.shape, A[key].shape)
+            np.testing.assert_array_equal(expr.value, A[key])
+
+        # Empty expressions bypass numeric() when accessing .value.
+        np.testing.assert_array_equal(C[False].numeric([C.value]), A[False])
+
     def test_selector_list_indices(self) -> None:
         """Test indexing with lists/ndarrays of indices.
         """
