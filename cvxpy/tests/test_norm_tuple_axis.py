@@ -25,9 +25,9 @@ SOLVER = cp.CLARABEL
 class TestNormIntegerAxisND:
     """Regression tests for N-D p=2 norms with an integer axis.
 
-    These exercises the per-fiber SOC emission in the p=2 canonicalization:
-    N-D SOC constraints with an inner axis could not be lowered to solver
-    format (they crashed in ConicSolver.format_constraints).
+    Nonzero integer axes are lowered via a single batched SOC constraint object
+    representing one solver cone per fiber (N-D SOCs along an inner axis cannot
+    be lowered directly in ConicSolver.format_constraints).
     """
 
     def setup_method(self) -> None:
@@ -156,6 +156,150 @@ class TestNormIntegerAxisND:
         assert prob.status == cp.OPTIMAL
         expected = np.linalg.norm(self.X, 2, axis=1)
         assert np.isclose(prob.solution.opt_val, expected.sum(), atol=1e-6)
+
+    @pytest.mark.parametrize("axis", [1, 2])
+    @pytest.mark.parametrize("keepdims", [False, True])
+    def test_norm2_nd_inner_axis(self, axis: int, keepdims: bool) -> None:
+        """Verify batched SOC canonicalization for 3-D 2-norms on nonzero axes.
+
+        Uses a deterministic (2, 3, 4) array with distinct axis sizes and
+        nonuniform fiber weights. Checks that _pnorm_p2_canon emits one batched
+        SOC constraint object encoding one solver cone per fiber (with
+        Fortran-ordered fiber columns), then solves with Clarabel on both SCIPY
+        and COO backends and asserts prob.solution.opt_val matches the NumPy
+        reference (since norm.value and prob.value are recomputed from leaf
+        values and could pass even if the emitted SOC constraints were wrong).
+        """
+        from cvxpy.reductions.dcp2cone.canonicalizers.pnorm_canon import (
+            _pnorm_p2_canon,
+        )
+
+        rng = np.random.default_rng(46)
+        shape = (2, 3, 4)
+        c = rng.standard_normal(shape)
+        x = cp.Variable(shape)
+        expected = np.linalg.norm(c, axis=axis, keepdims=keepdims)
+        norm = cp.norm(x, 2, axis=axis, keepdims=keepdims)
+
+        # Verify one batched SOC object with one solver cone per fiber.
+        t, constraints = _pnorm_p2_canon(norm, [x])
+        assert t.shape == expected.shape
+        assert len(constraints) == 1
+        soc = constraints[0]
+        assert isinstance(soc, cp.SOC)
+        assert soc.cone_sizes() == [shape[axis] + 1] * expected.size
+        x.value = c
+        expected_cols = np.moveaxis(c, axis, 0).reshape((shape[axis], expected.size), order="F")
+        np.testing.assert_allclose(soc.args[1].value, expected_cols)
+
+        # Verify solver-level optimum on both canonicalization backends.
+        weights = np.arange(1.0, expected.size + 1.0).reshape(expected.shape, order="F")
+        for backend in (cp.SCIPY_CANON_BACKEND, cp.COO_CANON_BACKEND):
+            prob = cp.Problem(
+                cp.Minimize(cp.sum(cp.multiply(weights, norm))),
+                [x == c],
+            )
+            prob.solve(solver=SOLVER, canon_backend=backend)
+            assert prob.status == cp.OPTIMAL
+            np.testing.assert_allclose(prob.solution.opt_val, np.sum(weights * expected), rtol=1e-6)
+            np.testing.assert_allclose(prob.value, np.sum(weights * expected), rtol=1e-6)
+            np.testing.assert_allclose(norm.value, expected, rtol=1e-5, atol=1e-5)
+
+    def test_norm2_nd_empty_tuple_canonicalization(self) -> None:
+        """Verify the per-element fallback path when axis=() on a 3-D 2-norm.
+
+        Checks that _pnorm_p2_canon preserves scalar SOC emission for each of
+        the 24 elements of a (2, 3, 4) variable, then solves an epigraph
+        problem with Clarabel for keepdims in {False, True} and asserts that
+        the objective, epigraph values, and dual shape match elementwise |c|.
+        """
+        from cvxpy.reductions.dcp2cone.canonicalizers.pnorm_canon import (
+            _pnorm_p2_canon,
+        )
+
+        x = cp.Variable((2, 3, 4))
+        expr = cp.pnorm(x, 2, axis=())
+        t, constraints = _pnorm_p2_canon(expr, [x])
+        assert t.shape == x.shape
+        assert len(constraints) == x.size
+
+        # The epigraph solve exercises this route without calling the
+        # unsupported NumPy norm evaluation on an empty tuple of axes.
+        c = np.arange(24.0).reshape(x.shape) - 11.0
+        for keepdims in (False, True):
+            y = cp.Variable(x.shape)
+            n = cp.pnorm(x, 2, axis=(), keepdims=keepdims)
+            prob = cp.Problem(cp.Minimize(cp.sum(y)), [x == c, n <= y])
+            prob.solve(solver=SOLVER, canon_backend=cp.SCIPY_CANON_BACKEND)
+            assert prob.status == cp.OPTIMAL
+            np.testing.assert_allclose(prob.value, np.abs(c).sum(), rtol=1e-6)
+            np.testing.assert_allclose(y.value, np.abs(c), atol=1e-5)
+            assert prob.constraints[1].dual_value.shape == x.shape
+
+    def test_norm2_nd_zero_sized_fallback(self) -> None:
+        """Verify fallback handling for zero-sized 3-D inputs along axis=1.
+
+        With axis=1, shape (2, 0, 4) still produces 8 zero-valued norms (8 SOC
+        constraints solved to 0), whereas shape (2, 3, 0) has no output entries
+        and emits 0 constraints.
+        """
+        from cvxpy.reductions.dcp2cone.canonicalizers.pnorm_canon import (
+            _pnorm_p2_canon,
+        )
+
+        x_empty_reduced = cp.Variable((2, 0, 4))
+        norm_empty_reduced = cp.norm(x_empty_reduced, 2, axis=1)
+        t_red, cons_red = _pnorm_p2_canon(norm_empty_reduced, [x_empty_reduced])
+        assert t_red.shape == (2, 4)
+        assert len(cons_red) == 8
+        prob = cp.Problem(cp.Minimize(cp.sum(norm_empty_reduced)))
+        prob.solve(solver=SOLVER, canon_backend=cp.SCIPY_CANON_BACKEND)
+        assert prob.status == cp.OPTIMAL
+        assert np.isclose(prob.solution.opt_val, 0.0, atol=1e-6)
+        np.testing.assert_allclose(norm_empty_reduced.value, np.zeros((2, 4)), atol=1e-6)
+
+        x_empty_out = cp.Variable((2, 3, 0))
+        norm_empty_out = cp.norm(x_empty_out, 2, axis=1)
+        t_out, cons_out = _pnorm_p2_canon(norm_empty_out, [x_empty_out])
+        assert t_out.shape == (2, 0)
+        assert len(cons_out) == 0
+
+    @pytest.mark.parametrize("canon_backend", [cp.SCIPY_CANON_BACKEND, cp.COO_CANON_BACKEND])
+    def test_norm2_nd_parameter_duals(self, canon_backend: str) -> None:
+        """Verify DPP re-solving and dual recovery for batched 4-D 2-norms.
+
+        Sets up a parameterized (2, 3, 2, 2) epigraph problem with nonuniform
+        weights along axis=(1,) and keepdims=True, enforces DPP across two
+        parameter shifts on both SCIPY and COO backends, and asserts that
+        optimal objectives and constraint duals match the analytical weighted
+        norms and unit-vector gradients.
+        """
+        shape = (2, 3, 2, 2)
+        x = cp.Variable(shape)
+        target = cp.Parameter(shape)
+        norm = cp.pnorm(x, 2, axis=(1,), keepdims=True)
+        epigraph = cp.Variable(norm.shape)
+        weights = np.arange(1.0, norm.size + 1).reshape(norm.shape, order="F")
+        prob = cp.Problem(
+            cp.Minimize(cp.sum(cp.multiply(weights, epigraph))),
+            [x == target, norm <= epigraph],
+        )
+        assert prob.is_dpp()
+        for shift in (0.0, 2.0):
+            c = np.arange(1.0, x.size + 1).reshape(shape, order="F") + shift
+            target.value = c
+            prob.solve(solver=SOLVER, enforce_dpp=True, canon_backend=canon_backend)
+            expected = np.linalg.norm(c, axis=1, keepdims=True)
+            assert prob.status == cp.OPTIMAL
+            assert prob.constraints[0].dual_value.shape == shape
+            assert prob.constraints[1].dual_value.shape == norm.shape
+            np.testing.assert_allclose(prob.value, np.sum(weights * expected), rtol=1e-6)
+            np.testing.assert_allclose(prob.constraints[1].dual_value, weights, rtol=1e-5)
+            np.testing.assert_allclose(
+                prob.constraints[0].dual_value,
+                -weights * c / expected,
+                rtol=1e-4,
+            )
 
 
 class TestNormOneElementTuple:
