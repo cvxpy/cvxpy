@@ -677,11 +677,24 @@ class TestConstraints(BaseTest):
         self.assertTrue(constr.residual > 0)
 
     def test_finite_set_residual_none(self) -> None:
-        """FiniteSet.residual should return None when variable has no value."""
+        """FiniteSet.residual should return None when expr or vec has no value, and 0 for empty."""
         from cvxpy.constraints.finite_set import FiniteSet
         x = cp.Variable()
         constr = FiniteSet(x, [1, 2, 3])
         self.assertIsNone(constr.residual)
+
+        p = cp.Parameter((3,))
+        x.value = 1.0
+        self.assertIsNone(FiniteSet(x, p).residual)
+
+        z = cp.Variable(0)
+        empty_var_constr = FiniteSet(z, [1, 2, 3])
+        self.assertIsNone(empty_var_constr.residual)
+        z.value = np.array([])
+        self.assertEqual(empty_var_constr.residual, 0.0)
+
+        y = cp.Variable(1)
+        self.assertEqual(FiniteSet(y[:0], [1, 2, 3]).residual, 0.0)
 
     def test_dual_cone_no_args(self) -> None:
         """_dual_cone() without args should work for PSD and SOC."""

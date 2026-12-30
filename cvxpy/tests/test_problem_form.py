@@ -15,6 +15,8 @@ limitations under the License.
 """
 from unittest.mock import patch
 
+import numpy as np
+
 import cvxpy as cp
 import cvxpy.settings as s
 from cvxpy.constraints import PSD, SOC, ExpCone, NonNeg, PowCone3D, Zero
@@ -148,50 +150,63 @@ class TestProblemForm(BaseTest):
     def test_finite_set_mixed_integer_and_cones(self) -> None:
         """FiniteSet with >1 elements is mixed-integer and reports required cones."""
         x = cp.Variable()
-        # Equality form (default): boolean vars + Zero cone only.
-        prob_eq = cp.Problem(cp.Minimize(x), [cp.FiniteSet(x, [1, 3, 5])])
-        form_eq = ProblemForm(prob_eq)
-        self.assertTrue(prob_eq.is_mixed_integer())
-        self.assertTrue(form_eq.is_mixed_integer())
-        self.assertEqual(form_eq.cones(), {Zero})
+        dcp_cases = [
+            ("eq_form", [1, 3, 5], False, True, {Zero}),
+            ("ineq_form_gt2", [1, 3, 5], True, True, {Zero, NonNeg}),
+            ("ineq_form_2", [1, 3], True, True, {Zero}),
+            ("duplicates", [2, 2], False, True, {Zero}),
+            ("singleton_eq", [1], False, False, {Zero}),
+            ("singleton_ineq", [1], True, False, {Zero}),
+        ]
+        for label, vec, ineq_form, expected_mi, expected_cones in dcp_cases:
+            with self.subTest(case=label):
+                prob = cp.Problem(cp.Minimize(x), [cp.FiniteSet(x, vec, ineq_form=ineq_form)])
+                form = make_problem_form(prob, gp=False, ignore_dpp=False)
+                self.assertEqual(prob.is_mixed_integer(), expected_mi)
+                self.assertEqual(form.is_mixed_integer(), expected_mi)
+                self.assertEqual(form.cones(), expected_cones)
 
-        # Inequality form with >2 elements: adds z[:, 1:] <= z[:, :-1] (NonNeg).
-        prob_ineq = cp.Problem(cp.Minimize(x), [cp.FiniteSet(x, [1, 3, 5], ineq_form=True)])
-        form_ineq = ProblemForm(prob_ineq)
-        self.assertTrue(form_ineq.is_mixed_integer())
-        self.assertEqual(form_ineq.cones(), {Zero, NonNeg})
+        # Unassigned parameterized FiniteSet works before parameter value is assigned.
+        p3 = cp.Parameter((3,))
+        p1 = cp.Parameter((1,))
+        param_cases = [
+            ("param3_eq", p3, False, True, {Zero}),
+            ("param3_ineq", p3, True, True, {Zero, NonNeg}),
+            ("param1_eq", p1, False, False, {Zero}),
+        ]
+        for label, param, ineq_form, expected_mi, expected_cones in param_cases:
+            with self.subTest(case=label):
+                prob = cp.Problem(cp.Minimize(x), [cp.FiniteSet(x, param, ineq_form=ineq_form)])
+                form = make_problem_form(prob, gp=False, ignore_dpp=False)
+                self.assertEqual(prob.is_mixed_integer(), expected_mi)
+                self.assertEqual(form.is_mixed_integer(), expected_mi)
+                self.assertEqual(form.cones(), expected_cones)
 
-        # Inequality form with 2 elements: only equality constraint (no aux inequalities).
-        prob_ineq2 = cp.Problem(cp.Minimize(x), [cp.FiniteSet(x, [1, 3], ineq_form=True)])
-        form_ineq2 = ProblemForm(prob_ineq2)
-        self.assertTrue(form_ineq2.is_mixed_integer())
-        self.assertEqual(form_ineq2.cones(), {Zero})
-
-        # Parameterized FiniteSet works before parameter value is assigned.
-        p = cp.Parameter((3,))
-        prob_param = cp.Problem(cp.Minimize(x), [cp.FiniteSet(x, p)])
-        self.assertTrue(prob_param.is_mixed_integer())
-        self.assertTrue(ProblemForm(prob_param).is_mixed_integer())
-
-        # Singleton FiniteSet reduces to x == vec[0]: continuous Zero cone only.
-        prob_single = cp.Problem(cp.Minimize(x), [cp.FiniteSet(x, [1])])
-        form_single = ProblemForm(prob_single)
-        self.assertFalse(prob_single.is_mixed_integer())
-        self.assertFalse(form_single.is_mixed_integer())
-        self.assertEqual(form_single.cones(), {Zero})
-
-        # DGP FiniteSet reports mixed-integer and cones consistently.
+        # DGP FiniteSet reports mixed-integer and cones consistently across forms.
         xg = cp.Variable(pos=True)
-        prob_gp = cp.Problem(cp.Minimize(xg), [cp.FiniteSet(xg, [1, 2, 3], ineq_form=True)])
-        form_gp = ProblemForm(prob_gp, gp=True)
-        self.assertTrue(form_gp.is_mixed_integer())
-        self.assertEqual(form_gp.cones(), {Zero, NonNeg})
+        dgp_cases = [
+            ("gp_eq", [1, 2, 3], False, True, {Zero}),
+            ("gp_ineq_gt2", [1, 2, 3], True, True, {Zero, NonNeg}),
+            ("gp_ineq_2", [1, 2], True, True, {Zero}),
+            ("gp_singleton", [1], False, False, {Zero}),
+        ]
+        for label, vec, ineq_form, expected_mi, expected_cones in dgp_cases:
+            with self.subTest(case=label):
+                prob_gp = cp.Problem(
+                    cp.Minimize(xg), [cp.FiniteSet(xg, vec, ineq_form=ineq_form)]
+                )
+                form_gp = make_problem_form(prob_gp, gp=True, ignore_dpp=False)
+                self.assertEqual(prob_gp.is_mixed_integer(), expected_mi)
+                self.assertEqual(form_gp.is_mixed_integer(), expected_mi)
+                self.assertEqual(form_gp.cones(), expected_cones)
 
     def test_multiple_finite_sets_cones(self) -> None:
-        """Cones are collected from every FiniteSet, not only the first.
+        """Cones are collected from every FiniteSet alongside non-FiniteSet constraints.
 
         Pair an equality-form set, which needs only Zero, with a three-element
-        inequality-form set, which also needs NonNeg. Both orders must report both cones.
+        inequality-form set, which also needs NonNeg. Both orders must report both cones,
+        and non-FiniteSet constraints must be skipped by _finite_set_cones without leaking
+        extra cones.
         """
         x = cp.Variable()
         y = cp.Variable()
@@ -201,26 +216,59 @@ class TestProblemForm(BaseTest):
             prob = cp.Problem(cp.Minimize(x + y), constraints)
             self.assertEqual(ProblemForm(prob).cones(), {Zero, NonNeg})
 
+        mixed = cp.Problem(cp.Minimize(x + y), [x == 1, cp.FiniteSet(y, [1, 3])])
+        self.assertEqual(ProblemForm(mixed).cones(), {Zero})
+
     def test_finite_set_empty_slice(self) -> None:
         """An empty slice needs neither binary variables nor cone rows in DCP or DGP."""
+        from cvxpy.reductions.discrete2mixedint.valinvec2mixedint import Valinvec2mixedint
+
         x = cp.Variable(1, pos=True)
         constraint = cp.FiniteSet(x[:0], [1, 3, 5], ineq_form=True)
         prob = cp.Problem(cp.Minimize(x[0]), [constraint])
         self.assertFalse(prob.is_mixed_integer())
         self.assertEqual(ProblemForm(prob).cones(), set())
         self.assertEqual(ProblemForm(prob, gp=True).cones(), set())
-        resolve_and_build_chain(prob, solver=cp.CLARABEL)
+
+        reduced, _ = Valinvec2mixedint().apply(prob)
+        self.assertFalse(reduced.is_mixed_integer())
+
+        prob.solve(solver=cp.CLARABEL)
+        self.assertEqual(prob.status, cp.OPTIMAL)
+        self.assertAlmostEqual(prob.value, 0.0, places=5)
+        self.assertAlmostEqual(constraint.residual, 0.0, places=5)
+
+        prob_gp = cp.Problem(cp.Minimize(x[0]), [constraint, x >= 1])
+        prob_gp.solve(gp=True, solver=cp.CLARABEL)
+        self.assertEqual(prob_gp.status, cp.OPTIMAL)
+        self.assertAlmostEqual(prob_gp.value, 1.0, places=4)
+        self.assertAlmostEqual(constraint.residual, 0.0, places=5)
+
+        # Zero-variable problem handled by ConstantSolver.
+        const_con = cp.FiniteSet(cp.Constant(np.zeros((0,))), [1, 3, 5])
+        prob_const = cp.Problem(cp.Minimize(0), [const_con])
+        prob_const.solve()
+        self.assertEqual(prob_const.status, cp.OPTIMAL)
+        self.assertAlmostEqual(prob_const.value, 0.0, places=5)
+        self.assertAlmostEqual(const_con.residual, 0.0, places=5)
 
     def test_parameter_only_finite_set_cones(self) -> None:
-        """Evaluating parameters still leaves the rows enforcing discrete membership."""
+        """Evaluating parameters keeps discrete rows for multi-element sets only."""
         p = cp.Parameter(value=1)
+        p_vec = cp.Parameter(1, value=[1])
         x = cp.Variable(nonneg=True)
-        for ineq_form, expected in [(False, {Zero}), (True, {Zero, NonNeg})]:
-            with self.subTest(ineq_form=ineq_form):
-                constraint = cp.FiniteSet(p, [1, 3, 5], ineq_form=ineq_form)
+        cases = [
+            ("multi_eq", cp.FiniteSet(p, [1, 3, 5], ineq_form=False), True, {Zero}),
+            ("multi_ineq", cp.FiniteSet(p, [1, 3, 5], ineq_form=True), True, {Zero, NonNeg}),
+            ("singleton", cp.FiniteSet(p, [1], ineq_form=False), False, set()),
+            ("empty_slice", cp.FiniteSet(p_vec[:0], [1, 3, 5], ineq_form=True), False, set()),
+        ]
+        for label, constraint, expected_mi, expected_cones in cases:
+            with self.subTest(case=label):
                 prob = cp.Problem(cp.Minimize(x), [constraint])
                 form = make_problem_form(prob, gp=False, ignore_dpp=True)
-                self.assertEqual(form.cones(), expected)
+                self.assertEqual(form.is_mixed_integer(), expected_mi)
+                self.assertEqual(form.cones(), expected_cones)
 
     def test_unconstrained_linear(self) -> None:
         """Unconstrained linear objective: no cones, no constraints."""
@@ -327,18 +375,38 @@ class TestPickDefaultSolver(BaseTest):
             or solver is None)
 
     def test_finite_set_gets_mip_solver(self) -> None:
-        """A linear problem whose only discreteness is a FiniteSet defaults to HiGHS.
+        """FiniteSet routes to appropriate MIP (or continuous for singleton) default solvers.
 
         Commercial defaults are disabled so the choice does not depend on local licenses.
         """
         from cvxpy.reductions.solvers.conic_solvers.highs_conif import HIGHS as HighsSolver
+        from cvxpy.reductions.solvers.conic_solvers.scip_conif import SCIP as ScipSolver
+
         x = cp.Variable()
-        prob = cp.Problem(cp.Minimize(x), [cp.FiniteSet(x, [1, 3, 5])])
+        prob_lp = cp.Problem(cp.Minimize(x), [cp.FiniteSet(x, [1, 3, 5])])
+        prob_qp = cp.Problem(cp.Minimize(cp.square(x - 2)), [cp.FiniteSet(x, [1, 3, 5])])
+        prob_socp = cp.Problem(
+            cp.Minimize(cp.norm(cp.hstack([x, 1]), 2)), [cp.FiniteSet(x, [1, 3, 5])]
+        )
+        prob_single_lp = cp.Problem(cp.Minimize(x), [cp.FiniteSet(x, [1])])
+        prob_single_qp = cp.Problem(cp.Minimize(cp.sum_squares(x)), [cp.FiniteSet(x, [1])])
+
         with patch.object(s, "DEFAULT_TO_COMMERCIAL_SOLVERS", False):
-            solver = pick_default_solver(ProblemForm(prob))
-        self.assertIsNotNone(solver)
-        self.assertTrue(solver.MIP_CAPABLE)
-        self.assertIsInstance(solver, HighsSolver)
+            solver_lp = pick_default_solver(ProblemForm(prob_lp))
+            self.assertIsNotNone(solver_lp)
+            self.assertTrue(solver_lp.MIP_CAPABLE)
+            self.assertIsInstance(solver_lp, HighsSolver)
+
+            for label, prob_nonlp in [("qp", prob_qp), ("socp", prob_socp)]:
+                with self.subTest(case=label):
+                    solver = pick_default_solver(ProblemForm(prob_nonlp))
+                    if cp.SCIP in slv_def.INSTALLED_SOLVERS:
+                        self.assertIsInstance(solver, ScipSolver)
+                    else:
+                        self.assertIsNone(solver)
+
+            self.assertIsInstance(pick_default_solver(ProblemForm(prob_single_lp)), ClarabelSolver)
+            self.assertIsInstance(pick_default_solver(ProblemForm(prob_single_qp)), OsqpSolver)
 
 
 class TestResolveAndBuildChain(BaseTest):
@@ -378,12 +446,46 @@ class TestResolveAndBuildChain(BaseTest):
             resolve_and_build_chain(prob, solver="OSQP")
 
     def test_finite_set_rejects_non_mip_solvers(self) -> None:
-        """Non-singleton FiniteSet rejects continuous solvers."""
+        """Non-singleton FiniteSet enforces MIP capability and cone requirements."""
+        from cvxpy.reductions.solvers.conic_solvers.highs_conif import HIGHS as HighsSolver
+
         x = cp.Variable()
-        prob = cp.Problem(cp.Minimize(cp.square(x - 2)), [cp.FiniteSet(x, [1, 3, 5])])
-        for solver_name in (cp.CLARABEL, cp.OSQP, cp.SCS):
-            with self.assertRaises(SolverError):
-                resolve_and_build_chain(prob, solver=solver_name)
+        prob_qp = cp.Problem(cp.Minimize(cp.square(x - 2)), [cp.FiniteSet(x, [1, 3, 5])])
+        for solver_name in (cp.CLARABEL, cp.OSQP, cp.SCS, cp.HIGHS, cp.SCIPY):
+            with self.subTest(case="qp", solver=solver_name):
+                with self.assertRaises(SolverError):
+                    resolve_and_build_chain(prob_qp, solver=solver_name)
+
+        for label, vec in [("linear", [1, 3, 5]), ("duplicates", [2, 2])]:
+            with self.subTest(case=label):
+                prob_lp = cp.Problem(cp.Minimize(x), [cp.FiniteSet(x, vec)])
+                with self.assertRaises(SolverError):
+                    resolve_and_build_chain(prob_lp, solver=cp.CLARABEL)
+
+        xg = cp.Variable(pos=True)
+        prob_gp = cp.Problem(cp.Minimize(xg), [cp.FiniteSet(xg, [1, 2, 3])])
+        with self.assertRaises(SolverError):
+            resolve_and_build_chain(prob_gp, solver=cp.CLARABEL, gp=True)
+
+        class ZeroOnlyMipSolver(HighsSolver):
+            SUPPORTED_CONSTRAINTS = [Zero]
+            MI_SUPPORTED_CONSTRAINTS = [Zero]
+
+            def name(self) -> str:
+                return "ZERO_ONLY_MIP"
+
+        zero_mip = ZeroOnlyMipSolver()
+        for vec, ineq_form in [([1, 3, 5], False), ([1, 3], True)]:
+            with self.subTest(case="zero_only_accepts", vec=vec, ineq_form=ineq_form):
+                prob_zero = cp.Problem(
+                    cp.Minimize(x), [cp.FiniteSet(x, vec, ineq_form=ineq_form)]
+                )
+                chain = resolve_and_build_chain(prob_zero, solver=zero_mip)
+                self.assertEqual(chain.solver.name(), "ZERO_ONLY_MIP")
+
+        prob_nonneg = cp.Problem(cp.Minimize(x), [cp.FiniteSet(x, [1, 3, 5], ineq_form=True)])
+        with self.assertRaises(SolverError):
+            resolve_and_build_chain(prob_nonneg, solver=zero_mip)
 
     def test_custom_solver_instance(self) -> None:
         """Solver instance passed directly -> works."""
