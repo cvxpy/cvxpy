@@ -1980,12 +1980,8 @@ class CooCanonBackend(PythonCanonBackend):
         rhs, is_param_free_rhs = self.get_constant_data(lin_op.data, view, target_shape=None)
         assert is_param_free_rhs, "div doesn't support parametrized divisor"
 
-        # Get reciprocal values; canonicalize/sum duplicates first because
-        # reciprocal is nonlinear (1 / (a + b) != 1 / a + 1 / b).
-        if isinstance(rhs, CooTensor):
-            rhs_compact = CooTensor.from_stacked_sparse(rhs.to_stacked_sparse(), param_size=1)
-        else:
-            rhs_compact = self._to_coo_tensor(rhs)
+        # Get reciprocal values
+        rhs_compact = self._to_coo_tensor(rhs)
         # Check for zero divisors (both explicit zeros and implicit zeros from sparsity)
         if np.any(rhs_compact.data == 0):
             raise ValueError("Division by zero encountered in divisor (explicit zero)")
@@ -2141,7 +2137,7 @@ class CooCanonBackend(PythonCanonBackend):
         if isinstance(matrix, dict):
             raise ValueError("Expected single matrix, got dict")
 
-        if isinstance(matrix, CooTensor):
+        if isinstance(matrix, CooTensor) and matrix.param_size > 1:
             return matrix
 
         if isinstance(matrix, np.ndarray):
