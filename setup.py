@@ -56,7 +56,7 @@ setup(
     name="cvxpy",
     cmdclass={'build_ext': build_ext_cvxpy},
     ext_modules=extensions,
-    packages=find_packages(exclude=["doc*"]),
+    packages=find_packages(include=["cvxpy", "cvxpy.*"]),
     zip_safe=False,
     package_data={
         'cvxpy': ['py.typed'],
