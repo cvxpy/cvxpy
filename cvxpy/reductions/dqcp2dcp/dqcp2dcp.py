@@ -66,9 +66,16 @@ def _get_lazy_and_real_constraints(constraints):
     return lazy_constraints, real_constraints
 
 
+def _power_exponent(expr):
+    """The exponent of the power expr as canonicalized: p_used (the rational
+    approximation for PowerApprox) when available, else the parameter's
+    value. Domain, sign, and monotonicity of a power follow p_used."""
+    return expr.p.value if expr.p_used is None else expr.p_used
+
+
 def _is_power(expr) -> bool:
     """Whether expr is a power that DQCP inverts with _canonicalize_power."""
-    return isinstance(expr, Power) and expr.p.value != 1
+    return isinstance(expr, Power) and _power_exponent(expr) != 1
 
 
 def _is_integer_valued(expr) -> bool:
@@ -86,8 +93,9 @@ def _atom_domain(expr) -> list:
     For p < 0, z ** p needs z > 0; Power._domain gives its closure z >= 0.
     An integer-valued z is > 0 exactly when it is >= 1, so that is used.
     """
-    if (isinstance(expr, Power) and expr.p.value is not None
-            and expr.p.value < 0 and _is_integer_valued(expr.args[0])):
+    if (isinstance(expr, Power) and _power_exponent(expr) is not None
+            and _power_exponent(expr) < 0
+            and _is_integer_valued(expr.args[0])):
         return [expr.args[0] >= 1]
     return expr._domain()
 
@@ -210,7 +218,7 @@ class Dqcp2Dcp(Canonicalization):
         The domain of z is kept separately from the value bound, so it is
         not lost when the bound is redundant; see _domain_constraints.
         """
-        p = expr.p.value
+        p = _power_exponent(expr)
         if bound.parameters():
             if p > 0 and bound.is_nonneg() and bound.is_scalar():
                 root = power(bound, 1 / p)

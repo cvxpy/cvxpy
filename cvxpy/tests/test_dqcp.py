@@ -1088,3 +1088,34 @@ def test_power_with_nonneg_vector_parameter() -> None:
         t.value = value
         q.solve(SOLVER, qcp=True)
         assert q.status == status, value
+
+
+@pytest.mark.parametrize("p, approx, status", [
+    (2, True, s.OPTIMAL),
+    (2.0001, True, s.OPTIMAL),
+    (2, False, s.OPTIMAL),
+    (2.0001, False, s.INFEASIBLE),
+])
+def test_power_domain_follows_approximated_exponent(p, approx,
+                                                    status) -> None:
+    """The domain of a power follows p_used, the exponent it is
+    canonicalized with.
+
+    With the default approx=True, power(x, 2.0001) is approximated by
+    power(x, 2), so like power(x, 2) it is defined for x <= 0, and
+    power(x, p) >= 1 with x nonpositive means x <= -1: x = -1 is accepted
+    and x = -0.5 is not. With approx=False the exponent 2.0001 is kept,
+    its domain is x >= 0, and every problem is infeasible.
+    """
+    x = cp.Variable(nonpos=True)
+    expr = cp.power(x, p, approx=approx)
+    assert (expr._domain() == []) == (status == s.OPTIMAL)
+    q = cp.Problem(cp.Minimize(0), [expr >= 1])
+    q.solve(SOLVER, qcp=True)
+    assert q.status == status
+    if status == s.OPTIMAL:
+        assert x.value <= -1 + 1e-6
+    for value, value_status in ((-1., status), (-0.5, s.INFEASIBLE)):
+        q = cp.Problem(cp.Minimize(0), [expr >= 1, x == value])
+        q.solve(SOLVER, qcp=True)
+        assert q.status == value_status, value

@@ -46,7 +46,8 @@ def inverse(expr):
     elif isinstance(expr, atoms.Power):  # catches both Power and PowerApprox
         # Other exponents depend on the bound's value and the argument's
         # branch; Dqcp2Dcp._canonicalize_power lowers them.
-        if expr.p.value != 1:
+        p = expr.p.value if expr.p_used is None else expr.p_used
+        if p != 1:
             raise ValueError("Powers with p != 1 are lowered by Dqcp2Dcp.")
         return lambda t: t
     elif type(expr) == atoms.multiply:
