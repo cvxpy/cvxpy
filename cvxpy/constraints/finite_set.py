@@ -128,9 +128,11 @@ class FiniteSet(Constraint):
         -------
         float
         """
-        if self.expre.value is None:
+        if self.expre.value is None or self.vec.value is None:
             return None
         expr_val = np.array(self.expre.value).flatten(order='F')
+        if expr_val.size == 0:
+            return 0.0
         vec_val = self.vec.value
         resids = [np.min(np.abs(val - vec_val)) for val in expr_val]
         res = max(resids)

@@ -18,7 +18,7 @@ from collections.abc import Callable
 import numpy as np
 
 import cvxpy as cp
-from cvxpy.constraints import FiniteSet
+from cvxpy.constraints import FiniteSet, Zero
 from cvxpy.constraints.constraint import Constraint
 from cvxpy.expressions.variable import Variable
 from cvxpy.reductions.canonicalization import Canonicalization
@@ -62,12 +62,15 @@ def get_exprval_in_vec_func(ineq_form: bool) -> Callable:
 
 
 def finite_set_canon(con: FiniteSet, _args) -> tuple[Constraint, list]:
+    if con.size == 0:
+        return Zero(con.expre), []
+
     vec = con.vec.value
     if vec.size == 1:
         # handling for when vec only has a single element
         return con.expre == vec[0], []
 
-    flat_expr = con.expre.flatten()
+    flat_expr = con.expre.flatten(order='F')
     exprval_in_vec = get_exprval_in_vec_func(con.ineq_form)
     main_con, aux_cons = exprval_in_vec(flat_expr, vec)
     return main_con, aux_cons
