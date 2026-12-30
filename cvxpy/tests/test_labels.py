@@ -357,6 +357,33 @@ def test_mixed_labeled_unlabeled():
 # Precedence and Operators
 
 
+def test_index_and_transpose_parentheses():
+    """Operators are parenthesized before an index or ``.T``."""
+    x = cp.Variable(3, name="x")
+    y = cp.Variable(3, name="y")
+    X = cp.Variable((3, 3), name="X")
+    b = cp.Variable(3, boolean=True, name="b")
+
+    assert str((x + y)[0]) == "(x + y)[0]"
+    assert str((x + y)[[0, 2]]).startswith("(x + y)[")
+    assert str((X @ x)[0]) == "(X @ x)[0]"
+    assert str((-x)[0]) == "(-x)[0]"
+    assert str((~b)[0]) == "(~b)[0]"
+    assert str((X + X).T) == "(X + X).T"
+
+    # No parentheses when they are not needed.
+    assert str(x[0]) == "x[0]"
+    assert str(X.T) == "X.T"
+    assert str(X.T[0, 1]) == "X.T[0, 1]"
+    assert str(cp.exp(x)[0]) == "exp(x)[0]"
+
+    # A label replaces the whole operand, so it is not parenthesized.
+    assert (x + y)[0].format_labeled() == "(x + y)[0]"
+    total = (x + y).set_label("total")
+    assert total[0].format_labeled() == "total[0]"
+    assert (X + X).set_label("S").T.format_labeled() == "S.T"
+
+
 def test_division_multiplication_precedence():
     """
     Test correct parenthesization of division and multiplication.
