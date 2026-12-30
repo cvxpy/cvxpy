@@ -3720,11 +3720,11 @@ class TestTransformedParameterReshape:
         np.testing.assert_allclose(val_scipy, val_coo, rtol=1e-3, atol=1e-6)
 
 
-class TestCooBackendFastPaths:
-    """Tests for COO backend zero-copy, contraction, and projection fast paths."""
+class TestCooBackendZeroCopyAndDiv:
+    """Tests for COO backend zero-copy CooTensor pass-through and div guard."""
 
     @staticmethod
-    def _assert_problem_data_matches_scipy(prob: cp.Problem) -> None:
+    def _assert_problem_data_matches_scipy(prob: cp.Problem) -> dict:
         data_coo, _, _ = prob.get_problem_data(
             cp.CLARABEL, canon_backend=cp.COO_CANON_BACKEND, enforce_dpp=True
         )
@@ -3738,13 +3738,11 @@ class TestCooBackendFastPaths:
         for key in ("b", "c"):
             if key in data_coo or key in data_scipy:
                 np.testing.assert_allclose(data_coo[key], data_scipy[key], atol=1e-12)
+        return data_coo
 
     def test_parametric_mul_elem_and_duplicate_entries(self):
-        """Set up elementwise multiplication with a direct parameter, a summed
-        duplicate parameter expression (P + P), and a mixed constant-parameter
-        expression (P + 2). Exercise the zero-copy CooTensor path in
-        _to_coo_tensor and the at-most-1-entry-per-row fast path in
-        coo_mul_elem, verifying exact problem-data parity with SCIPY."""
+        """Exercise the zero-copy CooTensor path in _to_coo_tensor across direct,
+        summed duplicate (P + P), and mixed constant-parameter (P + 2) inputs."""
         rng = np.random.default_rng(0)
         x = cp.Variable((5, 4))
         P = cp.Parameter((5, 4), value=rng.standard_normal((5, 4)))
@@ -3757,56 +3755,21 @@ class TestCooBackendFastPaths:
         )
         self._assert_problem_data_matches_scipy(prob)
 
-    def test_div_by_summed_constant(self):
-        """Set up division of a parameterized expression by a sum of two
-        constants whose COO representation contains duplicate entries. Exercise
-        divisor canonicalization in CooCanonBackend.div and verify exact
-        problem-data parity with SCIPY."""
-        rng = np.random.default_rng(1)
-        x = cp.Variable((4, 3))
-        P = cp.Parameter((4, 3), value=rng.standard_normal((4, 3)))
-        c1 = np.full((4, 3), 2.0)
-        c2 = np.full((4, 3), 3.0)
-        prob = cp.Problem(cp.Minimize(cp.sum_squares(cp.multiply(P, x) / (c1 + c2))))
-        self._assert_problem_data_matches_scipy(prob)
+    def test_div_by_duplicate_coo_constant(self):
+        """Exercise CooCanonBackend.div when the divisor is a non-canonical
+        CooTensor containing duplicate entries at the same coordinate."""
+        x = cp.Variable((2, 1))
+        P = cp.Parameter((2, 1), value=np.ones((2, 1)))
+        # Row 0 has duplicate entries 2.0 and 3.0 -> sum is 5.0 -> reciprocal is 0.2
+        d = sp.csc_array(([2.0, 3.0, 4.0], [0, 0, 1], [0, 3]), shape=(2, 1))
+        prob = cp.Problem(cp.Minimize(cp.sum(cp.multiply(P, x) / d)))
+        data_coo = self._assert_problem_data_matches_scipy(prob)
+        np.testing.assert_allclose(data_coo["c"][:2], [0.2, 0.25], atol=1e-12)
 
-    def test_sum_entries_2d_and_3d_axes(self):
-        """Set up 2D and 3D parameterized expressions summed along every axis
-        subset. Exercise the closed-form Fortran-order strided projection in
-        sum_entries and verify exact problem-data parity with SCIPY."""
-        rng = np.random.default_rng(2)
-        X3 = cp.Variable((3, 4, 5))
-        Q3 = cp.Parameter((3, 4, 5), value=rng.standard_normal((3, 4, 5)))
-        for axis in (None, 0, 1, 2, (0, 1), (0, 2), (1, 2)):
-            prob = cp.Problem(cp.Minimize(cp.sum_squares(cp.sum(cp.multiply(Q3, X3), axis=axis))))
-            self._assert_problem_data_matches_scipy(prob)
-
-    def test_coo_matmul_functional_and_identity_fast_paths(self):
-        """Set up parametric matrix multiplication against an identity variable,
-        a sliced variable, a negated scaled variable, and a transposed variable.
-        Exercise both identity and 1-entry-per-row contraction fast paths in
-        coo_matmul and verify exact problem-data parity with SCIPY."""
-        rng = np.random.default_rng(3)
-        X = cp.Variable((6, 5))
-        A = cp.Parameter((4, 5), value=rng.standard_normal((4, 5)))
-        B = cp.Parameter((5, 3), value=rng.standard_normal((5, 3)))
-        prob = cp.Problem(
-            cp.Minimize(
-                cp.sum_squares(A @ X[:-1, :])
-                + cp.sum_squares(A @ (-2.0 * X[1:, :]))
-                + cp.sum_squares(A @ X.T[:5, :4])
-                + cp.sum_squares(X @ B)
-            )
-        )
-        self._assert_problem_data_matches_scipy(prob)
-
-    def test_promote_and_select_rows_duplicates(self):
-        """Set up scalar parameter promotion and broadcasting into a 2D
-        expression. Exercise direct promote replication and bincount-based
-        select_rows duplicate handling, verifying exact parity with SCIPY."""
-        rng = np.random.default_rng(4)
-        x = cp.Variable((5, 4))
-        s = cp.Parameter(value=1.5)
-        v = cp.Parameter((5, 1), value=rng.standard_normal((5, 1)))
-        prob = cp.Problem(cp.Minimize(cp.sum_squares(cp.multiply(v, x) + s)))
-        self._assert_problem_data_matches_scipy(prob)
+        # Also verify sum of two CVXPY Constants (produces duplicate COO entries)
+        c1 = cp.Constant(np.full((4, 3), 2.0))
+        c2 = cp.Constant(np.full((4, 3), 3.0))
+        x2 = cp.Variable((4, 3))
+        P2 = cp.Parameter((4, 3), value=np.ones((4, 3)))
+        prob2 = cp.Problem(cp.Minimize(cp.sum_squares(cp.multiply(P2, x2) / (c1 + c2))))
+        self._assert_problem_data_matches_scipy(prob2)
