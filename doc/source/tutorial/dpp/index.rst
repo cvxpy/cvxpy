@@ -115,7 +115,7 @@ This snippet prints
     Is DPP? True
     Is DCP? True
 
-With a fixed positive definite matrix ``P`` and a parameter ``target``,
+With a fixed positive semidefinite matrix ``P`` and a parameter ``target``,
 ``cp.quad_form(x - target, P)`` is DPP-compliant. Solvers that retain
 quadratic objectives can reuse the compiled problem when ``target`` changes.
 

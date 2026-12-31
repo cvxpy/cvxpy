@@ -116,6 +116,34 @@ class TestProblemForm(BaseTest):
         prob_neg.solve(solver=cp.CLARABEL, ignore_dpp=True)
         self.assertEqual(prob_neg.status, cp.INFEASIBLE)
 
+    def test_quad_over_lin_compound_and_signed_param_denom(self) -> None:
+        """Compound and signed parametric denominators route without crashing."""
+        x = cp.Variable(bounds=(1, 2))
+        p1 = cp.Parameter(pos=True, value=1.0)
+        p2 = cp.Parameter(pos=True, value=2.0)
+
+        for denom in (p1 + p2, 2 * p1, p1 + cp.Parameter(pos=True)):
+            form = ProblemForm(cp.Problem(cp.Minimize(cp.quad_over_lin(x, denom))))
+            self.assertNotIn(SOC, form.cones(quad_obj=True))
+
+        prob_sum = cp.Problem(cp.Minimize(cp.quad_over_lin(x, p1 + p2)))
+        prob_sum.solve(solver=cp.CLARABEL, ignore_dpp=True)
+        self.assertEqual(prob_sum.status, cp.OPTIMAL)
+        self.assertAlmostEqual(prob_sum.value, 1.0 / 3.0, places=5)
+
+        p_a = cp.Parameter(value=1.0)
+        p_b = cp.Parameter(value=-1.0)
+        for bad_denom in (
+            p_a + p_b,
+            -p1,
+            cp.Parameter(neg=True),
+            cp.Parameter(nonpos=True),
+            0 * cp.Parameter(),
+        ):
+            form = ProblemForm(cp.Problem(cp.Minimize(cp.quad_over_lin(x, bad_denom))))
+            self.assertIn(SOC, form.cones(quad_obj=True))
+            self.assertFalse(OsqpSolver().can_solve(form))
+
     def test_socp(self) -> None:
         """SOCP: SOC in cones."""
         x = cp.Variable(2)

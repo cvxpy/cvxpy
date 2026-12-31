@@ -1442,26 +1442,21 @@ class Problem(u.Canonical):
         if solution.status in s.SOLUTION_PRESENT:
             for v in self.variables():
                 v.save_value(solution.primal_vars[v.id])
-            for c in self.constraints:
-                if c.id in solution.dual_vars:
-                    c.save_dual_value(solution.dual_vars[c.id])
-                else:
-                    for dv in c.dual_variables:
-                        dv.save_value(None)
             # Eliminate confusion of problem.value versus objective.value.
             self._value = self.objective.value
         elif solution.status in s.INF_OR_UNB:
             for v in self.variables():
                 v.save_value(None)
-            for c in self.constraints:
-                if c.id in solution.dual_vars:
-                    c.save_dual_value(solution.dual_vars[c.id])
-                else:
-                    for dv in c.dual_variables:
-                        dv.save_value(None)
             self._value = solution.opt_val
         else:
             raise ValueError("Cannot unpack invalid solution: %s" % solution)
+
+        for c in self.constraints:
+            if c.id in solution.dual_vars:
+                c.save_dual_value(solution.dual_vars[c.id])
+            else:
+                for dv in c.dual_variables:
+                    dv.save_value(None)
 
         self._status = solution.status
         self._solution = solution

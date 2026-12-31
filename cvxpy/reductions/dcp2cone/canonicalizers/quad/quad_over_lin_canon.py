@@ -25,15 +25,12 @@ from cvxpy.expressions.variable import Variable
 
 def can_use_quad_over_lin(y: Expression) -> bool:
     """Whether the denominator can be replaced by a reciprocal quadratic cost."""
-    if not y.is_constant():
+    if not y.is_constant() or y.is_nonpos():
         return False
-    if y.parameters():
-        if y.is_pos():
-            return True
-        if y.value is not None and not (y.value > 0):
-            return False
+    val = y.value
+    if val is None:
         return True
-    return bool(y.value > 0)
+    return bool(val > 0)
 
 
 def quad_over_lin_canon(expr, args, solver_context=None):

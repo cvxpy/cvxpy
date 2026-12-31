@@ -64,16 +64,14 @@ class QuadForm(Atom):
     def _check_dpp_args(self) -> bool:
         """Check if args satisfy DPP requirements for quad_form.
 
-        For DPP in quad_form_dpp_scope:
-        - P must be param-affine (DPP requirement)
-        - x must be param-free, OR P is param-free and x is affine (the
-          quadratic canonicalizer lifts an affine residual into an equality)
+        In ``quad_form_dpp_scope``:
+        - Constant (param-free) ``P`` follows standard DPP rules.
+        - Parametric ``P`` must be param-affine with param-free ``x``
+          (avoiding quadratic-in-params).
         """
         x, P = self.args[0], self.args[1]
-        # With fixed P the quadratic canonicalizer lifts an affine residual
-        # into an equality, so its parameters never enter the Hessian.
-        return is_param_affine(P) and (
-            is_param_free(x) or (is_param_free(P) and x.is_affine())
+        return (P.is_constant() and is_param_free(P)) or (
+            is_param_free(x) and is_param_affine(P)
         )
 
     def _supports_diffengine(self) -> bool:
@@ -85,10 +83,9 @@ class QuadForm(Atom):
     def is_atom_convex(self) -> bool:
         """Is the atom convex?
 
-        In quad_form_dpp_scope (QP solver path), allows parametric P:
-        - x must be param-free (avoid quadratic-in-params)
-        - P must be param-affine (DPP requirement)
-        - P must be PSD (for convexity)
+        In quad_form_dpp_scope (QP solver path), allows parametric P when
+        ``x`` is param-free and ``P`` is param-affine, or constant param-free
+        ``P`` under standard DPP rules (with ``P`` PSD).
         """
         P = self.args[1]
         if scopes.quad_form_dpp_scope_active():
@@ -98,10 +95,9 @@ class QuadForm(Atom):
     def is_atom_concave(self) -> bool:
         """Is the atom concave?
 
-        In quad_form_dpp_scope (QP solver path), allows parametric P:
-        - x must be param-free (avoid quadratic-in-params)
-        - P must be param-affine (DPP requirement)
-        - P must be NSD (for concavity)
+        In quad_form_dpp_scope (QP solver path), allows parametric P when
+        ``x`` is param-free and ``P`` is param-affine, or constant param-free
+        ``P`` under standard DPP rules (with ``P`` NSD).
         """
         P = self.args[1]
         if scopes.quad_form_dpp_scope_active():
