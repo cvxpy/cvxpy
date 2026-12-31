@@ -16,6 +16,7 @@ limitations under the License.
 import warnings
 
 import numpy as np
+import scipy.sparse as sp
 
 import cvxpy.error as error
 import cvxpy.problems as problems
@@ -61,12 +62,24 @@ def _feasible(problem) -> bool:
         # The solver stopped early, so its last iterate might be missing or not
         # feasible.
         for var in problem.variables():
-            if var.value is None:
+            value = var.value
+            if value is None:
                 return False
-            if (var.attributes['boolean'] or var.attributes['integer']) and not np.allclose(
-                    var.value, var.project(var.value, strict=False),
-                    rtol=0, atol=_USER_LIMIT_FEAS_TOL):
+            if not np.all(np.isfinite(value.data if sp.issparse(value) else value)):
                 return False
+            # var.project does not round if var also has a structural attribute.
+            if var.attributes['boolean'] or var.attributes['integer']:
+                value = np.atleast_1d(value.toarray() if sp.issparse(value) else value)
+            if var.attributes['boolean']:
+                entries = value[var._discrete_numpy_index(var.boolean_idx)]
+                if not np.allclose(entries, np.round(np.clip(entries, 0, 1)),
+                                   rtol=0, atol=_USER_LIMIT_FEAS_TOL):
+                    return False
+            if var.attributes['integer']:
+                entries = value[var._discrete_numpy_index(var.integer_idx)]
+                if not np.allclose(entries, np.round(entries),
+                                   rtol=0, atol=_USER_LIMIT_FEAS_TOL):
+                    return False
         # Recovered values are not guaranteed to respect variable attributes.
         constraints = problem.constraints + [
             constr for var in problem.variables() for constr in var.domain]

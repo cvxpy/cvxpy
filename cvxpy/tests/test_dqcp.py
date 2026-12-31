@@ -15,6 +15,7 @@ limitations under the License.
 """
 import numpy as np
 import pytest
+import scipy.sparse as sp
 
 import cvxpy as cp
 import cvxpy.settings as s
@@ -930,10 +931,42 @@ class TestDqcp(base_test.BaseTest):
 
 
 @pytest.mark.parametrize("attribute", ["boolean", "integer"])
-@pytest.mark.parametrize("value, expected", [(None, False), (0.5, False), (1.0, True)])
-def test_user_limit_discrete_point(attribute, value, expected) -> None:
+@pytest.mark.parametrize("attrs, value, expected", [
+    ({}, None, False),
+    ({}, 0.5, False),
+    ({}, np.inf, False),
+    ({}, 1.0, True),
+    ({"diag": True}, sp.diags_array([0.0, 0.0]), False),
+    ({"diag": True}, sp.diags_array([1.0, 0.0]), True),
+    ({"diag": True}, sp.diags_array([0.5, 0.5]), False),
+    ({"symmetric": True}, 0.5 * np.eye(2), False),
+    ({"symmetric": True}, np.eye(2), True),
+])
+def test_user_limit_discrete_point(attribute, attrs, value, expected) -> None:
     """A point from an early stop must have values that respect integrality."""
-    x = cp.Variable(**{attribute: True})
-    problem = cp.Problem(cp.Minimize(0), [x >= 0.25])
+    x = cp.Variable(np.shape(value), **attrs, **{attribute: True})
+    problem = cp.Problem(cp.Minimize(0), [cp.sum(x) >= 0.25])
     problem.unpack(Solution(s.USER_LIMIT, 0.0, {x.id: value}, {}, {}))
     assert bisection._feasible(problem) is expected
+
+
+@pytest.mark.parametrize("attribute", ["boolean", "integer"])
+@pytest.mark.parametrize("value, expected", [
+    (sp.diags_array([1.0, 0.5]), True),
+    (sp.diags_array([0.5, 1.0]), False),
+])
+def test_user_limit_partly_discrete_point(attribute, value, expected) -> None:
+    """Only the entries declared discrete must be integral."""
+    x = cp.Variable((2, 2), diag=True, **{attribute: [(0, 0)]})
+    problem = cp.Problem(cp.Minimize(0), [cp.sum(x) >= 0.25])
+    problem.unpack(Solution(s.USER_LIMIT, 0.0, {x.id: value}, {}, {}))
+    assert bisection._feasible(problem) is expected
+
+
+@pytest.mark.parametrize("value", [np.array([np.inf, 0.0]), np.array([1.0, np.nan])])
+def test_user_limit_nonfinite_point(value) -> None:
+    """Nonfinite entries are rejected even if no constraint reads them."""
+    x = cp.Variable(2)
+    problem = cp.Problem(cp.Minimize(0), [x[0] >= 0.25])
+    problem.unpack(Solution(s.USER_LIMIT, 0.0, {x.id: value}, {}, {}))
+    assert not bisection._feasible(problem)
