@@ -19,6 +19,7 @@ Tests for the label feature that allows custom names for expressions and constra
 import numpy as np
 
 import cvxpy as cp
+from cvxpy.transforms.partial_optimize import partial_optimize
 
 # Basic Behavior
 
@@ -157,6 +158,80 @@ def test_problem_format_labeled():
     regular = str(problem)
     assert "cost" not in regular  # Objective labels don't show
     assert "non_negative:" in regular  # Constraint labels do show
+
+
+def test_indicator_format_labeled():
+    """Indicator formatting should recurse into labeled constraints."""
+    x = cp.Variable(name="x")
+    constraint = (x >= 0).set_label("nonnegative")
+    expr = cp.transforms.indicator([constraint])
+
+    assert "nonnegative:" in expr.format_labeled()
+    assert "nonnegative:" not in expr.name()
+
+    expr.set_label("domain")
+    assert expr.format_labeled() == "domain"
+
+
+def test_partial_problem_format_labeled():
+    """PartialProblem formatting should recurse into the nested problem."""
+    x = cp.Variable(name="x")
+    objective = cp.Minimize(cp.sum_squares(x).set_label("cost"))
+    constraint = (x >= 0).set_label("nonnegative")
+    problem = partial_optimize(
+        cp.Problem(objective, [constraint]),
+        opt_vars=[x],
+    )
+
+    assert "cost" in problem.format_labeled()
+    assert "nonnegative:" in problem.format_labeled()
+    assert "cost" not in problem.name()
+
+    problem.set_label("inner_problem")
+    assert problem.format_labeled() == "inner_problem"
+
+
+def test_copy_and_tree_copy_preserve_labels():
+    """copy() and tree_copy() should preserve custom labels on expressions and constraints."""
+    x = cp.Variable(name="x")
+    y = cp.Variable(name="y")
+    v = cp.Variable(2, nonneg=True, name="v")
+    v_pos = cp.Variable((2, 1), pos=True, name="v_pos")
+    A = np.array([[1.0, 2.0], [0.0, 1.0]])
+
+    cases = [
+        (cp.sum_squares(x).set_label("quad"), "quad"),
+        ((x >= 0).set_label("nonneg"), "nonneg"),
+        ((x + y).set_label("sum_xy"), "sum_xy"),
+        (cp.power(x, 2).set_label("sq"), "sq"),
+        (cp.geo_mean(v).set_label("gmean"), "gmean"),
+        (cp.gmatmul(A, v_pos).set_label("gm"), "gm"),
+        (cp.transforms.indicator([x >= 0]).set_label("ind"), "ind"),
+    ]
+
+    for obj, expected in cases:
+        assert obj.copy().label == expected
+        assert obj.tree_copy().label == expected
+
+
+def test_partial_problem_format_labeled_opt_var_and_add_expr():
+    """partial_optimize should preserve labels on opt_vars and custom-copy expressions."""
+    x = cp.Variable(name="x").set_label("decision")
+    y = cp.Variable(name="y")
+    total = (x + y).set_label("total")
+    objective = cp.Minimize(2 * total + cp.abs(x))
+    constraint = (x >= y).set_label("lower_bound")
+    problem = partial_optimize(
+        cp.Problem(objective, [constraint]),
+        opt_vars=[x],
+    )
+
+    formatted = problem.format_labeled()
+    assert "total" in formatted
+    assert "decision" in formatted
+    assert "lower_bound:" in formatted
+    assert "total" not in problem.name()
+    assert "decision" not in problem.name()
 
 
 # Expression Composition

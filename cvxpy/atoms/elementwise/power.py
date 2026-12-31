@@ -456,7 +456,7 @@ class Power(Elementwise):
         """
         if args is None:
             args = self.args
-        return type(self)(args[0], self._p_orig, self.max_denom)
+        return self._copy_label(type(self)(args[0], self._p_orig, self.max_denom))
 
     def name(self) -> str:
         return f"{type(self).__name__}({self.args[0].name()}, {self.p.value})"

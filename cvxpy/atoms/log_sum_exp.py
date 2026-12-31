@@ -61,10 +61,7 @@ class log_sum_exp(AxisAtom):
         Returns:
             A NumPy ndarray or None.
         """
-        denom = np.exp(logsumexp(value, axis=None, keepdims=True))
-        nom = np.exp(value)
-        D = nom/denom
-        return D
+        return np.exp(value - logsumexp(value, axis=None, keepdims=True))
 
     def sign_from_args(self) -> tuple[bool, bool]:
         """Returns sign (is positive, is negative) of the expression.

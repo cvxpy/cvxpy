@@ -35,6 +35,11 @@ def to_dense_float(value):
     return np.asarray(value, dtype=np.float64)
 
 
+def pack_parameter_values(parameters):
+    """Pack live parameters into the engine's dense, column-major update vector."""
+    return np.concatenate([to_dense_float(p.value).ravel(order='F') for p in parameters])
+
+
 def chain_add(children):
     """Combine children with a balanced binary tree of adds.
 
@@ -47,11 +52,11 @@ def chain_add(children):
     return _diffengine.make_add(chain_add(children[:mid]), chain_add(children[mid:]))
 
 
-def make_sparse_left_matmul(param_node, child, A):
+def make_sparse_left_matmul(child, A):
     if not isinstance(A, sparse.csr_array):
         A = sparse.csr_array(A)
     return _diffengine.make_left_matmul(
-        param_node, child, 'sparse',
+        None, child, 'sparse',
         A.data.astype(np.float64, copy=False),
         A.indices.astype(np.int32, copy=False),
         A.indptr.astype(np.int32, copy=False),
@@ -64,11 +69,11 @@ def make_dense_left_matmul(param_node, child, A):
         param_node, child, 'dense', A.flatten(order='C'), m, n)
 
 
-def make_sparse_right_matmul(param_node, child, A):
+def make_sparse_right_matmul(child, A):
     if not isinstance(A, sparse.csr_array):
         A = sparse.csr_array(A)
     return _diffengine.make_right_matmul(
-        param_node, child, 'sparse',
+        None, child, 'sparse',
         A.data.astype(np.float64, copy=False),
         A.indices.astype(np.int32, copy=False),
         A.indptr.astype(np.int32, copy=False),

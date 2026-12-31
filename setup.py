@@ -49,12 +49,13 @@ if sys.platform == 'darwin':
         if python_target < '10.9' and current_system >= '10.9':
             os.environ['MACOSX_DEPLOYMENT_TARGET'] = '10.9'
 
-extensions = [setup_extensions.cvxcore]
+extensions = ([] if "PYODIDE" in os.environ or os.environ.get("CVXPY_NO_CVXCORE") == "1"
+              else [setup_extensions.cvxcore])
 
 setup(
     name="cvxpy",
     cmdclass={'build_ext': build_ext_cvxpy},
-    ext_modules=extensions if "PYODIDE" not in os.environ else [],
+    ext_modules=extensions,
     packages=find_packages(exclude=["doc*"]),
     zip_safe=False,
     package_data={
