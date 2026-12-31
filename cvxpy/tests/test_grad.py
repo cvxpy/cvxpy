@@ -886,6 +886,23 @@ class TestCompositeExpressions:
 class TestSpecialCases:
     """Tests that require specific expected values or special handling."""
 
+    @pytest.mark.parametrize("shape", [(3,), (2, 3)])
+    @pytest.mark.parametrize("atom", [cp.max, cp.min, cp.prod, cp.log_sum_exp])
+    def test_empty_axis_grad(self, shape, atom):
+        """Reducing over no axes preserves each entry, so the Jacobian is the identity."""
+        x = cp.Variable(shape)
+        x.value = np.arange(1, x.size + 1).reshape(shape)
+        expr = atom(x, axis=())
+        np.testing.assert_array_equal(expr.value, x.value)
+        np.testing.assert_array_equal(expr.grad[x].toarray(), np.eye(x.size))
+
+    def test_sum_largest_empty_axis_grad(self):
+        """Each singleton contributes half its value when k is one half."""
+        x = cp.Variable((2, 3))
+        x.value = np.arange(x.size).reshape(x.shape)
+        expr = cp.sum_largest(x, 0.5, axis=(), keepdims=True)
+        np.testing.assert_array_equal(expr.grad[x].toarray(), 0.5 * np.eye(x.size))
+
     @pytest.mark.parametrize("shift", [709.5, 1000.0, -1000.0])
     def test_log_sum_exp_grad_shift_invariance(self, shift):
         """Shifting all entries leaves log_sum_exp's softmax gradient finite and unchanged."""
