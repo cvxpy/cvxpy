@@ -121,6 +121,22 @@ class TestPowerAtom(BaseTest):
 
         self.assertTrue(cp.power(y, 6, approx=True).is_incr(0))
 
+    def test_exact_even_power_grad(self) -> None:
+        """Exact even powers have a gradient at nonpositive points."""
+        x = cp.Variable()
+        for p in (2, 4, 6):
+            for value in (-2.0, 0.0):
+                with self.subTest(p=p, value=value):
+                    x.value = value
+                    grad = cp.power(x, p, approx=False).grad[x]
+                    self.assertAlmostEqual(grad, p * value**(p - 1))
+
+        # These are still undefined for x <= 0.
+        x.value = -2.0
+        self.assertIsNone(cp.power(x, 6, approx=True).grad[x])
+        self.assertIsNone(cp.power(x, 3, approx=False).grad[x])
+        self.assertIsNone(cp.power(x, -2, approx=False).grad[x])
+
     def test_approx_false_errors_without_power_cone_support(self) -> None:
         """approx=False raises SolverError when solver lacks power cone support."""
         if cp.ECOS not in cp.installed_solvers():

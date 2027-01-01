@@ -422,8 +422,10 @@ class Power(Elementwise):
         if p == 0:
             # All zeros.
             return [sp.csc_array((rows, cols), dtype='float64')]
-        # Outside domain: for non-power-of-2 exponents, domain is x >= 0
-        if not is_power2(p) and np.min(values[0]) <= 0:
+        # Outside domain: the domain is x >= 0 unless x**p is linear or is
+        # canonicalized as |x|**p on the whole real line.
+        full_domain = p == 1 or (p > 1 and self._is_full_domain(p))
+        if not full_domain and np.min(values[0]) <= 0:
             return [None]
 
         grad_vals = float(p)*np.power(values[0], float(p)-1)
