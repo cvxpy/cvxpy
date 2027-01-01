@@ -15,6 +15,8 @@ limitations under the License.
 """
 from unittest.mock import patch
 
+import pytest
+
 import cvxpy as cp
 import cvxpy.settings as s
 from cvxpy.constraints import PSD, SOC, ExpCone, NonNeg, PowCone3D, Zero
@@ -26,6 +28,33 @@ from cvxpy.reductions.solvers.conic_solvers.scs_conif import SCS as ScsSolver
 from cvxpy.reductions.solvers.qp_solvers.osqp_qpif import OSQP as OsqpSolver
 from cvxpy.reductions.solvers.solving_chain import resolve_and_build_chain
 from cvxpy.tests.base_test import BaseTest
+
+
+@pytest.mark.parametrize("atom,objective", [
+    (lambda x: cp.maximum(x - 1, 3 - x), cp.Minimize),
+    (lambda x: cp.max(cp.hstack([x - 1, 3 - x])), cp.Minimize),
+    (lambda x: cp.minimum(1 - x, x - 3), cp.Maximize),
+    (lambda x: cp.min(cp.hstack([1 - x, x - 3])), cp.Maximize),
+], ids=["maximum", "max", "minimum", "min"])
+def test_scs_piecewise_linear_objective_cones(atom, objective):
+    """Compile unconstrained extrema and check their two generated inequality rows."""
+    x = cp.Variable()
+    problem = cp.Problem(objective(atom(x)))
+    data, _, _ = problem.get_problem_data(cp.SCS)
+    assert data["dims"].nonneg == 2
+
+
+@pytest.mark.parametrize("constant", [
+    cp.maximum(1, 2), cp.minimum(1, 2),
+    cp.max(cp.Constant([1, 2])), cp.min(cp.Constant([1, 2])),
+], ids=["maximum", "minimum", "max", "min"])
+def test_constant_extrema_do_not_add_cones(constant):
+    """Check that extrema of constants add no cones to an affine objective."""
+    problem = cp.Problem(cp.Minimize(cp.Variable() + constant))
+    form = ProblemForm(problem)
+    assert not form.cones()
+    assert not form.has_constraints()
+    assert not ScsSolver().can_solve(form)
 
 
 class TestProblemForm(BaseTest):
