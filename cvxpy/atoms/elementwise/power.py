@@ -185,6 +185,11 @@ class Power(Elementwise):
 
         if isinstance(self.p, cvxtypes.constant()):
             self.p_used = float(self.p.value)
+            # Store an integral exponent as an int, as the rational
+            # approximation in PowerApprox does, so that is_power2 recognizes
+            # exponents such as 2.0 and is_incr/is_decr agree with it.
+            if self.p_used.is_integer():
+                self.p_used = int(self.p_used)
         else:
             self.p_used = None
         self.approx_error = 0.0
@@ -425,15 +430,23 @@ class Power(Elementwise):
     def _domain(self) -> list[Constraint]:
         """Returns constraints describing the domain of the node.
         """
-        if not isinstance(self._p_orig, cvxtypes.expression()):
-            p = self._p_orig
+        # The domain follows the exponent actually used, p_used (the rational
+        # approximation for PowerApprox), as documented above; p_used is None
+        # exactly when the exponent is a parameter.
+        if self.p_used is not None:
+            p = self.p_used
         else:
             p = self.p.value
 
         if p is None:
             raise ValueError("Cannot compute domain of parametrized power when "
                              "parameter value is unspecified.")
-        elif (p < 1 and not p == 0) or (p > 1 and not is_power2(p)):
+        # Treat an integral exponent such as 2.0 or Fraction(2, 1) as an int,
+        # so that is_power2 gives the same domain for 2, 2.0, and 2.0001
+        # approximated to 2.
+        if float(p).is_integer():
+            p = int(p)
+        if (p < 1 and not p == 0) or (p > 1 and not is_power2(p)):
             return [self.args[0] >= 0]
         else:
             return []

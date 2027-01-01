@@ -850,3 +850,272 @@ class TestDqcp(base_test.BaseTest):
         problem.solve(solver=SOLVER, qcp=True, verbose=True)
         self.assertEqual(problem.status, s.OPTIMAL)
         self.assertAlmostEqual(problem.value, 0.0, places=3)
+
+    def test_even_power_of_nonpos_arg(self) -> None:
+        """An even power of a nonpositive argument is inverted with the
+        negative root.
+
+        x is nonpositive, so ceil(x) and floor(x) are too, and square is
+        decreasing in them. Each problem is solved through DQCP and its
+        status and optimal value are compared with the answer worked out
+        by hand.
+        """
+        x = cp.Variable(nonpos=True)
+        cases = [
+            # ceil(-1.5) = -1, and (-1)**2 <= 4.
+            (cp.Problem(cp.Minimize(0),
+                        [cp.square(cp.ceil(x)) <= 4, x <= -1.5]),
+             s.OPTIMAL, 0.0),
+            (cp.Problem(cp.Minimize(cp.power(cp.ceil(x), 2)), [x <= -1.5]),
+             s.OPTIMAL, 1.0),
+            # floor(x) is -1 or 0 on [-0.5, 0], so floor(x)**2 >= 4 fails.
+            (cp.Problem(cp.Minimize(0),
+                        [cp.square(cp.floor(x)) >= 4, x >= -0.5]),
+             s.INFEASIBLE, None),
+            (cp.Problem(cp.Minimize(0), [cp.power(cp.ceil(x), 2) <= -5]),
+             s.INFEASIBLE, None),
+            (cp.Problem(cp.Minimize(0),
+                        [cp.power(cp.ceil(x), 2) >= -5, x >= -3]),
+             s.OPTIMAL, 0.0),
+        ]
+        for problem, status, value in cases:
+            with self.subTest(problem=str(problem)):
+                problem.solve(SOLVER, qcp=True)
+                self.assertEqual(problem.status, status)
+                if value is not None:
+                    self.assertAlmostEqual(problem.value, value, places=3)
+
+    def test_increasing_power_of_nonpos_arg(self) -> None:
+        """A power that is increasing in its argument keeps the positive root
+        and its domain.
+
+        For p > 1 that is not a power of two, CVXPY restricts power(z, p)
+        to z >= 0, where it is increasing. power(ceil(x), p) >= 1 must
+        become ceil(x) >= 1, i.e. x > 0, which fails for x <= -0.5. (DCP
+        uses the closure x >= 0, so with x only nonpositive, x = 0 would be
+        accepted.) power(ceil(x), p) <= 8 holds at x = -0.5, where
+        ceil(x) = 0, but not at x = -1.5, where ceil(x) = -1 is outside the
+        domain. (The domain is x > -1, whose closure x >= -1 is used, so
+        x = -1 itself is accepted.) Each problem is solved through DQCP and
+        its status is compared with that answer.
+        """
+        for p in (3, 1.5, 6):
+            x = cp.Variable(nonpos=True)
+            infeasible = cp.Problem(
+                cp.Minimize(0), [cp.power(cp.ceil(x), p) >= 1, x <= -0.5])
+            feasible = cp.Problem(
+                cp.Minimize(0), [cp.power(cp.ceil(x), p) <= 8, x == -0.5])
+            outside = cp.Problem(
+                cp.Minimize(0), [cp.power(cp.ceil(x), p) <= 8, x == -1.5])
+            for problem, status in ((infeasible, s.INFEASIBLE),
+                                    (feasible, s.OPTIMAL),
+                                    (outside, s.INFEASIBLE)):
+                with self.subTest(p=p, problem=str(problem)):
+                    problem.solve(SOLVER, qcp=True)
+                    self.assertEqual(problem.status, status)
+
+    def test_power_objective_with_unsigned_bisection_parameter(self) -> None:
+        """A power is inverted when the bisection parameter's sign is unknown.
+
+        square(ceil(x)) - 1 has no known sign, so the bisection parameter
+        has none either. With x <= -1.5, ceil(x) <= -1, so the minimum is
+        (-1) ** 2 - 1 = 0. The problem is solved through DQCP and its
+        optimal value is compared with 0.
+        """
+        x = cp.Variable(nonpos=True)
+        problem = cp.Problem(
+            cp.Minimize(cp.square(cp.ceil(x)) - 1), [x <= -1.5])
+        problem.solve(SOLVER, qcp=True)
+        self.assertEqual(problem.status, s.OPTIMAL)
+        self.assertAlmostEqual(problem.value, 0.0, places=3)
+
+
+@pytest.mark.parametrize("values", [
+    (4., 0.5, 0., -1.),
+    ([2., 4.], [-1., 4.], [-1., 0.5], [2., 4.]),
+])
+def test_power_inverse_with_unsigned_parameter(values) -> None:
+    """A power bounded by a bound of unknown sign uses the bound's value.
+
+    The inverse of a power depends on the sign of the bound, which a
+    parameter without a declared sign only has at solve time. With
+    x = -1.5, square(ceil(x)) is 1; with y = 1.5, power(floor(y), 3) is 1.
+    The exact powers with float exponents 2.0 and 3.0 must give the same
+    results as their integer counterparts.
+    Each problem is reused as the parameter changes, and the same bounds
+    are also given as constants. The status is compared with whether every
+    entry satisfies 1 <= t (or 1 >= t), so a vector bound with a negative
+    entry must not hide its other entries.
+    """
+    x = cp.Variable(nonpos=True)
+    y = cp.Variable(nonneg=True)
+    t = cp.Parameter(np.shape(values[0]))
+    for u, fix in ((cp.square(cp.ceil(x)), x == -1.5),
+                   (cp.power(cp.ceil(x), 2, approx=False), x == -1.5),
+                   (cp.power(cp.ceil(x), 2.0, approx=False), x == -1.5),
+                   (cp.power(cp.floor(y), 3), y == 1.5),
+                   (cp.power(cp.floor(y), 3.0, approx=False), y == 1.5)):
+        upper = cp.Problem(cp.Minimize(0), [fix, u <= t])
+        lower = cp.Problem(cp.Minimize(0), [fix, u >= t])
+        for value in values:
+            t.value = value
+            const = np.array(value)
+            for p, holds in (
+                    (upper, np.all(1 <= const)),
+                    (lower, np.all(1 >= const)),
+                    (cp.Problem(cp.Minimize(0), [fix, u <= const]),
+                     np.all(1 <= const)),
+                    (cp.Problem(cp.Minimize(0), [fix, u >= const]),
+                     np.all(1 >= const))):
+                p.solve(SOLVER, qcp=True)
+                assert p.status == (s.OPTIMAL if holds else s.INFEASIBLE)
+
+
+def test_shifted_power_bound() -> None:
+    """Adding 1 to both sides of a power inequality keeps its status.
+
+    With x = -1 and y = 1, u = (x / y) ** 2 is 1, so u >= 3 and u + 1 >= 4
+    fail and u <= 3 and u + 1 <= 4 hold. Inverting the addition leaves the
+    bound 4 - 1, whose sign is unknown but whose value is 3. Each problem
+    is solved through DQCP and its status is compared with that answer.
+    """
+    x, y = cp.Variable(nonpos=True), cp.Variable(pos=True)
+    u = cp.square(x / y)
+    for c, status in ((u >= 3, s.INFEASIBLE), (u + 1 >= 4, s.INFEASIBLE),
+                      (u <= 3, s.OPTIMAL), (u + 1 <= 4, s.OPTIMAL)):
+        q = cp.Problem(cp.Minimize(0), [x == -1, y == 1, c])
+        q.solve(solver=SOLVER, qcp=True)
+        assert q.status == status, str(c)
+
+
+def test_power_bound_value_and_domain() -> None:
+    """A power's bound is lowered from its value, keeping z's domain.
+
+    With y = 3.5, floor(y) = 3, so inv_pos(floor(y)) = 1/3 is at most 0.5
+    but not 0, and 2 * sqrt(floor(y)) is about 3.46, at most 4 but not 3.
+    square(sqrt(x)) >= 0 holds wherever sqrt(x) is defined, so x >= 0 is
+    kept and the minimum of x is 0. sqrt(maximum(x, -x)) <= 2 holds on
+    -4 <= x <= 4; the domain maximum(x, -x) >= 0 always holds.
+    """
+    y = cp.Variable(nonneg=True)
+    t = cp.Parameter(nonneg=True)
+    for constr, values in (
+            (cp.inv_pos(cp.floor(y)) <= t, ((0.5, s.OPTIMAL),
+                                            (0., s.INFEASIBLE))),
+            (-(2 * cp.sqrt(cp.floor(y))) >= -t, ((4., s.OPTIMAL),
+                                                 (3., s.INFEASIBLE)))):
+        q = cp.Problem(cp.Minimize(0), [y == 3.5, constr])
+        for value, status in values:
+            t.value = value
+            q.solve(SOLVER, qcp=True)
+            assert q.status == status, (str(constr), value)
+
+    x = cp.Variable()
+    for constrs, value in (([x >= -1, cp.square(cp.sqrt(x)) >= 0], 0.),
+                           ([cp.sqrt(cp.maximum(x, -x)) <= 2], -4.)):
+        q = cp.Problem(cp.Minimize(x), constrs)
+        q.solve(SOLVER, qcp=True)
+        assert q.status == s.OPTIMAL
+        assert np.isclose(q.value, value, atol=1e-4), str(constrs[-1])
+
+
+@pytest.mark.parametrize("make_expr", [
+    lambda x: cp.inv_pos(cp.ceil(x)),
+    lambda x: cp.inv_pos(cp.floor(cp.ceil(x))),
+    lambda x: cp.power(cp.ceil(x), -1),
+    lambda x: cp.power(cp.ceil(x), -0.5),
+    lambda x: cp.power(cp.floor(cp.ceil(x)), -0.5),
+], ids=["inv_pos_ceil", "inv_pos_floor_ceil", "power_ceil_-1",
+        "power_ceil_-0.5", "power_floor_ceil_-0.5"])
+def test_negative_power_of_rounded_arg_excludes_zero(make_expr) -> None:
+    """A negative power of an integer-valued argument needs it positive.
+
+    ceil(-0.5) = 0 is outside the domain of z ** p for p < 0, while
+    ceil(0.5) = 1 gives exactly 1, and floor(ceil(x)) = ceil(x). So
+    make_expr(x) >= 1 rejects x = -0.5 and accepts x = 0.5. The same
+    variable is used for both points, so a value left over from the first
+    solve must not change the second.
+    """
+    x = cp.Variable()
+    for value, status in ((-0.5, s.INFEASIBLE), (0.5, s.OPTIMAL)):
+        q = cp.Problem(cp.Minimize(0), [x == value, make_expr(x) >= 1])
+        q.solve(SOLVER, qcp=True)
+        assert q.status == status, value
+
+
+@pytest.mark.parametrize("make_constr, value, nonpos, status", [
+    (lambda x: cp.square(cp.ceil(cp.floor(x))) <= 2.25, -1.5, True,
+     s.INFEASIBLE),
+    (lambda x: cp.square(cp.ceil(cp.floor(x))) >= 2.25, -1.5, True,
+     s.OPTIMAL),
+    (lambda x: cp.sqrt(cp.power(x, 2.0, approx=False)) <= 2, -1., False,
+     s.OPTIMAL),
+    (lambda x: cp.square(cp.sqrt(cp.ceil(x))) <= 1, -0.5, False, s.OPTIMAL),
+    (lambda x: cp.square(cp.inv_pos(cp.floor(x))) >= -1, 0.5, False,
+     s.INFEASIBLE),
+], ids=["ceil_floor_upper", "ceil_floor_lower", "float_even_power_domain",
+        "nested_sqrt_ceil", "nested_inv_pos_floor"])
+def test_nested_rounding_and_power_domain(make_constr, value, nonpos,
+                                          status) -> None:
+    """Nesting a rounded or powered expression keeps its value and domain.
+
+    x (nonpositive for the first two, so the square is monotone) is fixed
+    at value and the constraint is solved through DQCP; the status is
+    compared with evaluating it by hand:
+    - ceil(floor(-1.5)) = -2, so its square 4 is not <= 2.25 but is >= 2.25.
+    - power(-1, 2.0) = 1 like power(-1, 2), so sqrt of it is 1 <= 2.
+    - ceil(-0.5) = 0, so square(sqrt(ceil(x))) = 0 <= 1, as for the
+      unwrapped sqrt(ceil(x)) <= 1.
+    - floor(0.5) = 0 is outside the domain of inv_pos, so wrapping
+      inv_pos(floor(x)) in square must not drop it.
+    """
+    x = cp.Variable(nonpos=nonpos)
+    q = cp.Problem(cp.Minimize(0), [x == value, make_constr(x)])
+    q.solve(SOLVER, qcp=True)
+    assert q.status == status
+
+
+def test_power_with_nonneg_vector_parameter() -> None:
+    """A nonnegative vector bound on a scalar power uses its tightest entry.
+
+    With x = -1, square(sign(x)) is 1, so u <= t holds for t = [4, 9] but
+    not for t = [4, 0.5]. The problem is reused as t changes.
+    """
+    x = cp.Variable(nonpos=True)
+    t = cp.Parameter(2, nonneg=True)
+    q = cp.Problem(cp.Minimize(0), [x == -1, cp.square(cp.sign(x)) <= t])
+    for value, status in (([4., 9.], s.OPTIMAL), ([4., 0.5], s.INFEASIBLE)):
+        t.value = value
+        q.solve(SOLVER, qcp=True)
+        assert q.status == status, value
+
+
+@pytest.mark.parametrize("p, approx, status", [
+    (2, True, s.OPTIMAL),
+    (2.0001, True, s.OPTIMAL),
+    (2, False, s.OPTIMAL),
+    (2.0001, False, s.INFEASIBLE),
+])
+def test_power_domain_follows_approximated_exponent(p, approx,
+                                                    status) -> None:
+    """The domain of a power follows p_used, the exponent it is
+    canonicalized with.
+
+    With the default approx=True, power(x, 2.0001) is approximated by
+    power(x, 2), so like power(x, 2) it is defined for x <= 0, and
+    power(x, p) >= 1 with x nonpositive means x <= -1: x = -1 is accepted
+    and x = -0.5 is not. With approx=False the exponent 2.0001 is kept,
+    its domain is x >= 0, and every problem is infeasible.
+    """
+    x = cp.Variable(nonpos=True)
+    expr = cp.power(x, p, approx=approx)
+    assert (expr._domain() == []) == (status == s.OPTIMAL)
+    q = cp.Problem(cp.Minimize(0), [expr >= 1])
+    q.solve(SOLVER, qcp=True)
+    assert q.status == status
+    if status == s.OPTIMAL:
+        assert x.value <= -1 + 1e-6
+    for value, value_status in ((-1., status), (-0.5, s.INFEASIBLE)):
+        q = cp.Problem(cp.Minimize(0), [expr >= 1, x == value])
+        q.solve(SOLVER, qcp=True)
+        assert q.status == value_status, value

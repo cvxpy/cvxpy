@@ -25,17 +25,15 @@ from cvxpy.atoms.affine.unary_operators import NegExpression
 # Sum, and cumsum) are only invertible in special cases, checked in the
 # `invertible` function.
 INVERTIBLE = set(
-    [atoms.ceil, atoms.floor, NegExpression, atoms.exp, atoms.log, atoms.log1p,
+    [NegExpression, atoms.exp, atoms.log, atoms.log1p,
      atoms.logistic, atoms.Power, atoms.PowerApprox, atoms.abs])
 
 
 # Inverses are extended-value functions
 def inverse(expr):
-    if type(expr) == atoms.ceil:
-        return lambda t: atoms.floor(t)
-    elif type(expr) == atoms.floor:
-        return lambda t: atoms.ceil(t)
-    elif type(expr) == NegExpression:
+    # ceil and floor are lowered by Dqcp2Dcp._canonicalize_rounding, since
+    # their inverses depend on the direction of the inequality.
+    if type(expr) == NegExpression:
         return lambda t: -t
     elif type(expr) == atoms.exp:
         return lambda t: atoms.log(t) if t.is_nonneg() else -np.inf
@@ -46,13 +44,12 @@ def inverse(expr):
     elif type(expr) == atoms.logistic:
         return lambda t: atoms.log(atoms.exp(t) - 1) if t.is_nonneg() else -np.inf
     elif isinstance(expr, atoms.Power):  # catches both Power and PowerApprox
-        def power_inv(t):
-            if expr.p.value == 1:
-                return t
-            if t.is_nonneg():
-                return atoms.power(t, 1/expr.p.value)
-            return -np.inf if expr.p.value > 0 else np.inf
-        return power_inv
+        # Other exponents depend on the bound's value and the argument's
+        # branch; Dqcp2Dcp._canonicalize_power lowers them.
+        p = expr.p.value if expr.p_used is None else expr.p_used
+        if p != 1:
+            raise ValueError("Powers with p != 1 are lowered by Dqcp2Dcp.")
+        return lambda t: t
     elif type(expr) == atoms.multiply:
         if expr.args[0].is_constant():
             const = expr.args[0]
