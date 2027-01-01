@@ -64,12 +64,17 @@ class QuadForm(Atom):
     def _check_dpp_args(self) -> bool:
         """Check if args satisfy DPP requirements for quad_form.
 
-        For DPP with parametric P (in quad_form_dpp_scope):
-        - x must be param-free (avoid quadratic-in-params)
+        For DPP in quad_form_dpp_scope:
         - P must be param-affine (DPP requirement)
+        - x must be param-free, OR P is param-free and x is affine (the
+          quadratic canonicalizer lifts an affine residual into an equality)
         """
         x, P = self.args[0], self.args[1]
-        return is_param_free(x) and is_param_affine(P)
+        # With fixed P the quadratic canonicalizer lifts an affine residual
+        # into an equality, so its parameters never enter the Hessian.
+        return is_param_affine(P) and (
+            is_param_free(x) or (is_param_free(P) and x.is_affine())
+        )
 
     def _supports_diffengine(self) -> bool:
         # The cone quad_form canon factorizes P.value with decomp_quad, so P

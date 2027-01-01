@@ -115,6 +115,10 @@ This snippet prints
     Is DPP? True
     Is DCP? True
 
+With a fixed positive definite matrix ``P`` and a parameter ``target``,
+``cp.quad_form(x - target, P)`` is DPP-compliant. Solvers that retain
+quadratic objectives can reuse the compiled problem when ``target`` changes.
+
 In other cases, you can represent non-DPP transformations of parameters
 by doing them outside of the DSL, e.g., in NumPy. For example,
 if ``P`` is a parameter and ``x`` is a variable, ``cp.quad_form(x, P)`` is not

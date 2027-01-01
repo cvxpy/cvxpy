@@ -50,6 +50,9 @@ from cvxpy.expressions.leaf import Leaf
 from cvxpy.reductions.cone2cone.approx import APPROX_CONE_CONVERSIONS
 from cvxpy.reductions.dcp2cone.canonicalizers import CANON_METHODS
 from cvxpy.reductions.dcp2cone.canonicalizers.quad import QUAD_CANON_METHODS
+from cvxpy.reductions.dcp2cone.canonicalizers.quad.quad_over_lin_canon import (
+    can_use_quad_over_lin,
+)
 from cvxpy.reductions.solvers import defines as slv_def
 from cvxpy.utilities.debug_tools import build_non_disciplined_error_msg
 
@@ -98,8 +101,7 @@ def _objective_cone_atoms(
         # Power with non-quadratic exponent falls back to cone canon.
         if isinstance(expr, Power) and not expr._quadratic_power():
             result.append(type(expr))
-        # quad_over_lin needs a constant denominator for the QP path.
-        elif type(expr) == quad_over_lin and not expr.args[1].is_constant():
+        elif type(expr) == quad_over_lin and not can_use_quad_over_lin(expr.args[1]):
             result.append(type(expr))
         # Otherwise QP handles it — no cone needed.
     elif type(expr) in CANON_METHODS:

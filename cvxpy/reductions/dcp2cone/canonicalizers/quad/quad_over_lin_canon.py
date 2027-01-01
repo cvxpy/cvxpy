@@ -18,8 +18,27 @@ import numpy as np
 from numpy.lib.array_utils import normalize_axis_index, normalize_axis_tuple
 from scipy.sparse import eye_array
 
+import cvxpy.settings as s
 from cvxpy.atoms.quad_form import SymbolicQuadForm
+from cvxpy.expressions.expression import Expression
 from cvxpy.expressions.variable import Variable
+from cvxpy.utilities.solver_context import SolverInfo
+
+
+def can_use_quad_over_lin(y: Expression, solver_context: SolverInfo | None = None) -> bool:
+    """Whether the denominator can be replaced by a reciprocal quadratic cost."""
+    if not y.is_constant():
+        return False
+    if y.parameters():
+        if y.is_pos():
+            return True
+        if y.value is not None and not (y.value > 0):
+            return False
+        # Keep SCIP's domain cone across unsigned parameter updates so a sign
+        # flip to <= 0 stays infeasible (matching pre-quad_obj behavior), while
+        # preserving symbolic I/y for native QP and other quad_obj solvers.
+        return solver_context is None or solver_context.solver_name != s.SCIP
+    return bool(y.value > 0)
 
 
 def quad_over_lin_canon(expr, args, solver_context=None):
