@@ -6,6 +6,8 @@ import pytest
 import cvxpy as cp
 import cvxpy.error as error
 import cvxpy.reductions.eval_params
+from cvxpy.expressions.constants.parameter import is_param_free
+from cvxpy.transforms.partial_optimize import partial_optimize
 
 SOLVER = cp.CLARABEL
 BOUNDED_SOLVERS = ["HIGHS", "DAQP"]
@@ -248,6 +250,49 @@ class TestParametricBoundsDPP:
         prob = cp.Problem(cp.Minimize(x))
         prob.solve(solver=SOLVER, enforce_dpp=True)
         assert np.isclose(x.value, -10, atol=1e-4)
+
+    @pytest.mark.parametrize("solver", [cp.HIGHS, cp.CLARABEL])
+    def test_parametric_cost_and_bounds(self, solver):
+        """Changing prices and bounds updates the optimizer using the same DPP program."""
+        lower = cp.Parameter(2, value=np.zeros(2))
+        price = cp.Parameter(2, value=[1, -1])
+        x = cp.Variable(2, bounds=[lower, 5])
+        prob = cp.Problem(cp.Minimize(price @ x))
+        assert prob.is_dpp()
+        assert set(prob.parameters()) == {lower, price}
+
+        prob.solve(solver=solver, enforce_dpp=True)
+        np.testing.assert_allclose(x.value, [0, 5], atol=1e-6)
+        program = prob._cache.param_prog
+        assert program is not None
+
+        lower.value = [1, 2]
+        price.value = [-1, 1]
+        prob.solve(solver=solver, enforce_dpp=True)
+        np.testing.assert_allclose(x.value, [5, 2], atol=1e-6)
+        assert prob._cache.param_prog is program
+
+    def test_parametric_bound_in_expression(self):
+        """A product ignores a bound parameter only where it occurs as a bound."""
+        p = cp.Parameter()
+        x = cp.Variable(bounds=[p, None])
+        assert (p * (x + 1)).is_dpp()
+        assert not (p * (x + p)).is_dpp()
+        assert not cp.perspective(x, cp.Variable(nonneg=True)).is_dpp()
+
+    def test_parametric_exponents(self):
+        """Bound parameters on the base do not preclude DPP in a geometric program."""
+        x = cp.Variable(2, pos=True, bounds=[cp.Parameter(pos=True), None])
+        assert cp.power(x, cp.Parameter()).is_dpp("dgp")
+        assert cp.gmatmul(cp.Parameter((1, 2)), x).is_dpp("dgp")
+
+    def test_nested_parameter_cache(self):
+        """Checking a partial problem must not hide bounds from later parameter discovery."""
+        lb = cp.Parameter()
+        x = cp.Variable(bounds=[lb, None])
+        f = partial_optimize(cp.Problem(cp.Minimize(x)), opt_vars=[x])
+        assert is_param_free(f)
+        assert f.parameters() == [lb]
 
     @pytest.mark.parametrize("solver_name", BOUNDED_SOLVERS)
     def test_enforce_dpp_bounded_solver(self, solver_name):

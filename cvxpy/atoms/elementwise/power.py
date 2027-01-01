@@ -20,6 +20,7 @@ import cvxpy.utilities as u
 from cvxpy.atoms.elementwise.elementwise import Elementwise
 from cvxpy.constraints.constraint import Constraint
 from cvxpy.expressions import cvxtypes
+from cvxpy.expressions.constants.parameter import is_param_free
 from cvxpy.expressions.expression import Expression
 from cvxpy.utilities import bounds as bounds_utils
 from cvxpy.utilities.power_tools import is_power2, pow_high, pow_mid, pow_neg
@@ -286,7 +287,7 @@ class Power(Elementwise):
             # Parameter)).
             x = self.args[0]
             p = self.p
-            return not (x.parameters() and p.parameters())
+            return not p.parameters() or is_param_free(x)
         else:
             return True
 

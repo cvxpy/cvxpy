@@ -19,7 +19,6 @@ from __future__ import annotations
 import numpy as np
 
 from cvxpy.atoms.atom import Atom
-from cvxpy.expressions.constants.parameter import is_param_free
 from cvxpy.expressions.expression import Expression
 from cvxpy.expressions.variable import Variable
 from cvxpy.utilities import scopes
@@ -126,7 +125,7 @@ class PerspectiveAtom(Atom):
     def is_atom_convex(self) -> bool:
         """Is the atom convex?
         """
-        if scopes.dpp_scope_active() and not is_param_free(self.f):
+        if scopes.dpp_scope_active() and self.f.parameters():
             return False
         else:
             return self.f.is_convex() and self.args[0].is_nonneg()
@@ -134,7 +133,7 @@ class PerspectiveAtom(Atom):
     def is_atom_concave(self) -> bool:
         """Is the atom concave?
         """
-        if scopes.dpp_scope_active() and not is_param_free(self.f):
+        if scopes.dpp_scope_active() and self.f.parameters():
             return False
         else:
             return self.f.is_concave() and self.args[0].is_nonneg()

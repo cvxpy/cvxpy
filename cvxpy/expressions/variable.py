@@ -87,7 +87,7 @@ class Variable(Leaf):
     def parameters(self) -> list[Parameter]:
         """Returns parameters present in expression bounds, if any."""
         params = []
-        if self.attributes.get('bounds') is not None:
+        if self.attributes.get('bounds') is not None and not scopes.ignore_variable_bounds.get():
             for b in self.attributes['bounds']:
                 if isinstance(b, Expression):
                     params.extend(b.parameters())

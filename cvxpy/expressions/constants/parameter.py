@@ -29,8 +29,12 @@ def is_param_affine(expr) -> bool:
 
 
 def is_param_free(expr) -> bool:
-    """Returns true if expression is not parametrized."""
-    return not expr.parameters()
+    """Check for parameters in the expression itself, excluding variable bounds."""
+    token = scopes.ignore_variable_bounds.set(True)
+    try:
+        return not expr.parameters()
+    finally:
+        scopes.ignore_variable_bounds.reset(token)
 
 
 class Parameter(Leaf):
