@@ -163,7 +163,11 @@ NONNEG_ATOMS = [
     norm1,
     abs,
     HuberAtom,
-    ptp
+    ptp,
+    maximum,
+    minimum,
+    max,
+    min,
 ]
 
 # DGP atoms whose Dgp2Dcp canonicalization produces ExpCone-requiring DCP atoms.
