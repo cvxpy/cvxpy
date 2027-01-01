@@ -75,10 +75,11 @@ class lambda_sum_largest(lambda_max):
         D = np.zeros(A.shape)
         if k_floor > 0:
             V_top = v[..., :, -k_floor:]  # (..., n, k_floor)
-            D = D + V_top @ np.swapaxes(V_top, -2, -1)
+            D = D + V_top.conj() @ np.swapaxes(V_top, -2, -1)
         if k_frac > 0 and k_floor < n:
             v_next = v[..., :, -(k_floor + 1)]  # (..., n)
-            D = D + k_frac * (v_next[..., :, np.newaxis] * v_next[..., np.newaxis, :])
+            D = D + k_frac * (v_next.conj()[..., :, np.newaxis]
+                              * v_next[..., np.newaxis, :])
         return D
 
     @property

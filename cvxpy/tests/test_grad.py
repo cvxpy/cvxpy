@@ -1279,5 +1279,20 @@ class TestNDAffineGradients:
         assert passed, f"concatenate grad: {msg}"
 
 
+@pytest.mark.parametrize("k", [None, 1, 1.5])
+def test_hermitian_spectral_tangent(k):
+    """The supporting plane is exact along commuting perturbations with fixed ordering."""
+    x = cp.Variable((2, 2), hermitian=True)
+    b = np.array([[0., 1j], [-1j, 0.]])
+    a = 3 * np.eye(2) + b
+    x.value = a
+    expr = cp.lambda_max(x) if k is None else cp.lambda_sum_largest(x, k)
+    plane = linearize(expr)
+    for direction in (np.eye(2), b):
+        for step in (-0.5, 0.5):
+            x.value = a + step * direction
+            np.testing.assert_allclose(plane.value, expr.value, atol=1e-12)
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
