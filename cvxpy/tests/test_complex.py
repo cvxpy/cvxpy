@@ -1351,7 +1351,7 @@ class TestComplex(BaseTest):
         np.testing.assert_allclose(backward[real_general.id], [1, 3])
         np.testing.assert_allclose(backward[imag_general.id], [2, 4])
         np.testing.assert_allclose(backward[real_hermitian.id], [[1, 2], [2, 3]])
-        np.testing.assert_allclose(backward[imag_hermitian.id], [5])
+        np.testing.assert_allclose(backward[imag_hermitian.id], [10])
 
         forward = reduction.var_forward({
             real_general.id: np.array([1, 3]),

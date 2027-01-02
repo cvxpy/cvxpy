@@ -145,9 +145,9 @@ class Complex2Real(Reduction):
                 if imag_var is not None:
                     imag_grad = np.imag(complex_grad)
                     if orig.is_hermitian():
-                        n = orig.shape[0]
-                        # Extract strict upper triangle from skew-symmetric
-                        result[imag_var.id] = imag_grad[np.triu_indices(n, k=1)]
+                        rows, cols = np.triu_indices(orig.shape[0], k=1)
+                        # The lower triangle contributes with the opposite sign.
+                        result[imag_var.id] = imag_grad[rows, cols] - imag_grad[cols, rows]
                     else:
                         result[imag_var.id] = imag_grad
         return result
