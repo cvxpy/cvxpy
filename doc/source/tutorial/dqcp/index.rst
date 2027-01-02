@@ -336,10 +336,11 @@ the keyword arguments ``low`` and ``high``; for example,
 objective values that are greater than 12 and less than 17.
 
 Bisection involves solving a sequence of optimization problems. If your problem
-is ill-conditioned, or if you're unlucky, a solver might fail to solve one
-of these subproblems, which will result in an error. If this happens,
-you can try using a different solver via the ``solver`` keyword argument. (For
-example, ``problem.solve(qcp=True, solver=cp.SCS)``.) To obtain
+is ill-conditioned, or if you're unlucky, a solver might fail to solve some
+of these subproblems. If it only fails very close to the optimal value, the
+problem status can be ``optimal_inaccurate``; otherwise, an error is raised. If
+this happens, you can try using a different solver via the ``solver`` keyword
+argument. (For example, ``problem.solve(qcp=True, solver=cp.SCS)``.) To obtain
 verbose output describing the bisection, supply the keyword argument
 ``verbose=True`` to the solve method (``problem.solve(qcp=True,
 verbose=True)``).

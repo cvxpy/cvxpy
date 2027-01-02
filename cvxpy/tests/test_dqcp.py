@@ -15,11 +15,14 @@ limitations under the License.
 """
 import numpy as np
 import pytest
+import scipy.sparse as sp
 
 import cvxpy as cp
 import cvxpy.settings as s
 from cvxpy.reductions.dqcp2dcp.dqcp2dcp import Dqcp2Dcp
+from cvxpy.reductions.solution import Solution
 from cvxpy.reductions.solvers import bisection
+from cvxpy.reductions.solvers.conic_solvers.clarabel_conif import CLARABEL
 from cvxpy.tests import base_test
 
 SOLVER = cp.CLARABEL
@@ -818,6 +821,81 @@ class TestDqcp(base_test.BaseTest):
         self.assertEqual(problem.status, s.OPTIMAL)
         self.assertAlmostEqual(problem.value, 15.0, places=3)
 
+    def test_bisection_rejects_infeasible_iterate(self) -> None:
+        """An iteration-limit solve is not feasible if its point violates a constraint.
+
+        Just below the optimal value of min x / (x + 4) over 0.25 <= x <= 2,
+        CLARABEL stops at its iteration limit with an x below 0.25. The ratio is
+        increasing, so the solution must be x = 0.25, with value 1 / 17.
+        """
+        x = cp.Variable(pos=True)
+        problem = cp.Problem(cp.Minimize(x / (x + 4)), [x >= 0.25, x <= 2])
+        problem.solve(solver=cp.CLARABEL, qcp=True)
+        self.assertAlmostEqual(x.value, 0.25, places=3)
+        self.assertAlmostEqual(problem.value, 1 / 17, places=4)
+
+    def test_bisection_accepts_feasible_iterate(self) -> None:
+        """An iteration-limit solve is feasible if its point satisfies the constraints.
+
+        This is the problem of the previous test, but OSQP also reaches its
+        iteration limit above the optimal value, at points that are feasible.
+        If those were discarded, the bisection would not reach the value 1 / 17.
+        """
+        x = cp.Variable(pos=True)
+        problem = cp.Problem(cp.Minimize(x / (x + 4)), [x >= 0.25, x <= 2])
+        problem.solve(solver=cp.OSQP, qcp=True)
+        self.assertAlmostEqual(x.value, 0.25, places=3)
+        self.assertAlmostEqual(problem.value, 1 / 17, places=4)
+
+    def test_bisection_checks_variable_bounds(self) -> None:
+        """An iteration-limit solve is not feasible if its point violates a bound.
+
+        The only limits on x are Parameter bounds, which are not among the
+        problem's constraints and are not enforced on recovered values. The
+        maximum of x**3 over 0.5 <= x <= 3 is 27, at x = 3.
+        """
+        x = cp.Variable(bounds=[cp.Parameter(value=0.5), cp.Parameter(value=3)])
+        problem = cp.Problem(cp.Maximize(cp.power(x, 3)))
+        problem.solve(solver=cp.CLARABEL, qcp=True)
+        self.assertAlmostEqual(x.value, 3, places=3)
+        self.assertAlmostEqual(problem.value, 27, places=3)
+
+    def test_bisection_solver_fails_near_optimum(self) -> None:
+        """Bisection returns its solution if the solver fails only next to the optimum.
+
+        CLARABEL cannot prove infeasibility just below the optimal value of this
+        example from the documentation, so the interval stays wider than eps.
+        Setting the derivative of sqrt(x) / exp(x) to zero gives x = 1 / 2.
+        """
+        x = cp.Variable()
+        problem = cp.Problem(cp.Maximize(cp.sqrt(x) / cp.exp(x)))
+        problem.solve(solver=cp.CLARABEL, qcp=True)
+        self.assertIn(problem.status, [s.OPTIMAL, s.OPTIMAL_INACCURATE])
+        self.assertAlmostEqual(x.value, 0.5, places=2)
+        self.assertAlmostEqual(problem.value, np.sqrt(0.5 / np.e), places=4)
+
+    def test_bisection_wide_interval_raises(self) -> None:
+        """Bisection raises if solver failures leave the optimal value unresolved.
+
+        No available solver reliably fails far from the optimum, so this one
+        reports a failure whenever CLARABEL does not return a solution. The lower
+        bound then stays at 0, which does not show that any point is optimal.
+        """
+        class NeverProvesInfeasible(CLARABEL):
+            def name(self) -> str:
+                return "NEVER_PROVES_INFEASIBLE"
+
+            def invert(self, solution, inverse_data):
+                inverted = super().invert(solution, inverse_data)
+                if inverted.status not in s.SOLUTION_PRESENT:
+                    inverted.status = s.SOLVER_ERROR
+                return inverted
+
+        x = cp.Variable(pos=True)
+        problem = cp.Problem(cp.Minimize(x / (x + 4)), [x >= 0.25, x <= 2])
+        with pytest.raises(cp.SolverError, match="Max iters hit during bisection"):
+            problem.solve(solver=NeverProvesInfeasible(), qcp=True)
+
     def test_length_verbose(self) -> None:
         """Regression test: verbose=True should not crash with length atom.
 
@@ -850,3 +928,45 @@ class TestDqcp(base_test.BaseTest):
         problem.solve(solver=SOLVER, qcp=True, verbose=True)
         self.assertEqual(problem.status, s.OPTIMAL)
         self.assertAlmostEqual(problem.value, 0.0, places=3)
+
+
+@pytest.mark.parametrize("attribute", ["boolean", "integer"])
+@pytest.mark.parametrize("attrs, value, expected", [
+    ({}, None, False),
+    ({}, 0.5, False),
+    ({}, np.inf, False),
+    ({}, 1.0, True),
+    ({"diag": True}, sp.diags_array([0.0, 0.0]), False),
+    ({"diag": True}, sp.diags_array([1.0, 0.0]), True),
+    ({"diag": True}, sp.diags_array([0.5, 0.5]), False),
+    ({"symmetric": True}, 0.5 * np.eye(2), False),
+    ({"symmetric": True}, np.eye(2), True),
+])
+def test_user_limit_discrete_point(attribute, attrs, value, expected) -> None:
+    """A point from an early stop must have values that respect integrality."""
+    x = cp.Variable(np.shape(value), **attrs, **{attribute: True})
+    problem = cp.Problem(cp.Minimize(0), [cp.sum(x) >= 0.25])
+    problem.unpack(Solution(s.USER_LIMIT, 0.0, {x.id: value}, {}, {}))
+    assert bisection._feasible(problem) is expected
+
+
+@pytest.mark.parametrize("attribute", ["boolean", "integer"])
+@pytest.mark.parametrize("value, expected", [
+    (sp.diags_array([1.0, 0.5]), True),
+    (sp.diags_array([0.5, 1.0]), False),
+])
+def test_user_limit_partly_discrete_point(attribute, value, expected) -> None:
+    """Only the entries declared discrete must be integral."""
+    x = cp.Variable((2, 2), diag=True, **{attribute: [(0, 0)]})
+    problem = cp.Problem(cp.Minimize(0), [cp.sum(x) >= 0.25])
+    problem.unpack(Solution(s.USER_LIMIT, 0.0, {x.id: value}, {}, {}))
+    assert bisection._feasible(problem) is expected
+
+
+@pytest.mark.parametrize("value", [np.array([np.inf, 0.0]), np.array([1.0, np.nan])])
+def test_user_limit_nonfinite_point(value) -> None:
+    """Nonfinite entries are rejected even if no constraint reads them."""
+    x = cp.Variable(2)
+    problem = cp.Problem(cp.Minimize(0), [x[0] >= 0.25])
+    problem.unpack(Solution(s.USER_LIMIT, 0.0, {x.id: value}, {}, {}))
+    assert not bisection._feasible(problem)
