@@ -64,6 +64,14 @@ def test_expression():
     assert id(b) != id(c)
 
 
+def test_atom_replacement():
+    """A tree copy should return the replacement supplied for the entire atom."""
+    x = cp.Variable(2, pos=True)
+    replacement = cp.Variable(2)
+    for atom in (x + 1, cp.power(x, 2), cp.gmatmul(np.eye(2), x)):
+        assert atom.tree_copy({id(atom): replacement}) is replacement
+
+
 def test_problem():
     x = cp.Variable()
     y = cp.Variable()

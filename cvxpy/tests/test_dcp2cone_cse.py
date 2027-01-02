@@ -164,6 +164,22 @@ class TestDcp2ConeCSE(BaseTest):
         prob.solve(solver=cp.CLARABEL)
         self.assertEqual(prob.status, cp.OPTIMAL)
 
+    def test_boolean_mask_and_integer_indices(self) -> None:
+        """The mask selects both entries, so merging it with [1, 1] makes the LP infeasible."""
+        x = cp.Variable(2)
+        constraints = [x[[True, True]] == [1, 2], x[[1, 1]] == [2, 2]]
+        problem = cp.Problem(cp.Minimize(0), constraints)
+        problem.solve(solver=cp.CLARABEL)
+        self.assertEqual(problem.status, cp.OPTIMAL)
+
+    def test_scalar_boolean_in_index_tuple(self) -> None:
+        """True adds an axis, so these equal Python tuples select different off-diagonal entries."""
+        x = cp.Variable((2, 2))
+        constraints = [x[True, 0, 1] == 1, x[1, 0, True] == 2]
+        problem = cp.Problem(cp.Minimize(0), constraints)
+        problem.solve(solver=cp.CLARABEL)
+        self.assertEqual(problem.status, cp.OPTIMAL)
+
     def test_shared_ndarray_constant_dedup(self) -> None:
         # A large float64 ndarray passed to two separate cp.Constant(...)
         # calls produces two distinct snapshots. _constant_key uses their
@@ -196,6 +212,37 @@ class TestDcp2ConeCSE(BaseTest):
 
         key_cache = StructuralKeyCache()
         self.assertNotEqual(expr_key(c1, key_cache), expr_key(c2, key_cache))
+
+    def test_signed_zero_in_large_constants(self) -> None:
+        """Two snapshots of the same buffer give opposite angles at the negative x-axis."""
+        y = np.zeros(65)
+        positive = cp.nlp.atan2(cp.Constant(y), -1)
+        y[0] = -0.0
+        negative = cp.nlp.atan2(cp.Constant(y), -1)
+
+        cache = StructuralKeyCache()
+        self.assertNotEqual(expr_key(positive, cache), expr_key(negative, cache))
+
+    def test_sparse_csc_constant_with_duplicates(self) -> None:
+        """The constant and its key should use the same sums, leaving the input CSC intact."""
+        source = sp.csc_array(([5, 1, 2], [1, 0, 0], [0, 3]), shape=(2, 1))
+        a = cp.Constant(source)
+        b = cp.Constant(sp.csc_array(([3., 5.], [0, 1], [0, 2]), shape=(2, 1)))
+        np.testing.assert_array_equal(a.value.data, [3., 5.])
+        cache = StructuralKeyCache()
+        self.assertEqual(expr_key(a, cache), expr_key(b, cache))
+        np.testing.assert_array_equal(source.indices, [1, 0, 0])
+        np.testing.assert_array_equal(source.indptr, [0, 3])
+
+    def test_sparse_nd_constant_with_duplicates(self) -> None:
+        """Combine duplicate 3D entries before keying the constant and leave the input intact."""
+        source = sp.coo_array(([1., 2.], ([0, 0],) * 3), shape=(1, 1, 1))
+        a = cp.Constant(source)
+        b = cp.Constant(sp.coo_array(([3.], ([0],) * 3), shape=(1, 1, 1)))
+        np.testing.assert_array_equal(a.value.data, [3.])
+        cache = StructuralKeyCache()
+        self.assertEqual(expr_key(a, cache), expr_key(b, cache))
+        np.testing.assert_array_equal(source.data, [1., 2.])
 
     def test_sparse_constant_key_uses_sparse_contents(self) -> None:
         rows = np.array([0, 1])
