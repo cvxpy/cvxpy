@@ -15,6 +15,7 @@ limitations under the License.
 """
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 
 import cvxpy as cp
@@ -290,6 +291,107 @@ class TestResolveAndBuildChain(BaseTest):
         soln = chain.solve(prob, warm_start=False, verbose=False, solver_opts={})
         prob.unpack(soln)
         self.assertItemsAlmostEqual(x.value, [1.0, 1.0])
+
+    def test_indicator_rsoc_objective(self) -> None:
+        """Project 3 onto the interval [-1, 1] encoded by an RSOC in an indicator."""
+        x = cp.Variable()
+        cone = cp.RSOC(cp.Constant(0.5), cp.Constant(1), cp.hstack([x]))
+        objective = cp.square(x - 3)
+        explicit = cp.Problem(cp.Minimize(objective), [cone])
+        _, chain, _ = explicit.get_problem_data(None)
+        problem = cp.Problem(cp.Minimize(objective + cp.transforms.indicator([cone])))
+
+        self.assertAlmostEqual(problem.solve(), 4.0, places=4)
+        self.assertEqual(problem.status, cp.OPTIMAL)
+        self.assertAlmostEqual(x.value, 1.0, places=4)
+        self.assertEqual(problem.solver_stats.solver_name, chain.solver.name())
+
+    def test_indicator_psd_constraint_with_parameter(self) -> None:
+        """Maximize trace under a parameterized matrix bound hidden in an indicator.
+
+        X <= p * I in PSD order gives a maximum trace of 2 * p. Change p
+        and solve the same problem again in each parameter handling mode.
+        """
+        X = cp.Variable((2, 2), symmetric=True)
+        p = cp.Parameter(value=1.0)
+        cone = p * np.eye(2) >> X
+        objective = cp.Maximize(cp.trace(X))
+        explicit = cp.Problem(objective, [cone])
+        _, chain, _ = explicit.get_problem_data(None)
+        problem = cp.Problem(objective, [cp.transforms.indicator([cone]) <= 0])
+
+        for options in (
+            {"enforce_dpp": True},
+            {"ignore_dpp": True},
+            {"ignore_dpp": True, "canon_backend": cp.SCIPY_CANON_BACKEND},
+        ):
+            with self.subTest(options=options):
+                for value in (1.0, 2.0):
+                    p.value = value
+                    self.assertAlmostEqual(problem.solve(**options), 2 * value, places=4)
+                    self.assertEqual(problem.status, cp.OPTIMAL)
+                    self.assertEqual(problem.solver_stats.solver_name, chain.solver.name())
+
+    def test_indicator_rsoc_rejects_qp_solver(self) -> None:
+        """Compiling a QP with an RSOC hidden in an indicator must reject OSQP."""
+        x = cp.Variable(3)
+        cone = cp.RSOC(x[1], x[2], x[:1])
+        problem = cp.Problem(cp.Minimize(cp.sum_squares(x) + cp.transforms.indicator([cone])))
+
+        with self.assertRaises(SolverError):
+            problem.get_problem_data(cp.OSQP)
+
+    def test_indicator_psd_parameter_only_constraint(self) -> None:
+        """Keep a parameter-only PSD cone symbolic when ignore_dpp uses DiffEngine."""
+        x = cp.Variable()
+        p = cp.Parameter(value=1.0)
+        indicator = cp.transforms.indicator([p * np.eye(2) >> 0])
+        problem = cp.Problem(cp.Minimize(cp.square(x)), [indicator <= 0])
+
+        options = {"ignore_dpp": True, "canon_backend": s.DIFFENGINE_CANON_BACKEND}
+        self.assertAlmostEqual(problem.solve(**options), 0.0, places=4)
+        self.assertEqual(problem.status, cp.OPTIMAL)
+        p.value = -1.0
+        problem.solve(**options)
+        self.assertEqual(problem.status, cp.INFEASIBLE)
+
+    def test_satisfied_indicator_psd_with_highs(self) -> None:
+        """Solve an integer LP with a satisfied parameter-only or constant PSD indicator.
+
+        SciPy substitutes parameters before canonicalization. Both backends can
+        use HiGHS when the indicator is already constant. The optimum is 1.
+        """
+        for p, backend in (
+            (cp.Parameter(value=1.0), cp.SCIPY_CANON_BACKEND),
+            (cp.Constant(1.0), cp.SCIPY_CANON_BACKEND),
+            (cp.Constant(1.0), s.DIFFENGINE_CANON_BACKEND),
+        ):
+            with self.subTest(p=p, backend=backend):
+                x = cp.Variable(integer=True)
+                ok = cp.transforms.indicator([p * np.eye(2) >> 0])
+                problem = cp.Problem(cp.Minimize(x), [x >= 1, ok <= 0])
+                self.assertAlmostEqual(
+                    problem.solve(solver=cp.HIGHS, ignore_dpp=True,
+                                  canon_backend=backend), 1.0)
+                self.assertEqual(problem.status, cp.OPTIMAL)
+
+    def test_symbolic_indicator_psd_rejects_highs(self) -> None:
+        """Reject HiGHS when a parameter-only PSD indicator stays symbolic.
+
+        DiffEngine keeps it symbolic under ignore_dpp, as does SciPy under DPP.
+        """
+        x = cp.Variable(integer=True)
+        p = cp.Parameter(value=1.0)
+        ok = cp.transforms.indicator([p * np.eye(2) >> 0])
+        problem = cp.Problem(cp.Minimize(x), [x >= 1, ok <= 0])
+        for backend, ignore_dpp in (
+            (s.DIFFENGINE_CANON_BACKEND, True),
+            (cp.SCIPY_CANON_BACKEND, False),
+        ):
+            with self.subTest(backend=backend, ignore_dpp=ignore_dpp):
+                with self.assertRaises(SolverError):
+                    problem.get_problem_data(cp.HIGHS, ignore_dpp=ignore_dpp,
+                                             canon_backend=backend)
 
     def test_solver_string_clarabel(self) -> None:
         """solver='CLARABEL', SOCP -> solves correctly."""
