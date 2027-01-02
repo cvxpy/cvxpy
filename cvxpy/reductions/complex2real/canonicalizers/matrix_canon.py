@@ -31,6 +31,7 @@ from cvxpy.atoms.affine.wraps import nsd_wrap, psd_wrap
 from cvxpy.constraints.exponential import OpRelEntrConeQuad
 from cvxpy.expressions.constants.constant import Constant
 from cvxpy.expressions.expression import Expression
+from cvxpy.reductions.complex2real.canonicalizers.aff_canon import check_real_parts_kept
 
 
 def _complete_complex_pair(real: Expression | None,
@@ -204,6 +205,10 @@ def quad_canon(expr,
             matrix = psd_wrap(matrix)
         elif expr.args[1].is_nsd():
             matrix = nsd_wrap(matrix)
+
+    if matrix is None:
+        check_real_parts_kept(expr.args[1])
+        matrix, _ = _complete_complex_pair(None, imag_args[1])
 
     return expr.copy([vec, matrix]), None
 

@@ -17,7 +17,7 @@ limitations under the License.
 import numpy as np
 
 from cvxpy.atoms.affine.binary_operators import multiply
-from cvxpy.atoms.affine.wraps import skew_symmetric_wrap, symmetric_wrap
+from cvxpy.atoms.affine.wraps import nsd_wrap, psd_wrap, skew_symmetric_wrap, symmetric_wrap
 from cvxpy.expressions.constants import Constant
 
 
@@ -55,16 +55,33 @@ def imag_canon(expr, real_args, imag_args, real2imag):
         return imag_args[0], None
 
 
+def check_real_parts_kept(expr):
+    """Raise an error if constant_canon drops a nonzero real part of a constant in expr."""
+    for const in expr.constants():
+        if const.is_imag() and not Constant(const.value.real).is_zero():
+            raise ValueError(
+                "A positive or negative semidefinite matrix contains a constant whose small "
+                "nonzero real part would be dropped because the constant is treated as "
+                "imaginary. Evaluate the matrix before using it, for example by passing "
+                "P.value instead of P."
+            )
+
+
 def hermitian_wrap_canon(expr, real_args, imag_args, real2imag):
     if imag_args[0] is not None:
+        if isinstance(expr, (psd_wrap, nsd_wrap)):
+            check_real_parts_kept(expr)
         imag_arg = skew_symmetric_wrap(imag_args[0])
     else:
         # This is a weird code path to hit.
         imag_arg = None
-    if real_args[0] is not None:
-        real_arg = symmetric_wrap(real_args[0])
-    else:
+    if real_args[0] is None:
         real_arg = None
+    elif isinstance(expr, (psd_wrap, nsd_wrap)):
+        # The real part of a Hermitian matrix retains its semidefinite sign.
+        real_arg = expr.copy(real_args)
+    else:
+        real_arg = symmetric_wrap(real_args[0])
     return real_arg, imag_arg
 
 

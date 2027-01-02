@@ -21,6 +21,7 @@ import scipy.sparse as sp
 import cvxpy as cp
 import cvxpy.lin_ops.lin_utils as lu
 from cvxpy import Minimize, Problem
+from cvxpy.atoms.affine.wraps import nsd_wrap
 from cvxpy.expressions.constants import Constant, Parameter
 from cvxpy.expressions.variable import Variable
 from cvxpy.reductions.complex2real.canonicalizers.variable_canon import variable_canon
@@ -606,6 +607,128 @@ class TestComplex(BaseTest):
         problem = Problem(Minimize(x.T @ np.eye(2) @ x))
 
         assert not problem.is_dcp()
+
+    def test_complex_assume_psd(self) -> None:
+        """Solve for the complex weights to check that the imaginary part survives."""
+        P = np.array([[3, 1 + 1j], [1 - 1j, 2]])
+        x = cp.Variable(2, complex=True)
+        risk = cp.quad_form(x, P, assume_PSD=True)
+        problem = cp.Problem(cp.Minimize(risk), [cp.sum(x) == 1])
+        problem.solve(solver=cp.CLARABEL)
+        self.assertAlmostEqual(problem.value, 4 / 3)
+        np.testing.assert_allclose(x.value, np.array([1 - 1j, 2 + 1j]) / 3, atol=1e-6)
+
+    def test_semidefinite_wrap_real_part(self) -> None:
+        """For real weights, the reduced quadratic must retain the parameter's curvature."""
+        P = cp.Parameter((2, 2), hermitian=True)
+        x = cp.Variable(2)
+        for wrap, objective in [(cp.psd_wrap, cp.Minimize),
+                                (nsd_wrap, cp.Maximize)]:
+            with self.subTest(wrap=wrap):
+                problem = cp.Problem(objective(cp.quad_form(x, wrap(P))))
+                reduced, _ = Complex2Real().apply(problem)
+                self.assertTrue(reduced.is_dcp())
+
+            zero = 1j * cp.Constant(np.zeros((2, 2)))
+            x.value = [1, 2]
+            for v in (x, 1j * x):
+                with self.subTest(wrap=wrap, imag=v.is_imag()):
+                    problem = cp.Problem(objective(cp.quad_form(v, wrap(zero))))
+                    reduced, _ = Complex2Real().apply(problem)
+                    self.assertTrue(reduced.is_dcp())
+                    self.assertEqual(reduced.objective.value, 0)
+
+    def test_semidefinite_wrap_covariance(self) -> None:
+        """A complex covariance built from data must give the same result as its value.
+
+        The minimum-variance weights satisfy Pw = c1, so they have a closed form.
+        """
+        rng = np.random.default_rng(0)
+        data = cp.Constant(rng.normal(size=(6, 3)) + 1j * rng.normal(size=(6, 3)))
+        P = data.H @ data / 6
+        direction = np.linalg.solve(P.value, np.ones(3))
+        for matrix in (P, P.value):
+            w = cp.Variable(3, complex=True)
+            risk = cp.quad_form(w, matrix, assume_PSD=True)
+            problem = cp.Problem(cp.Minimize(risk), [cp.sum(w) == 1])
+            problem.solve(solver=cp.CLARABEL)
+            self.assertAlmostEqual(problem.value, 1 / direction.sum().real)
+            np.testing.assert_allclose(w.value, direction / direction.sum(), atol=1e-5)
+
+    def test_semidefinite_dropped_real_part(self) -> None:
+        """Refuse a semidefinite matrix if the reduction would drop part of a constant.
+
+        A constant whose real part is below the tolerance of is_imag() reduces to its
+        imaginary part. Scaling can make the lost part significant: P equals diag(1, 4)
+        but would reduce to zero. Evaluating P first keeps it.
+        """
+        C = cp.Constant(np.diag([1e-6 + 1j, 4e-6 + 1j]))
+        self.assertTrue(C.is_imag())
+        scale = cp.Parameter(nonneg=True, value=5e5)
+        x, t = cp.Variable(2), cp.Variable()
+        for P in (5e5 * (C + C.H), scale * (C + C.H)):
+            for v in (x, 1j * x, (1 + 1j) * x):
+                for objective in (cp.Minimize(cp.quad_form(v, cp.psd_wrap(P))),
+                                  cp.Maximize(cp.quad_form(v, nsd_wrap(-P)))):
+                    with self.subTest(objective=objective):
+                        problem = cp.Problem(objective)
+                        with self.assertRaisesRegex(ValueError, "nonzero real part"):
+                            Complex2Real().apply(problem)
+
+        P = cp.psd_wrap(5e5 * (C + C.H))
+        for matrix in (P, P.value):
+            cap = matrix << t * np.eye(2)
+            problem = cp.Problem(cp.Minimize(cp.quad_form(x, matrix) + t), [cp.sum(x) == 1, cap])
+            if matrix is P:
+                with self.assertRaisesRegex(ValueError, "nonzero real part"):
+                    problem.solve(solver=cp.CLARABEL)
+            else:
+                problem.solve(solver=cp.CLARABEL)
+                self.assertAlmostEqual(problem.value, 4.8, places=5)
+
+    def test_quad_form_dropped_real_part(self) -> None:
+        """Refuse the same loss when P is certified as PSD and so has no wrapper."""
+        x = cp.Variable(2)
+        tiny = cp.Constant(np.array([[9.99999e-6, 1e-5j], [-1e-5j, 9.99999e-6]]))
+        self.assertTrue(tiny.is_imag() and tiny.is_psd())
+        problem = cp.Problem(cp.Minimize(cp.quad_form(x, 1e5 * tiny)), [cp.sum(x) == 1])
+        with self.assertRaisesRegex(ValueError, "nonzero real part"):
+            problem.solve(solver=cp.CLARABEL)
+
+    def test_nearly_imaginary_constant(self) -> None:
+        """Outside a semidefinite matrix, a real part that is only roundoff is still ignored.
+
+        abs(c * x) is then piecewise linear, so LP solvers accept it, and c * (1j * x) is real.
+        """
+        x = cp.Variable()
+        c = np.exp(1j * np.pi / 2)
+        self.assertNotEqual(c.real, 0)
+        for expr in (cp.abs(c * x), -c * (1j * x)):
+            with self.subTest(expr=expr):
+                problem = cp.Problem(cp.Maximize(x), [expr <= 1])
+                problem.solve(solver=cp.SCIPY)
+                self.assertAlmostEqual(problem.value, 1)
+
+    def test_quad_form_shared_parameter(self) -> None:
+        """A parameter used in both P and a constraint keeps one value in both."""
+        H = cp.Parameter((2, 2), imag=True, hermitian=True,
+                         value=np.array([[0, 1j], [-1j, 0]]))
+        a = cp.imag(H[0, 1])
+        x = cp.Variable(2)
+        risk = cp.quad_form(x, a * np.eye(2), assume_PSD=True)
+        problem = cp.Problem(cp.Minimize(risk), [cp.sum(x) == a])
+        problem.solve(solver=cp.CLARABEL)
+        self.assertAlmostEqual(problem.value, 0.5)
+        np.testing.assert_allclose(x.value, [0.5, 0.5], atol=1e-6)
+
+    def test_partial_trace_psd_wrap(self) -> None:
+        """Tracing out I/2 recovers P, whose real quadratic has minimum 1."""
+        P = np.array([[2, 1j], [-1j, 2]])
+        reduced = cp.partial_trace(np.kron(np.eye(2) / 2, P), (2, 2))
+        x = cp.Variable(2)
+        problem = cp.Problem(cp.Minimize(cp.quad_form(x, reduced)), [cp.sum(x) == 1])
+        problem.solve(solver=cp.CLARABEL)
+        self.assertAlmostEqual(problem.value, 1)
 
     def test_quad_form(self) -> None:
         """Test quad_form atom.
