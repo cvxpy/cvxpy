@@ -32,12 +32,25 @@ import scipy.sparse as sp
 import scipy.stats as st
 
 import cvxpy as cp
+import cvxpy.settings as cvx_settings
 import cvxpy.tests.solver_test_helpers as sths
 from cvxpy.constraints import SOC
+from cvxpy.constraints.exponential import ExpCone
+from cvxpy.constraints.nonpos import NonNeg
+from cvxpy.constraints.power import PowCone3D
+from cvxpy.constraints.psd import SvecPSD
+from cvxpy.constraints.zero import Zero
 from cvxpy.problems.problem_form import ProblemForm
+from cvxpy.reductions.cone2cone.affine2direct import FREE, NONNEG, PSD
 from cvxpy.reductions.solvers.conic_solvers.conic_solver import ConicSolver
 from cvxpy.reductions.solvers.conic_solvers.cuopt_conif import CUOPT
 from cvxpy.reductions.solvers.conic_solvers.cvxopt_conif import compress_matrix
+from cvxpy.reductions.solvers.conic_solvers.mindopt_conif import (
+    MINDOPT,
+    _bar_data,
+    _matrix_to_svec,
+    _svec_to_coefficient_matrix,
+)
 from cvxpy.reductions.solvers.conic_solvers.scs_conif import SCS
 from cvxpy.reductions.solvers.defines import (
     INSTALLED_MI_SOLVERS,
@@ -56,6 +69,233 @@ from cvxpy.tests.solver_test_helpers import (
 )
 from cvxpy.transforms.partial_optimize import partial_optimize
 from cvxpy.utilities.versioning import Version
+
+
+def test_mindopt_psd_trace_coefficients():
+    """MindOpt's full-matrix trace coefficients round-trip CVXPY's scaled svec."""
+    matrix = np.array([[1.0, 2.0], [2.0, 3.0]])
+    svec = np.array([1.0, 2.0 * np.sqrt(2), 3.0])
+    np.testing.assert_allclose(_matrix_to_svec(matrix), svec)
+    np.testing.assert_allclose(
+        _svec_to_coefficient_matrix(svec, 2),
+        matrix,
+    )
+
+
+def test_mindopt_psd_bar_data():
+    """MindOpt's PSD rows preserve the Frobenius inner product coefficients."""
+    sqrt2 = np.sqrt(2)
+    A_psd = sp.csc_matrix([
+        [1.0, 2 * sqrt2, 3.0],
+        [0.0, -sqrt2, 0.0],
+    ])
+    c_psd = np.array([4.0, 5 * sqrt2, 6.0])
+
+    A_bar_data, c_bar_data = _bar_data(A_psd, c_psd, [2])
+
+    assert [row for row, _, _ in A_bar_data] == [0, 1]
+    np.testing.assert_allclose(
+        A_bar_data[0][2], np.array([[1.0, 2.0], [2.0, 3.0]])
+    )
+    np.testing.assert_allclose(
+        A_bar_data[1][2], np.array([[0.0, -1.0], [-1.0, 0.0]])
+    )
+    assert len(c_bar_data) == 1
+    np.testing.assert_allclose(
+        c_bar_data[0][1], np.array([[4.0, 5.0], [5.0, 6.0]])
+    )
+
+
+class _MockMindOptExpr:
+    def __init__(self):
+        self.terms = []
+
+    def addTerms(self, coefficients, variables):
+        self.terms.append((coefficients, variables))
+
+    def __eq__(self, rhs):
+        return ("eq", rhs)
+
+
+def _mock_mindopt(status, sol_count=1, optimize_side_effect=None):
+    """Create a mock MindOpt module and model with configurable solve results."""
+    model = mock.Mock()
+    model.Status = status
+    model.SolCount = sol_count
+    model.ObjVal = 12.5
+    model.SolverTime = 0.25
+    model.IPM_NumIters = 4
+    if optimize_side_effect is not None:
+        model.optimize.side_effect = optimize_side_effect
+
+    variables = mock.Mock()
+    variable_list = [object(), object()]
+    variables.tolist.return_value = variable_list
+    variables.getAttr.return_value = np.array([1.5, 2.5])
+    psd_variable = mock.Mock()
+    psd_variable.getAttr.return_value = np.array([[3.0, 2.0], [2.0, 4.0]])
+    constraint = mock.Mock()
+    constraint.getAttr.return_value = -0.75
+    model.addMVar.return_value = variables
+    model.addPsdVar.return_value = psd_variable
+    model.addConstr.return_value = constraint
+
+    lin_exprs = []
+    psd_exprs = []
+
+    def make_expr(exprs):
+        expr = _MockMindOptExpr()
+        exprs.append(expr)
+        return expr
+
+    mindoptpy = mock.Mock()
+    mindoptpy.Model.return_value = model
+    mindoptpy.LinExpr.side_effect = lambda: make_expr(lin_exprs)
+    mindoptpy.PsdExpr.side_effect = lambda: make_expr(psd_exprs)
+    mindoptpy.MDO.MAXIMIZE = object()
+    mindoptpy.MDO.Status.OPTIMAL = 1
+    mindoptpy.MDO.Status.SUB_OPTIMAL = 2
+    mindoptpy.MDO.Status.INFEASIBLE = 3
+    mindoptpy.MDO.Status.UNBOUNDED = 4
+    mindoptpy.MDO.Status.TIME_LIMIT = 5
+    mindoptpy.MDO.Attr.X = "X"
+    mindoptpy.MDO.Attr.PsdX = "PsdX"
+    mindoptpy.MDO.Attr.DualSoln = "DualSoln"
+    return mindoptpy, model, variables, psd_variable, constraint, lin_exprs, psd_exprs
+
+
+def _mindopt_solver_data():
+    return {
+        "K_dir": {FREE: 1, NONNEG: 1, PSD: [2]},
+        cvx_settings.A: sp.csr_array([[2.0, 3.0]]),
+        cvx_settings.B: np.array([4.0]),
+        cvx_settings.C: np.array([5.0, 6.0]),
+        "A_bar_data": [(0, 0, np.array([[1.0, 2.0], [2.0, 3.0]]))],
+        "c_bar_data": [(0, np.array([[4.0, 5.0], [5.0, 6.0]]))],
+    }
+
+
+def test_mindopt_mocked_solve_and_invert():
+    """Mocked MindOpt solves exercise model setup, solution extraction, and inversion."""
+    mindoptpy, model, variables, psd_variable, constraint, _, psd_exprs = (
+        _mock_mindopt(status=1)
+    )
+    opts = {"TimeLimit": 10}
+
+    with mock.patch.dict(sys.modules, {"mindoptpy": mindoptpy}):
+        result = MINDOPT().solve_via_data(
+            _mindopt_solver_data(), warm_start=False, verbose=True, solver_opts=opts
+        )
+        inverse_data = {
+            cvx_settings.OBJ_OFFSET: 2.0,
+            "x_id": 123,
+            "constr_map": {
+                Zero: [],
+                NonNeg: [],
+                SOC: [],
+                SvecPSD: [],
+                ExpCone: [],
+                PowCone3D: [],
+            },
+        }
+        solution = MINDOPT().invert(result, inverse_data)
+
+    assert model.setParam.call_args_list == [
+        mock.call("OutputFlag", 1),
+        mock.call("TimeLimit", 10),
+    ]
+    np.testing.assert_array_equal(
+        model.addMVar.call_args.kwargs["lb"], np.array([-np.inf, 0.0])
+    )
+    assert model.addMVar.call_args.args[0] == (2,)
+    model.addPsdVar.assert_called_once_with(dim=2, name="dual_psd_0")
+    assert model.addConstr.call_count == 1
+    assert model.addConstr.call_args.args[0] == ("eq", 4.0)
+    assert model.addConstr.call_args.kwargs["name"] == "eq_0"
+    np.testing.assert_array_equal(psd_exprs[0].terms[0][0], [2.0, 3.0])
+    assert psd_exprs[0].terms[0][1] == variables.tolist.return_value
+    np.testing.assert_array_equal(
+        psd_exprs[0].terms[1][0], [[1.0, 2.0], [2.0, 3.0]]
+    )
+    np.testing.assert_array_equal(psd_exprs[1].terms[0][0], [5.0, 6.0])
+    np.testing.assert_array_equal(
+        psd_exprs[1].terms[1][0], [[4.0, 5.0], [5.0, 6.0]]
+    )
+    assert model.setObjective.call_args.args[1] == mindoptpy.MDO.MAXIMIZE
+    model.optimize.assert_called_once()
+    model.dispose.assert_called_once()
+    variables.getAttr.assert_called_once_with(mindoptpy.MDO.Attr.X)
+    psd_variable.getAttr.assert_called_once_with(mindoptpy.MDO.Attr.PsdX)
+    constraint.getAttr.assert_called_once_with(mindoptpy.MDO.Attr.DualSoln)
+    assert len(psd_exprs) == 2
+
+    assert result[cvx_settings.STATUS] == cvx_settings.OPTIMAL
+    assert result[cvx_settings.VALUE] == 12.5
+    np.testing.assert_array_equal(result[cvx_settings.PRIMAL][FREE], [1.5])
+    np.testing.assert_array_equal(result[cvx_settings.PRIMAL][NONNEG], [2.5])
+    np.testing.assert_allclose(
+        result[cvx_settings.PRIMAL][PSD][0], [3.0, 2.0 * np.sqrt(2), 4.0]
+    )
+    np.testing.assert_array_equal(result[cvx_settings.EQ_DUAL], [-0.75])
+    assert result["attr"] == {
+        cvx_settings.SOLVE_TIME: 0.25,
+        cvx_settings.NUM_ITERS: 4,
+    }
+
+    assert solution.status == cvx_settings.OPTIMAL
+    assert solution.opt_val == 14.5
+    np.testing.assert_array_equal(solution.primal_vars[123], [-0.75])
+    assert solution.dual_vars == {}
+
+
+@pytest.mark.parametrize(
+    "solver_status,sol_count,expected_status",
+    [
+        (1, 1, cvx_settings.OPTIMAL),
+        (2, 1, cvx_settings.OPTIMAL_INACCURATE),
+        (3, 0, cvx_settings.INFEASIBLE),
+        (4, 0, cvx_settings.UNBOUNDED),
+        (5, 1, cvx_settings.USER_LIMIT),
+        (5, 0, cvx_settings.SOLVER_ERROR),
+        (99, 1, cvx_settings.SOLVER_ERROR),
+    ],
+)
+def test_mindopt_mocked_status_mapping(solver_status, sol_count, expected_status):
+    """MindOpt statuses map correctly with and without an available solution."""
+    mindoptpy, model, *_ = _mock_mindopt(solver_status, sol_count)
+    with mock.patch.dict(sys.modules, {"mindoptpy": mindoptpy}):
+        result = MINDOPT().solve_via_data(
+            _mindopt_solver_data(), warm_start=False, verbose=False, solver_opts={}
+        )
+
+    assert result[cvx_settings.STATUS] == expected_status
+    if expected_status in cvx_settings.SOLUTION_PRESENT:
+        assert result[cvx_settings.VALUE] == 12.5
+        assert result[cvx_settings.PRIMAL] is not None
+        assert result[cvx_settings.EQ_DUAL] is not None
+    else:
+        assert np.isnan(result[cvx_settings.VALUE])
+        assert result[cvx_settings.PRIMAL] is None
+        assert result[cvx_settings.EQ_DUAL] is None
+        assert result["attr"] == {}
+    model.dispose.assert_called_once()
+
+
+def test_mindopt_mocked_license_error_propagates_and_disposes_model():
+    """A license error is surfaced and the created MindOpt model is disposed."""
+    license_error = RuntimeError("MindOpt license is unavailable")
+    mindoptpy, model, *_ = _mock_mindopt(1, optimize_side_effect=license_error)
+
+    with mock.patch.dict(sys.modules, {"mindoptpy": mindoptpy}):
+        with pytest.raises(RuntimeError, match="license is unavailable"):
+            MINDOPT().solve_via_data(
+                _mindopt_solver_data(),
+                warm_start=False,
+                verbose=False,
+                solver_opts={},
+            )
+
+    model.dispose.assert_called_once()
 
 
 @unittest.skipUnless('ECOS' in INSTALLED_SOLVERS, 'ECOS is not installed.')
@@ -1655,6 +1895,16 @@ class TestSDPA(BaseTest):
 
     def test_sdpa_sdp_2(self) -> None:
         StandardTestSDPs.test_sdp_2(solver='SDPA')
+
+
+@unittest.skipUnless('MINDOPT' in INSTALLED_SOLVERS, 'MindOpt is not installed.')
+class TestMINDOPT(BaseTest):
+
+    def test_mindopt_lp_0(self) -> None:
+        StandardTestLPs.test_lp_0(solver='MINDOPT')
+
+    def test_mindopt_sdp_1(self) -> None:
+        StandardTestSDPs.test_sdp_1min(solver='MINDOPT')
 
 
 def fflush() -> None:

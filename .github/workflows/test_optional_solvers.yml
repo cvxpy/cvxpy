@@ -50,8 +50,10 @@ jobs:
       # run here don't use it, so skip the extra to avoid a from-source build.
       # COPT can crash after a Gurobi solve on AMD Linux (#3520).
       # test_installed_solvers calls both if they share an environment.
+      # MindOpt requires a separately obtained license, which is not available
+      # to this workflow; keep it out of the all-extras environment.
       - name: Install cvxpy dependencies and optional solvers
-        run: uv sync --all-extras --no-extra uno --no-extra copt --dev
+        run: uv sync --all-extras --no-extra uno --no-extra copt --no-extra mindopt --dev
       - name: Print installed solvers
         run: uv run python -c "import cvxpy; print(cvxpy.installed_solvers())"
       # KNITRO bundles LLVM libomp; CVXOPT bundles GNU libgomp via its

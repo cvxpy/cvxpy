@@ -31,6 +31,7 @@ from .glpk_mi_conif import GLPK_MI
 from .gurobi_conif import GUROBI
 from .highs_conif import HIGHS
 from .knitro_conif import KNITRO
+from .mindopt_conif import MINDOPT
 from .moreau_conif import MOREAU
 from .mosek_conif import MOSEK
 from .nag_conif import NAG

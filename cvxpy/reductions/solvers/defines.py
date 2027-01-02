@@ -34,6 +34,7 @@ from cvxpy.reductions.solvers.conic_solvers.glpk_mi_conif import GLPK_MI as GLPK
 from cvxpy.reductions.solvers.conic_solvers.gurobi_conif import GUROBI as GUROBI_con
 from cvxpy.reductions.solvers.conic_solvers.highs_conif import HIGHS as HIGHS_con
 from cvxpy.reductions.solvers.conic_solvers.knitro_conif import KNITRO as KNITRO_con
+from cvxpy.reductions.solvers.conic_solvers.mindopt_conif import MINDOPT as MINDOPT_con
 from cvxpy.reductions.solvers.conic_solvers.moreau_conif import MOREAU as MOREAU_con
 from cvxpy.reductions.solvers.conic_solvers.mosek_conif import MOSEK as MOSEK_con
 from cvxpy.reductions.solvers.conic_solvers.nag_conif import NAG as NAG_con
@@ -72,6 +73,7 @@ SOLVER_MAP_CONIC = {inst.name(): inst for inst in [
     MOSEK_con(), CLARABEL_con(), SCS_con(), ECOS_con(), MOREAU_con(),
     SDPA_con(), CPLEX_con(), GUROBI_con(), COPT_con(), GLPK_con(),
     NAG_con(), GLPK_MI_con(), CBC_con(), CVXOPT_con(), XPRESS_con(),
+    MINDOPT_con(),
     DIFFCP_con(), SCIP_con(), SCIPY_con(), HIGHS_con(), GLOP_con(),
     PDLP_con(), QOCO_con(), CUCLARABEL_con(), CUOPT_con(), ECOS_BB_con(),
     KNITRO_con(), COSMO_con(), PDCS_con(),
@@ -114,6 +116,7 @@ MI_SOCP_SOLVERS = [
 # Policy list (not derivable from solver attributes).
 COMMERCIAL_SOLVERS = [
     "MOSEK", "GUROBI", "CPLEX", "COPT", "XPRESS", "NAG", "KNITRO",
+    "MINDOPT",
 ]
 
 
