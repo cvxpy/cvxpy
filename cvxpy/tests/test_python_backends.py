@@ -3718,3 +3718,194 @@ class TestTransformedParameterReshape:
         assert val_scipy is not None
         assert val_coo is not None
         np.testing.assert_allclose(val_scipy, val_coo, rtol=1e-3, atol=1e-6)
+
+
+class TestCooBackendZeroCopyAndDiv:
+    """Tests for COO backend zero-copy CooTensor pass-through and deduplication."""
+
+    @staticmethod
+    def _assert_problem_data_matches_scipy(prob: cp.Problem) -> dict:
+        data_coo, _, _ = prob.get_problem_data(
+            cp.CLARABEL, canon_backend=cp.COO_CANON_BACKEND, enforce_dpp=True
+        )
+        data_scipy, _, _ = prob.get_problem_data(
+            cp.CLARABEL, canon_backend=cp.SCIPY_CANON_BACKEND, enforce_dpp=True
+        )
+        for key in ("A", "P"):
+            if key in data_coo or key in data_scipy:
+                diff = (data_coo[key].tocsc() - data_scipy[key].tocsc()).data
+                assert diff.size == 0 or float(np.max(np.abs(diff))) <= 1e-12
+        for key in ("b", "c"):
+            if key in data_coo or key in data_scipy:
+                np.testing.assert_allclose(data_coo[key], data_scipy[key], atol=1e-12)
+        return data_coo
+
+    @pytest.mark.parametrize(
+        "weight_fn",
+        [
+            pytest.param(lambda P: P, id="direct"),
+            pytest.param(lambda P: P + P, id="duplicate_sum"),
+            pytest.param(lambda P: P + 2.0, id="mixed_const_param"),
+            pytest.param(lambda P: P - P, id="cancelling_sum"),
+        ],
+    )
+    def test_parametric_mul_elem_variants(self, weight_fn):
+        """Exercise the zero-copy CooTensor path in _to_coo_tensor across direct,
+        duplicate-sum, mixed constant-parameter, and cancelling parameter inputs."""
+        rng = np.random.default_rng(0)
+        x = cp.Variable((5, 4))
+        P = cp.Parameter((5, 4), value=rng.standard_normal((5, 4)))
+        prob = cp.Problem(cp.Minimize(cp.sum_squares(cp.multiply(weight_fn(P), x))))
+        self._assert_problem_data_matches_scipy(prob)
+
+    @pytest.mark.parametrize("op", ["div", "mul_elem"])
+    @pytest.mark.parametrize(
+        "make_const,shape,expected_dense",
+        [
+            pytest.param(
+                lambda: sp.csc_array(([2.0, 3.0, 4.0], [0, 0, 1], [0, 3]), shape=(2, 1)),
+                (2, 1),
+                np.array([[5.0], [4.0]]),
+                id="csc_1d",
+            ),
+            pytest.param(
+                lambda: sp.csr_array(([2.0, 3.0, 4.0], [0, 0, 0], [0, 2, 3]), shape=(2, 1)),
+                (2, 1),
+                np.array([[5.0], [4.0]]),
+                id="csr_1d",
+            ),
+            pytest.param(
+                lambda: sp.csc_array(
+                    ([1.0, 2.0, 3.0, 4.0, -1.0, 5.0], [0, 0, 1, 0, 1, 1], [0, 3, 6]),
+                    shape=(2, 2),
+                ),
+                (2, 2),
+                np.array([[3.0, 4.0], [3.0, 4.0]]),
+                id="csc_2d_mixed_sign",
+            ),
+            pytest.param(
+                lambda: sp.csr_array(
+                    ([5.0, -2.0, 4.0, -6.0, 2.0, 3.0], [0, 0, 1, 0, 0, 1], [0, 3, 6]),
+                    shape=(2, 2),
+                ),
+                (2, 2),
+                np.array([[3.0, 4.0], [-4.0, 3.0]]),
+                id="csr_2d_mixed_sign",
+            ),
+            pytest.param(
+                lambda: cp.Constant(np.array([[2.0, -1.0], [3.0, 2.0]]))
+                + cp.Constant(np.array([[3.0, 5.0], [-1.0, 2.0]])),
+                (2, 2),
+                np.array([[5.0, 4.0], [2.0, 4.0]]),
+                id="cvxpy_constant_sum",
+            ),
+        ],
+    )
+    def test_duplicate_sparse_constant_ops(self, op, make_const, shape, expected_dense):
+        """Non-canonical sparse constants with duplicate entries must be summed
+        before both div (reciprocal) and mul_elem."""
+        x = cp.Variable(shape)
+        P = cp.Parameter(shape, value=np.ones(shape))
+        d = make_const()
+        if op == "div":
+            expr = cp.multiply(P, x) / d
+            expected_c = (1.0 / expected_dense).flatten(order="F")
+        else:
+            expr = cp.multiply(d, cp.multiply(P, x))
+            expected_c = expected_dense.flatten(order="F")
+        prob = cp.Problem(cp.Minimize(cp.sum(expr)))
+        data_coo = self._assert_problem_data_matches_scipy(prob)
+        np.testing.assert_allclose(data_coo["c"][: expected_c.size], expected_c, atol=1e-12)
+
+    @pytest.mark.parametrize(
+        "divisor",
+        [
+            pytest.param(
+                sp.csc_array(([2.0, -2.0, 4.0], [0, 0, 1], [0, 3]), shape=(2, 1)),
+                id="cancelling_duplicates",
+            ),
+            pytest.param(
+                sp.csc_array(([2.0, 3.0], [0, 0], [0, 2]), shape=(2, 1)),
+                id="duplicates_masking_implicit_zero",
+            ),
+        ],
+    )
+    def test_div_zero_divisor_duplicates_raises(self, divisor):
+        """Zero divisors formed by cancelling duplicates or duplicates masking an
+        implicit zero must raise ValueError."""
+        x = cp.Variable((2, 1))
+        P = cp.Parameter((2, 1), value=np.ones((2, 1)))
+        prob = cp.Problem(cp.Minimize(cp.sum(cp.multiply(P, x) / divisor)))
+        with pytest.raises(ValueError, match="Division by zero"):
+            prob.get_problem_data(
+                cp.CLARABEL, canon_backend=cp.COO_CANON_BACKEND, enforce_dpp=True
+            )
+
+    def test_dpp_parameter_update_resolve(self):
+        """Updating a parameter value and re-solving via DPP must match SCIPY."""
+        d = sp.csc_array(
+            ([1.0, 2.0] + [1.0] * 11, [0, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3], [0, 5, 9, 13]),
+            shape=(4, 3),
+        )
+        target = np.arange(1.0, 13.0).reshape((4, 3))
+
+        x_coo_var = cp.Variable((4, 3))
+        P_coo = cp.Parameter((4, 3), value=np.full((4, 3), 2.0))
+        prob_coo = cp.Problem(
+            cp.Minimize(cp.sum_squares(cp.multiply(d, cp.multiply(P_coo, x_coo_var)) - target))
+        )
+
+        x_scipy_var = cp.Variable((4, 3))
+        P_scipy = cp.Parameter((4, 3), value=np.full((4, 3), 2.0))
+        prob_scipy = cp.Problem(
+            cp.Minimize(cp.sum_squares(cp.multiply(d, cp.multiply(P_scipy, x_scipy_var)) - target))
+        )
+
+        for val in (np.full((4, 3), 2.0), np.linspace(0.5, 3.5, 12).reshape((4, 3))):
+            P_coo.value = val
+            P_scipy.value = val
+            prob_coo.solve(
+                solver=cp.CLARABEL, canon_backend=cp.COO_CANON_BACKEND, enforce_dpp=True
+            )
+            prob_scipy.solve(
+                solver=cp.CLARABEL, canon_backend=cp.SCIPY_CANON_BACKEND, enforce_dpp=True
+            )
+            np.testing.assert_allclose(x_coo_var.value, x_scipy_var.value, rtol=1e-6, atol=1e-6)
+
+    def test_to_coo_tensor_zero_copy_and_dedup(self):
+        """_to_coo_tensor returns CooTensor zero-copy when param_size > 1 and
+        deduplicates entries when param_size == 1."""
+        backend = CooCanonBackend(
+            id_to_col={1: 0},
+            param_to_size={-1: 1, 10: 4},
+            param_to_col={-1: 4, 10: 0},
+            param_size_plus_one=5,
+            var_length=2,
+        )
+
+        # param_size > 1: zero-copy identity return
+        ct_param = CooTensor(
+            data=np.array([1.0, 2.0]),
+            row=np.array([0, 1]),
+            col=np.array([0, 0]),
+            param_idx=np.array([0, 2]),
+            m=2,
+            n=1,
+            param_size=4,
+        )
+        assert backend._to_coo_tensor(ct_param, param_id=10) is ct_param
+
+        # param_size == 1: deduplicates duplicate (row, col) entries
+        ct_const = CooTensor(
+            data=np.array([2.0, 3.0, 4.0]),
+            row=np.array([0, 0, 1]),
+            col=np.array([0, 0, 0]),
+            param_idx=np.array([0, 0, 0]),
+            m=2,
+            n=1,
+            param_size=1,
+        )
+        dedup = backend._to_coo_tensor(ct_const)
+        assert dedup is not ct_const
+        assert dedup.nnz == 2
+        np.testing.assert_allclose(dedup.data, [5.0, 4.0], atol=1e-12)

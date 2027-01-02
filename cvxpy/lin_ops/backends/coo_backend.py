@@ -2137,6 +2137,9 @@ class CooCanonBackend(PythonCanonBackend):
         if isinstance(matrix, dict):
             raise ValueError("Expected single matrix, got dict")
 
+        if isinstance(matrix, CooTensor) and matrix.param_size > 1:
+            return matrix
+
         if isinstance(matrix, np.ndarray):
             # Dense array: extract nonzeros directly
             data_2d = np.atleast_2d(matrix)
