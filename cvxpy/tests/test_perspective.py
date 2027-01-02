@@ -522,3 +522,46 @@ def test_s_eq_0():
 
     assert np.isclose(x.value, -1)
     assert np.isclose(s.value, 0)
+
+
+@pytest.mark.parametrize("kind", ["integer", "boolean"])
+@pytest.mark.parametrize("indexed", [False, True], ids=["scalar", "indexed_vector"])
+def test_perspective_discrete_input(kind, indexed):
+    """Check 4*abs(1/4 - 1) for a scalar or the first entry of a discrete vector.
+
+    A (1, 1) scale must not turn x[0] into a row containing both entries.
+    """
+    if indexed:
+        x = cp.Variable(2, **{kind: True})
+        s = cp.Variable((1, 1), nonneg=True)
+        loss = cp.perspective(cp.norm1(x[0] - 1), s)
+        constraints = [s == 4, x == [1, 0]]
+        expected_x = [1, 0]
+    else:
+        x = cp.Variable(**{kind: True})
+        s = cp.Variable(nonneg=True)
+        loss = cp.perspective(cp.abs(x - 1), s)
+        constraints = [x >= 0, x <= 1, s == 4]
+        expected_x = 1
+
+    problem = cp.Problem(cp.Minimize(loss), constraints)
+    assert problem.solve(solver=cp.SCIPY) == pytest.approx(3)
+    assert problem.status == cp.OPTIMAL
+    assert (loss <= 3).violation() == pytest.approx(0)
+    np.testing.assert_allclose(x.value, expected_x)
+    assert s.value.item() == pytest.approx(4)
+    with pytest.raises(ValueError):
+        x.value = np.full(x.shape, 0.25)
+
+
+def test_perspective_restores_values_on_error():
+    """Scaling a bounded variable out of range must still raise and restore earlier inputs."""
+    y = cp.Variable(value=2.0)
+    x = cp.Variable(bounds=[1, 20], value=1.0)
+    s = cp.Variable(nonneg=True, value=4.0)
+    loss = cp.perspective(cp.abs(y + x - 1), s)
+
+    with pytest.raises(ValueError, match="in bounds"):
+        _ = loss.value
+    assert y.value == 2.0
+    assert x.value == 1.0
