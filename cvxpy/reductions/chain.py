@@ -80,7 +80,7 @@ class Chain(Reduction):
         problem : Problem
             The problem to which the chain will be applied.
         verbose : bool, optional
-            Whehter to print verbose output.
+            Whether to print verbose output.
 
         Returns
         -------

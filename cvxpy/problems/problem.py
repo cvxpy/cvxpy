@@ -1389,7 +1389,7 @@ class Problem(u.Canonical):
         """Updates the problem state given a Solution.
 
         Updates problem.status, problem.value and value of primal and dual
-        variables. If solution.status is in cvxpy.settins.ERROR, this method
+        variables. If solution.status is in cvxpy.settings.ERROR, this method
         is a no-op.
 
         Arguments
