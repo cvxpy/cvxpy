@@ -117,12 +117,7 @@ class psd_wrap(Wrap):
     """
 
     def validate_arguments(self) -> None:
-        arg = self.args[0]
-        ndim_test = len(arg.shape) == 2
-        if not ndim_test:
-            raise ValueError("The input must be a square matrix.")
-        elif arg.shape[0] != arg.shape[1]:
-            raise ValueError("The input must be a square matrix.")
+        validate_square_stack(self.args[0])
 
     def is_psd(self) -> bool:
         return True
@@ -143,12 +138,7 @@ class nsd_wrap(Wrap):
     """
 
     def validate_arguments(self) -> None:
-        arg = self.args[0]
-        ndim_test = len(arg.shape) == 2
-        if not ndim_test:
-            raise ValueError("The input must be a square matrix.")
-        elif arg.shape[0] != arg.shape[1]:
-            raise ValueError("The input must be a square matrix.")
+        validate_square_stack(self.args[0])
 
     def is_psd(self) -> bool:
         return False
@@ -169,7 +159,9 @@ class symmetric_wrap(Wrap):
     """
 
     def validate_arguments(self) -> None:
-        validate_real_square(self.args[0])
+        validate_square_stack(self.args[0])
+        if not self.args[0].is_real():
+            raise ValueError("The input must be a real matrix.")
 
     def is_symmetric(self) -> bool:
         return True
@@ -206,6 +198,12 @@ class skew_symmetric_wrap(Wrap):
 
     def is_skew_symmetric(self) -> bool:
         return True
+
+
+def validate_square_stack(arg):
+    """Check that the argument is a square matrix or a stack of them."""
+    if len(arg.shape) < 2 or arg.shape[-2] != arg.shape[-1]:
+        raise ValueError("The input must be a square matrix.")
 
 
 def validate_real_square(arg):

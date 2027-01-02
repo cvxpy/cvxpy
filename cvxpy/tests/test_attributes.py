@@ -598,3 +598,67 @@ class TestParameterDimReducingAttributes:
         assert prob.status == cp.OPTIMAL
         np.testing.assert_allclose(x.value, S.value, atol=1e-5)
 
+
+class TestBatchedMatrixAttributes:
+    """Symmetric, PSD and NSD leaves that hold a stack of matrices."""
+
+    # Distinct matrices, with different entries above the diagonal, so that a
+    # wrong batch or matrix axis changes the result. Both are positive definite.
+    STACK = np.array([
+        [[4.0, 1.0, 0.5], [1.0, 5.0, 2.0], [0.5, 2.0, 6.0]],
+        [[7.0, -1.0, 0.0], [-1.0, 8.0, 3.0], [0.0, 3.0, 9.0]],
+    ])
+
+    @pytest.mark.parametrize("leaf", [cp.Variable, cp.Parameter])
+    @pytest.mark.parametrize("attribute, sign", [("PSD", 1), ("NSD", -1)])
+    def test_semidefinite_value(self, leaf, attribute, sign):
+        """Assign a stack of matrices to a PSD or NSD leaf.
+
+        A stack of definite matrices is stored unchanged. Flipping the sign of
+        the second matrix alone must be rejected, so each matrix is checked.
+        """
+        x = leaf((2, 3, 3), **{attribute: True})
+        x.value = sign * self.STACK
+        np.testing.assert_array_equal(x.value, sign * self.STACK)
+
+        invalid = sign * self.STACK * np.array([1, -1])[:, None, None]
+        with pytest.raises(ValueError, match="semidefinite"):
+            x.value = invalid
+
+    @pytest.mark.parametrize("shape", [(2, 3, 3), (1, 2, 3, 3)])
+    @pytest.mark.parametrize(
+        "attribute, sign", [("symmetric", 1), ("PSD", 1), ("NSD", -1)]
+    )
+    def test_parameter_in_problem(self, attribute, sign, shape):
+        """Compile an equality that fixes a variable to a batched parameter.
+
+        The parameter value must satisfy the compiled equality. The second
+        value reuses the compiled problem and reverses the batch, so it checks
+        the parameter update.
+        """
+        P = cp.Parameter(shape, **{attribute: True})
+        x = cp.Variable(shape)
+        problem = cp.Problem(cp.Minimize(0), [x == P])
+        for value in (sign * self.STACK, sign * self.STACK[::-1]):
+            P.value = value.reshape(shape)
+            data, _, _ = problem.get_problem_data(cp.CLARABEL)
+            np.testing.assert_allclose(
+                data["A"] @ P.value.ravel(order="F"), data["b"]
+            )
+
+    @pytest.mark.parametrize("attribute", ["symmetric", "PSD", "NSD"])
+    def test_reduced_parameter_keeps_attribute(self, attribute):
+        """Reduce a problem that contains a batched parameter.
+
+        The reduction replaces the parameter by an expression in its upper
+        triangles. That expression must have the value of the parameter, and
+        its matrices must still be known to be semidefinite.
+        """
+        sign = -1 if attribute == "NSD" else 1
+        P = cp.Parameter((2, 3, 3), **{attribute: True})
+        P.value = sign * self.STACK
+        problem = cp.Problem(cp.Minimize(0), [cp.Variable((2, 3, 3)) == P])
+        reduced = CvxAttr2Constr(problem).reduce().constraints[0].args[1]
+        np.testing.assert_array_equal(reduced.value, P.value)
+        assert reduced[1].is_psd() == (attribute == "PSD")
+        assert reduced[1].is_nsd() == (attribute == "NSD")

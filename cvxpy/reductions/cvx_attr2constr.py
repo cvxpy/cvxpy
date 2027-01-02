@@ -19,7 +19,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from cvxpy.atoms import diag, reshape
-from cvxpy.atoms.affine.upper_tri import batched_upper_tri_to_full, upper_tri_to_full
+from cvxpy.atoms.affine.upper_tri import batched_upper_tri_to_full
 from cvxpy.atoms.affine.wraps import nsd_wrap, psd_wrap, symmetric_wrap
 from cvxpy.expressions import cvxtypes
 from cvxpy.expressions.constants import Constant
@@ -149,8 +149,10 @@ def lower_value(variable, value=None) -> np.ndarray:
 def build_dim_reduced_expression(leaf, reduced_leaf):
     """Build Expression that reconstructs full shape from a reduced-size leaf."""
     if attributes_present([leaf], SYMMETRIC_ATTRIBUTES):
-        n = leaf.shape[0]
-        expr = reshape(Constant(upper_tri_to_full(n)) @ reduced_leaf, (n, n), order='F')
+        n = leaf.shape[-1]
+        batch_size = int(np.prod(leaf.shape[:-2]))
+        fill_coeff = Constant(batched_upper_tri_to_full(batch_size, n))
+        expr = reshape(fill_coeff @ reduced_leaf, leaf.shape, order='F')
         if leaf.attributes['PSD']:
             return psd_wrap(expr)
         elif leaf.attributes['NSD']:
