@@ -26,6 +26,24 @@ from cvxpy.cvxcore.python import canonInterface
 from cvxpy.expressions.constants import Constant
 
 
+def postfix_operand_str(expr, use_labels: bool = False) -> str:
+    """Return the string for an expression that is indexed or transposed.
+
+    Indexing and ``.T`` bind more tightly than operators, so an operand
+    printed with an operator needs parentheses: ``(x + y)[0]``, not ``x + y[0]``.
+    """
+    from cvxpy.atoms.affine.add_expr import AddExpression
+    from cvxpy.atoms.affine.binary_operators import BinaryOperator
+    from cvxpy.atoms.affine.unary_operators import UnaryOperator
+    from cvxpy.atoms.elementwise.logic import LogicExpression
+
+    if use_labels and expr._label is not None:
+        return expr._label
+    text = expr.format_labeled() if use_labels else expr.name()
+    operators = (AddExpression, BinaryOperator, UnaryOperator, LogicExpression)
+    return f"({text})" if isinstance(expr, operators) else text
+
+
 class AffAtom(Atom):
     """Abstract base class for affine atoms.
 

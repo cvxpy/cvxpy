@@ -19,7 +19,7 @@ import scipy.sparse as sp
 
 import cvxpy.lin_ops.lin_op as lo
 import cvxpy.lin_ops.lin_utils as lu
-from cvxpy.atoms.affine.affine_atom import AffAtom
+from cvxpy.atoms.affine.affine_atom import AffAtom, postfix_operand_str
 from cvxpy.atoms.affine.reshape import reshape
 from cvxpy.atoms.affine.vec import vec
 from cvxpy.constraints.constraint import Constraint
@@ -98,14 +98,14 @@ class index(AffAtom):
     def name(self):
         """String representation of the index expression."""
         inner_str = "[%s" + ", %s"*(len(self.key)-1) + "]"
-        return self.args[0].name() + inner_str % ku.to_str(self.key)
+        return postfix_operand_str(self.args[0]) + inner_str % ku.to_str(self.key)
 
     def format_labeled(self):
         """Labeled representation of the index expression."""
         if self._label is not None:
             return self._label
         inner_str = "[%s" + ", %s"*(len(self.key)-1) + "]"
-        return self.args[0].format_labeled() + inner_str % ku.to_str(self.key)
+        return postfix_operand_str(self.args[0], use_labels=True) + inner_str % ku.to_str(self.key)
 
     def numeric(self, values):
         """Returns the index/slice into the given value."""
@@ -182,13 +182,13 @@ class special_index(AffAtom):
     def name(self) -> str:
         """String representation of the special index expression."""
         key_str = ku.special_key_to_str(self.key)
-        return f"{self.args[0].name()}[{key_str}]"
+        return f"{postfix_operand_str(self.args[0])}[{key_str}]"
 
     def format_labeled(self) -> str:
         if self._label is not None:
             return self._label
         key_str = ku.special_key_to_str(self.key)
-        return f"{self.args[0].format_labeled()}[{key_str}]"
+        return f"{postfix_operand_str(self.args[0], use_labels=True)}[{key_str}]"
 
     def numeric(self, values):
         """Returns the index/slice into the given value.

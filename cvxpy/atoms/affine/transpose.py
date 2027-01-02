@@ -19,7 +19,7 @@ from numpy.lib.array_utils import normalize_axis_tuple
 
 import cvxpy.lin_ops.lin_op as lo
 import cvxpy.lin_ops.lin_utils as lu
-from cvxpy.atoms.affine.affine_atom import AffAtom
+from cvxpy.atoms.affine.affine_atom import AffAtom, postfix_operand_str
 from cvxpy.constraints.constraint import Constraint
 from cvxpy.expressions.expression import Expression
 from cvxpy.utilities import bounds as bounds_utils
@@ -38,7 +38,7 @@ class transpose(AffAtom):
     # The string representation of the atom.
     def name(self) -> str:
         if self.axes is None:
-            return f"{self.args[0]}.T"
+            return f"{postfix_operand_str(self.args[0])}.T"
         else:
             return f"transpose({self.args[0]}, axes={self.axes})"
 
@@ -46,7 +46,7 @@ class transpose(AffAtom):
         if self._label is not None:
             return self._label
         if self.axes is None:
-            return f"{self.args[0].format_labeled()}.T"
+            return f"{postfix_operand_str(self.args[0], use_labels=True)}.T"
         else:
             return f"transpose({self.args[0].format_labeled()}, axes={self.axes})"
 
