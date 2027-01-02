@@ -132,8 +132,10 @@ int get_total_constraint_length(std::vector<LinOp *> &constraints,
 // as a vector with entries equal to the parameter size.
 ProblemData init_data_tensor(std::map<int, int> param_to_size) {
   ProblemData output;
-  // Get CONSTANT_ID.
-  output.init_id(CONSTANT_ID, 1);
+  // Ensure CONSTANT_ID is initialized even if omitted from param_to_size.
+  if (param_to_size.count(CONSTANT_ID) == 0) {
+    output.init_id(CONSTANT_ID, 1);
+  }
   typedef std::map<int, int>::iterator it_type;
   for (it_type it = param_to_size.begin(); it != param_to_size.end(); ++it) {
     int param_id = it->first;

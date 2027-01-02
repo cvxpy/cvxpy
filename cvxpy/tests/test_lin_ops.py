@@ -15,6 +15,7 @@ limitations under the License.
 """
 
 import numpy as np
+import pytest
 import scipy.sparse as sp
 
 import cvxpy as cp
@@ -150,3 +151,102 @@ class test_lin_ops(BaseTest):
         self.assertEqual(lu.vstack([x, y], (4, 2)).type, lu.lo.VSTACK)
         self.assertEqual(lu.concatenate([x, y], (4, 2), axis=0).type, lu.lo.CONCATENATE)
         self.assertEqual(lu.mul_expr(p_op, x, (2, 2)).type, lu.lo.MUL)
+
+
+class TestCvxcoreAssertions:
+    """Regression tests for cvxcore C++ invariants and assertion-enabled builds (#1690)."""
+
+    def test_linop_default_data_fields_initialized(self) -> None:
+        """Construct a C++ LinOp without setting linOp_data or data_ndim.
+
+        Verify that both fields are deterministically initialized (nullptr and 0)
+        so get_const_coeffs's assertion and any reader never observe uninitialized memory.
+        """
+        cvxcore = pytest.importorskip("cvxpy.cvxcore.python.cvxcore")
+        shape = cvxcore.IntVector()
+        shape.push_back(1)
+        shape.push_back(1)
+        lin = cvxcore.LinOp(cvxcore.SCALAR_CONST, shape, cvxcore.ConstLinOpVector())
+        assert lin.get_linOp_data() is None
+        assert lin.get_data_ndim() == 0
+
+    @pytest.mark.parametrize(
+        "include_constant_id",
+        [True, False],
+        ids=["with_constant_id", "without_constant_id"],
+    )
+    def test_build_matrix_handles_constant_id_in_param_to_size(
+        self, include_constant_id: bool
+    ) -> None:
+        """Invoke cvxcore.build_matrix with CONSTANT_ID present or absent in param_to_size.
+
+        Build a single constant constraint (value 3.5) and verify that init_data_tensor
+        does not double-initialize CONSTANT_ID and extracts the expected constant entry.
+        """
+        cvxcore = pytest.importorskip("cvxpy.cvxcore.python.cvxcore")
+        shape = cvxcore.IntVector()
+        shape.push_back(1)
+        shape.push_back(1)
+        const_lin = cvxcore.LinOp(cvxcore.SCALAR_CONST, shape, cvxcore.ConstLinOpVector())
+        const_lin.set_dense_data(np.asfortranarray([[3.5]]))
+        const_lin.set_data_ndim(0)
+
+        lin_vec = cvxcore.ConstLinOpVector()
+        lin_vec.push_back(const_lin)
+        id_to_col = cvxcore.IntIntMap()
+        param_to_size = cvxcore.IntIntMap()
+        if include_constant_id:
+            param_to_size[cvxcore.CONSTANT_ID] = 1
+
+        prob_data = cvxcore.build_matrix(lin_vec, 0, id_to_col, param_to_size, 1)
+        prob_data.param_id = cvxcore.CONSTANT_ID
+        prob_data.vec_idx = 0
+        length = prob_data.getLen()
+        assert length == 1
+        np.testing.assert_allclose(prob_data.getV(length), [3.5])
+        np.testing.assert_array_equal(prob_data.getI(length), [0])
+        np.testing.assert_array_equal(prob_data.getJ(length), [0])
+
+    @pytest.mark.parametrize(
+        ("expr_fn", "expected_fn"),
+        [
+            (lambda X: cp.diag(X)[0], lambda A: np.array([np.diag(A)[0]])),
+            (lambda X: cp.diag(X)[1:3], lambda A: np.diag(A)[1:3]),
+            (lambda X: cp.upper_tri(X)[0], lambda A: np.array([A[0, 1]])),
+            (
+                lambda X: cp.upper_tri(X)[1:3],
+                lambda A: A[np.triu_indices(A.shape[0], k=1)][1:3],
+            ),
+        ],
+        ids=["diag_scalar", "diag_slice", "upper_tri_scalar", "upper_tri_slice"],
+    )
+    def test_cpp_backend_indexes_trailing_singleton_linops(
+        self, expr_fn, expected_fn
+    ) -> None:
+        """Compile 1D indexing on diag and upper_tri using the C++ canonicalization backend.
+
+        diag_mat and upper_tri produce LinOps with a trailing singleton dimension (n, 1)
+        while the 1D expression supplies a single slice. Verify that CPP canonicalization
+        succeeds (including under assertion-enabled builds) and matches the expected entries.
+        """
+        pytest.importorskip("cvxpy.cvxcore.python.cvxcore")
+        probe = np.arange(1.0, 10.0).reshape((3, 3), order="F")
+        X = cp.Variable((3, 3))
+        expr = expr_fn(X)
+        problem = cp.Problem(cp.Minimize(0), [expr == 0])
+
+        cpp_data, _, _ = problem.get_problem_data(
+            cp.CLARABEL, canon_backend=cp.CPP_CANON_BACKEND
+        )
+        scipy_data, _, _ = problem.get_problem_data(
+            cp.CLARABEL, canon_backend=cp.SCIPY_CANON_BACKEND
+        )
+
+        expected = expected_fn(probe)
+        np.testing.assert_allclose(
+            cpp_data["A"] @ probe.ravel(order="F") - cpp_data["b"], expected
+        )
+        np.testing.assert_allclose(
+            cpp_data["A"].toarray(), scipy_data["A"].toarray()
+        )
+        np.testing.assert_allclose(cpp_data["b"], scipy_data["b"])

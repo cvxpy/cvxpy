@@ -62,8 +62,8 @@ class LinOp {
 public:
   LinOp(OperatorType type, const std::vector<int> &shape,
         const std::vector<const LinOp *> &args)
-      : type_(type), shape_(shape), args_(args), sparse_(false),
-        data_has_been_set_(false) {}
+      : type_(type), shape_(shape), args_(args), linOp_data_(nullptr),
+        data_ndim_(0), sparse_(false), data_has_been_set_(false) {}
 
   OperatorType get_type() const { return type_; }
   bool is_constant() const {
