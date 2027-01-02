@@ -129,7 +129,8 @@ class AxisAtom(Atom):
         Returns:
             A list of SciPy CSC sparse matrices or None.
         """
-        if self.axis is None or self.args[0].ndim < 2:
+        # An empty axis tuple leaves every vector entry independent.
+        if self.axis is None or (self.args[0].ndim < 2 and self.axis != ()):
             value = np.reshape(values[0].T, (self.args[0].size, 1))
             D = self._column_grad(value)
             if D is not None:
@@ -167,9 +168,13 @@ class AxisAtom(Atom):
             )  # shape: (len(keep), output_size)
 
         # All reduce-axis multi-indices
-        reduce_multis = np.array(
-            np.unravel_index(np.arange(reduce_size), reduce_dims)
-        ).T  # shape: (reduce_size, len(axes))
+        if not axes:
+            # Each output has one input and no reduced coordinates.
+            reduce_multis = np.zeros((1, 0), dtype=int)
+        else:
+            reduce_multis = np.array(
+                np.unravel_index(np.arange(reduce_size), reduce_dims)
+            ).T  # shape: (reduce_size, len(axes))
 
         all_rows = []
         all_cols = []
