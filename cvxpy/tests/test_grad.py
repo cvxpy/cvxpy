@@ -905,6 +905,16 @@ class TestSpecialCases:
         expected = np.array([[0.5, 0.0], [0.5, 0.0], [0.0, p0[0]], [0.0, p0[1]]])
         np.testing.assert_allclose(grad, expected)
 
+    @pytest.mark.parametrize("value, expected", [
+        ([2.0, 0.0, -3.0], [0.0, -6.0, 0.0]),
+        ([2.0, 0.0, 0.0], [0.0, 0.0, 0.0]),
+    ])
+    def test_prod_grad_at_zero(self, value, expected):
+        """With one or more zeros, each partial derivative is the product of the other entries."""
+        x = cp.Variable(3)
+        x.value = value
+        np.testing.assert_array_equal(cp.prod(x).grad[x].toarray().ravel(), expected)
+
     def test_linearize(self):
         """Test linearize method."""
         x = cp.Variable(2)
