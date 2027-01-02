@@ -470,7 +470,7 @@ def diag_mat(operator, k: int = 0):
     LinOp
        LinOp representing the matrix diagonal.
     """
-    shape = (operator.shape[0] - abs(k), 1)
+    shape = (operator.shape[0] - abs(k),)
     return lo.LinOp(lo.DIAG_MAT, shape, [operator], k)
 
 
