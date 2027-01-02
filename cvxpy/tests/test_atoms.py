@@ -2335,6 +2335,49 @@ class TestAtoms(BaseTest):
         assert not expr.is_decr(0)
         assert expr.is_log_log_convex()
 
+    def test_cumprod_sign(self) -> None:
+        assert cp.cumprod(cp.Variable(3, nonneg=True)).is_nonneg()
+
+        # The cumulative product of nonpositive entries alternates in sign,
+        # e.g. cumprod([-1, -2, -3]) == [-1, 2, -6].
+        x = cp.Variable(3, nonpos=True)
+        expr = cp.cumprod(x)
+        assert not expr.is_nonneg()
+        assert not expr.is_nonpos()
+        x.value = np.array([-1.0, -2.0, -3.0])
+        assert np.allclose(expr.value, [-1.0, 2.0, -6.0])
+
+        # A nonpositive sign would make this objective look concave.
+        p = cp.Parameter(2, nonpos=True)
+        y = cp.Variable(2)
+        prob = cp.Problem(cp.Maximize(cp.cumprod(p) @ cp.square(y)))
+        assert not prob.is_dcp()
+
+        # Along an axis of length one cumprod is the identity, so the
+        # argument's sign is kept.
+        p = cp.Parameter((1, 2), nonpos=True)
+        assert cp.cumprod(p, axis=0).is_nonpos()
+        assert not cp.cumprod(p, axis=1).is_nonpos()
+        y = cp.Variable((1, 2))
+        objective = cp.sum(cp.multiply(cp.cumprod(p, axis=0), cp.square(y)))
+        assert cp.Problem(cp.Maximize(objective)).is_dcp()
+        assert cp.cumprod(cp.Variable(1, nonpos=True)).is_nonpos()
+
+        # A tuple axis is not supported, matching numpy, which raises.
+        with pytest.raises(TypeError):
+            cp.cumprod(cp.Variable((3, 1), nonpos=True), axis=(0, 1)).is_nonpos()
+
+        # Along a length-3 axis the product alternates in sign, so the sign
+        # is unknown even for a nonpositive argument.
+        expr = cp.cumprod(cp.Variable((3, 1), nonpos=True), axis=0)
+        assert not expr.is_nonpos()
+        assert not expr.is_nonneg()
+
+        # axis=None flattens to size 3, so the sign is likewise unknown for a
+        # nonpositive argument, while a nonnegative argument stays nonnegative.
+        assert not cp.cumprod(cp.Variable((1, 3), nonpos=True), axis=None).is_nonpos()
+        assert cp.cumprod(cp.Variable((1, 3), nonneg=True), axis=None).is_nonneg()
+
     def test_kron_expr(self) -> None:
         """Test the kron atom.
         """
