@@ -14,16 +14,16 @@ See the License for the specific language governing permissions and
 limitations under the License.
 """
 
-from cvxpy.atoms.affine.promote import promote
 from cvxpy.constraints.exponential import ExpCone
 from cvxpy.expressions.variable import Variable
+from cvxpy.reductions.dcp2cone.canonicalizers.rel_entr_canon import expand_to_shape
 from cvxpy.utilities.solver_context import SolverInfo
 
 
 def kl_div_canon(expr, args, solver_context: SolverInfo | None = None):
     shape = expr.shape
-    x = promote(args[0], shape)
-    y = promote(args[1], shape)
+    x = expand_to_shape(args[0], shape)
+    y = expand_to_shape(args[1], shape)
     t = Variable(shape)
     constraints = [ExpCone(t, x, y)]
     obj = y - x - t
