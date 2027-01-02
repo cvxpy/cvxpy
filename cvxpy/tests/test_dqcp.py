@@ -850,3 +850,41 @@ class TestDqcp(base_test.BaseTest):
         problem.solve(solver=SOLVER, qcp=True, verbose=True)
         self.assertEqual(problem.status, s.OPTIMAL)
         self.assertAlmostEqual(problem.value, 0.0, places=3)
+
+    def test_zero_constant_inequality(self) -> None:
+        """Solve sign inequalities with literal and symbolic zero bounds on both sides."""
+        for zero in (0, -cp.Constant(0)):
+            with self.subTest(bound=type(zero).__name__):
+                x = cp.Variable(2)
+                problem = cp.Problem(
+                    cp.Minimize(0),
+                    [zero <= cp.sign(x[0]), cp.sign(x[1]) <= zero, x == [2.0, -2.0]],
+                )
+                problem.solve(qcp=True, solver=SOLVER)
+                self.assertEqual(problem.status, s.OPTIMAL)
+
+    def test_zero_nonconstant_inequality(self) -> None:
+        """Short-circuit non-constant zero expressions without dividing by zero."""
+        x = cp.Variable()
+        problem = cp.Problem(
+            cp.Minimize(0),
+            [0 * cp.sign(x) <= 0, 0 <= 0 * cp.sign(x), 0 * cp.ceil(x) <= 0, x == 2.0],
+        )
+        problem.solve(qcp=True, solver=SOLVER)
+        self.assertEqual(problem.status, s.OPTIMAL)
+        self.assertAlmostEqual(x.value, 2.0)
+
+    @pytest.mark.skipif(cp.HIGHS not in cp.installed_solvers(), reason="HiGHS is not installed")
+    def test_dqcp_reuses_variable_from_previous_solve(self) -> None:
+        """HiGHS leaves x at zero. The second problem can still find a positive x."""
+        x = cp.Variable(nonneg=True)
+        first = cp.Problem(cp.Minimize(x))
+        first.solve(solver=cp.HIGHS)
+        self.assertEqual(first.status, s.OPTIMAL)
+        self.assertEqual(x.value, 0.0)
+
+        log_expr = cp.floor(-cp.log(x))
+        second = cp.Problem(cp.Minimize(0), [log_expr <= 5, x <= 1])
+        second.solve(qcp=True, solver=SOLVER)
+        self.assertEqual(second.status, s.OPTIMAL)
+        self.assertLessEqual(log_expr.value, 5)
