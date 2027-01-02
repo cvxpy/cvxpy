@@ -973,6 +973,40 @@ class TestAtoms(BaseTest):
         prob.solve(gp=True, solver=cp.CLARABEL)
         self.assertItemsAlmostEqual(Z.value, t.reshape(2, 2), places=3)
 
+    def test_concatenate_negative_axis(self) -> None:
+        """Concatenate two matrices along axis -1 and -2 and compare the shape and
+        the solution of an equality-constrained problem with np.concatenate. An axis
+        out of range must raise ValueError, and one that is not an int TypeError.
+        """
+        A = np.arange(6.0).reshape(2, 3)
+        B = 10 + A
+        X = Variable((2, 3))
+        Y = Variable((2, 3))
+        for axis in [-1, -2]:
+            target = np.concatenate([A, B], axis=axis)
+            expr = cp.concatenate([X, Y], axis=axis)
+            self.assertEqual(expr.shape, target.shape)
+            for backend in [cp.SCIPY_CANON_BACKEND, cp.COO_CANON_BACKEND]:
+                prob = Problem(Minimize(0), [expr == target])
+                prob.solve(solver=cp.CLARABEL, canon_backend=backend)
+                self.assertItemsAlmostEqual(X.value, A)
+                self.assertItemsAlmostEqual(Y.value, B)
+
+        with self.assertRaises(ValueError):
+            cp.concatenate([X, Y], axis=-3)
+        with self.assertRaisesRegex(TypeError, "axis must be an int or None"):
+            cp.concatenate([X, Y], axis=1.5)
+
+    def test_concatenate_iterables(self) -> None:
+        """Pass the arguments as a tuple and as a generator, and compare the value
+        with np.concatenate.
+        """
+        A = np.arange(6.0).reshape(2, 3)
+        B = 10 + A
+        target = np.concatenate([A, B], axis=1)
+        for args in [(A, B), (M for M in [A, B])]:
+            self.assertItemsAlmostEqual(cp.concatenate(args, axis=1).value, target)
+
     def test_reshape(self) -> None:
         """Test the reshape class.
         """

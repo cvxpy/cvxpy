@@ -26,8 +26,9 @@ from cvxpy.expressions.expression import Expression
 
 
 def concatenate(arg_list, axis: int | None = 0) -> Expression:
-    assert axis is None or (isinstance(axis, int) and axis >= 0)
-    return Concatenate(*(arg_list + [axis]))
+    if axis is not None and not isinstance(axis, int):
+        raise TypeError(f"axis must be an int or None; received {type(axis).__name__}")
+    return Concatenate(*arg_list, axis)
 
 
 class Concatenate(AffAtom):
