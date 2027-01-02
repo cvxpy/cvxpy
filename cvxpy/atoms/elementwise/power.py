@@ -300,6 +300,13 @@ class Power(Elementwise):
         """
         return (_is_const(self.p) and self.p.value == 0) or super(Power, self).is_constant()
 
+    def _is_full_domain(self, p) -> bool:
+        """Is x**p canonicalized as |x|**p on the whole real line?
+
+        The power cone canonicalization does this for every even exponent.
+        """
+        return p % 2 == 0
+
     def is_incr(self, idx) -> bool:
         """Is the composition non-decreasing in argument idx?
         """
@@ -312,7 +319,7 @@ class Power(Elementwise):
         if 0 <= p <= 1:
             return True
         elif p > 1:
-            if is_power2(p):
+            if self._is_full_domain(p):
                 return self.args[idx].is_nonneg()
             else:
                 return True
@@ -331,7 +338,7 @@ class Power(Elementwise):
         if p <= 0:
             return True
         elif p > 1:
-            if is_power2(p):
+            if self._is_full_domain(p):
                 return self.args[idx].is_nonpos()
             else:
                 return False
@@ -415,8 +422,10 @@ class Power(Elementwise):
         if p == 0:
             # All zeros.
             return [sp.csc_array((rows, cols), dtype='float64')]
-        # Outside domain: for non-power-of-2 exponents, domain is x >= 0
-        if not is_power2(p) and np.min(values[0]) <= 0:
+        # Outside domain: the domain is x >= 0 unless x**p is linear or is
+        # canonicalized as |x|**p on the whole real line.
+        full_domain = p == 1 or (p > 1 and self._is_full_domain(p))
+        if not full_domain and np.min(values[0]) <= 0:
             return [None]
 
         grad_vals = float(p)*np.power(values[0], float(p)-1)
@@ -495,3 +504,10 @@ class PowerApprox(Power):
         self.p_used = p_val
         self.w = w
         self.approx_error = float(abs(self.p_used - self.p.value))
+
+    def _is_full_domain(self, p) -> bool:
+        """Is x**p canonicalized as |x|**p on the whole real line?
+
+        The SOC canonicalization does this only for powers of two.
+        """
+        return is_power2(p)
