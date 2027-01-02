@@ -75,6 +75,9 @@ class FiniteSet(Constraint):
     def name(self) -> str:
         return "FiniteSet(%s, %s)" % (self.args[0], self.args[1])
 
+    def _format_labeled_name(self) -> str:
+        return "FiniteSet(%s, %s)" % (self.args[0].format_labeled(), self.args[1].format_labeled())
+
     def get_data(self):
         return [self._ineq_form, self.id]
 

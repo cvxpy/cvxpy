@@ -50,6 +50,9 @@ class Zero(Constraint):
     def name(self) -> str:
         return "%s == 0" % self.args[0]
 
+    def _format_labeled_name(self) -> str:
+        return "%s == 0" % self.args[0].format_labeled()
+
     def is_dcp(self, dpp: bool = False) -> bool:
         """A zero constraint is DCP if its argument is affine."""
         if dpp:
@@ -134,6 +137,9 @@ class Equality(Constraint):
 
     def name(self) -> str:
         return "%s == %s" % (self.args[0], self.args[1])
+
+    def _format_labeled_name(self) -> str:
+        return "%s == %s" % (self.args[0].format_labeled(), self.args[1].format_labeled())
 
     def is_dcp(self, dpp: bool = False) -> bool:
         """An equality constraint is DCP if its argument is affine."""

@@ -60,6 +60,9 @@ class PSD(Cone):
     def name(self) -> str:
         return "%s >> 0" % self.args[0]
 
+    def _format_labeled_name(self) -> str:
+        return "%s >> 0" % self.args[0].format_labeled()
+
     def is_dcp(self, dpp: bool = False) -> bool:
         """A PSD constraint is DCP if the constrained expression is affine.
         """
@@ -187,6 +190,9 @@ class SvecPSD(Cone):
 
     def name(self) -> str:
         return "svec_psd(%s, n=%d)" % (self.args[0], self._n)
+
+    def _format_labeled_name(self) -> str:
+        return "svec_psd(%s, n=%d)" % (self.args[0].format_labeled(), self._n)
 
     def is_dcp(self, dpp: bool = False) -> bool:
         if dpp:

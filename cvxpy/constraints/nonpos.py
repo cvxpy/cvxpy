@@ -60,6 +60,9 @@ class NonPos(Constraint):
     def name(self) -> str:
         return "%s <= 0" % self.args[0]
 
+    def _format_labeled_name(self) -> str:
+        return "%s <= 0" % self.args[0].format_labeled()
+
     def is_dcp(self, dpp: bool = False) -> bool:
         """A NonPos constraint is DCP if its argument is convex."""
         if dpp:
@@ -140,6 +143,9 @@ class NonNeg(Constraint):
 
     def name(self) -> str:
         return "%s >= 0" % self.args[0]
+
+    def _format_labeled_name(self) -> str:
+        return "%s >= 0" % self.args[0].format_labeled()
 
     def is_dcp(self, dpp: bool = False) -> bool:
         """A non-negative constraint is DCP if its argument is concave."""
@@ -229,6 +235,9 @@ class Inequality(Constraint):
 
     def name(self) -> str:
         return "%s <= %s" % (self.args[0], self.args[1])
+
+    def _format_labeled_name(self) -> str:
+        return "%s <= %s" % (self.args[0].format_labeled(), self.args[1].format_labeled())
 
     @property
     def shape(self):
