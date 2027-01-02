@@ -233,13 +233,18 @@ def _build_solving_chain(
 
     # --- DPP handling ---
     dpp_context = 'dcp' if not gp else 'dgp'
-    # For QP/conic-QP solvers, we can loosen the DPP rules for quad_form
-    # in the objective. These solvers accept quadratic objectives directly
-    # (P matrix), so the mapping from parameters to problem data (P, q) stays
-    # linear — the standard DPP requirement. Constraint quad_forms still go
-    # through the conic canonicalizer which bakes in numeric Cholesky factors,
-    # so parametric P in constraints is NOT DPP-safe for the QP path.
-    quad_form_dpp = 'qp' if solver_instance.supports_quad_obj() else None
+    use_quad = True if solver_opts is None else solver_opts.get('use_quad_obj', True)
+    # QP solvers always need quad_obj=True in the matrix stuffing step
+    # because their apply() expects the P matrix from ConeMatrixStuffing.
+    is_qp_solver = isinstance(solver_instance, QpSolver)
+    quad_obj = (use_quad and solver_instance.supports_quad_obj()
+                and (is_qp_solver or problem_form.has_quadratic_objective()))
+
+    # Only relax DPP for quad_form when the quadratic objective path is
+    # actually active. When use_quad_obj=False or the objective has no
+    # top-level quadratic term, quad_form goes through conic canonicalization,
+    # which bakes in numeric factors of P.value and is not DPP-safe.
+    quad_form_dpp = 'qp' if quad_obj else None
     is_dpp = problem.is_dpp(dpp_context, quad_form_dpp=quad_form_dpp)
 
     if canon_backend == DIFFENGINE_CANON_BACKEND and problem._max_ndim() > 2:
@@ -283,13 +288,6 @@ def _build_solving_chain(
             canon_backend = s.SCIPY_CANON_BACKEND
 
     # --- Canonicalization reductions (problem_form + solver_context) ---
-    use_quad = True if solver_opts is None else solver_opts.get('use_quad_obj', True)
-
-    # QP solvers always need quad_obj=True in the matrix stuffing step
-    # because their apply() expects the P matrix from ConeMatrixStuffing.
-    is_qp_solver = isinstance(solver_instance, QpSolver)
-    quad_obj = (use_quad and solver_instance.supports_quad_obj()
-                and (is_qp_solver or problem_form.has_quadratic_objective()))
     reductions.extend(_cone_matrix_stuffing_reductions(
         problem_form,
         solver_context,

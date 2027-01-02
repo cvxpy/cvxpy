@@ -27,6 +27,9 @@ from cvxpy.problems.objective import Minimize, Objective
 from cvxpy.reductions.canonicalization import Canonicalization
 from cvxpy.reductions.dcp2cone.canonicalizers import CANON_METHODS as cone_canon_methods
 from cvxpy.reductions.dcp2cone.canonicalizers.quad import QUAD_CANON_METHODS as quad_canon_methods
+from cvxpy.reductions.dcp2cone.canonicalizers.quad.quad_over_lin_canon import (
+    can_use_quad_over_lin,
+)
 from cvxpy.reductions.inverse_data import InverseData
 from cvxpy.reductions.subexpr_cache import (
     ExprKey,
@@ -229,10 +232,9 @@ class Dcp2Cone(Canonicalization):
             if isinstance(expr, Power) and not expr._quadratic_power():
                 return self.cone_canon_methods[type(expr)](expr, args,
                                                            solver_context=self.solver_context)
-            # quad_over_lin requires a constant denominator for the quad canon.
             # Check the canonicalized args (not expr.args) since children may
             # have been replaced with auxiliary variables.
-            elif type(expr) == quad_over_lin and not args[1].is_constant():
+            elif type(expr) == quad_over_lin and not can_use_quad_over_lin(args[1]):
                 return self.cone_canon_methods[type(expr)](expr, args,
                                                            solver_context=self.solver_context)
             else:

@@ -113,8 +113,8 @@ class TestProblemForm(BaseTest):
         fall through to cone canon (SOC) even though the denominator is
         constant and the quad canon is valid.
 
-        The fix checks only args[1].is_constant() (the canonicalized
-        denominator).  We verify that Dcp2Cone produces ExpCone (for exp)
+        The fix checks the canonicalized denominator, not the numerator.
+        We verify that Dcp2Cone produces ExpCone (for exp)
         but no SOC (quad_over_lin handled by QP path).
         """
         from cvxpy.reductions.dcp2cone.dcp2cone import Dcp2Cone
@@ -126,6 +126,52 @@ class TestProblemForm(BaseTest):
         constr_types = {type(c) for c in new_prob.constraints}
         self.assertIn(ExpCone, constr_types)
         self.assertNotIn(SOC, constr_types)
+
+    def test_quad_over_lin_nonpositive_denom_requires_soc(self) -> None:
+        """A second quadratic term or nonpositive parameter must not hide the domain cone."""
+        x = cp.Variable()
+        prob = cp.Problem(cp.Minimize(cp.square(x) + cp.quad_over_lin(x, 0)))
+        form = ProblemForm(prob)
+        self.assertIn(SOC, form.cones(quad_obj=True))
+        self.assertFalse(OsqpSolver().can_solve(form))
+
+        d_neg = cp.Parameter(value=-1.0)
+        form_param = ProblemForm(cp.Problem(cp.Minimize(cp.quad_over_lin(x, d_neg))))
+        self.assertIn(SOC, form_param.cones(quad_obj=True))
+        self.assertFalse(OsqpSolver().can_solve(form_param))
+
+        x_bnd = cp.Variable(bounds=(1, 2))
+        prob_neg = cp.Problem(cp.Minimize(cp.quad_over_lin(x_bnd, d_neg)))
+        prob_neg.solve(solver=cp.CLARABEL, ignore_dpp=True)
+        self.assertEqual(prob_neg.status, cp.INFEASIBLE)
+
+    def test_quad_over_lin_compound_and_signed_param_denom(self) -> None:
+        """Compound and signed parametric denominators route without crashing."""
+        x = cp.Variable(bounds=(1, 2))
+        p1 = cp.Parameter(pos=True, value=1.0)
+        p2 = cp.Parameter(pos=True, value=2.0)
+
+        for denom in (p1 + p2, 2 * p1, p1 + cp.Parameter(pos=True)):
+            form = ProblemForm(cp.Problem(cp.Minimize(cp.quad_over_lin(x, denom))))
+            self.assertNotIn(SOC, form.cones(quad_obj=True))
+
+        prob_sum = cp.Problem(cp.Minimize(cp.quad_over_lin(x, p1 + p2)))
+        prob_sum.solve(solver=cp.CLARABEL, ignore_dpp=True)
+        self.assertEqual(prob_sum.status, cp.OPTIMAL)
+        self.assertAlmostEqual(prob_sum.value, 1.0 / 3.0, places=5)
+
+        p_a = cp.Parameter(value=1.0)
+        p_b = cp.Parameter(value=-1.0)
+        for bad_denom in (
+            p_a + p_b,
+            -p1,
+            cp.Parameter(neg=True),
+            cp.Parameter(nonpos=True),
+            0 * cp.Parameter(),
+        ):
+            form = ProblemForm(cp.Problem(cp.Minimize(cp.quad_over_lin(x, bad_denom))))
+            self.assertIn(SOC, form.cones(quad_obj=True))
+            self.assertFalse(OsqpSolver().can_solve(form))
 
     def test_socp(self) -> None:
         """SOCP: SOC in cones."""
