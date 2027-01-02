@@ -3875,8 +3875,6 @@ class TestCooBackendZeroCopyAndDiv:
     def test_to_coo_tensor_zero_copy_and_dedup(self):
         """_to_coo_tensor returns CooTensor zero-copy when param_size > 1 and
         deduplicates entries when param_size == 1."""
-        from cvxpy.lin_ops.backends.coo_backend import CooCanonBackend, CooTensor
-
         backend = CooCanonBackend(
             id_to_col={1: 0},
             param_to_size={-1: 1, 10: 4},
