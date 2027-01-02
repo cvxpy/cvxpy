@@ -1985,6 +1985,70 @@ class TestPDLP(unittest.TestCase):
         # a large instance and check that the time limit is hit.
         sth.solve(solver='PDLP', time_limit_sec=1.0)
 
+    def test_pdlp_qp_diagonal_bounded(self) -> None:
+        """Diagonal QP with multi-element variable bounds uses no auxiliary variables."""
+        x = cp.Variable(3, nonneg=True)
+        con = [cp.sum(x) >= 2.0, x <= np.array([1.0, 1.5, 2.0])]
+        prob = cp.Problem(cp.Minimize(cp.sum_squares(x) + np.array([1.0, 2.0, 0.5]) @ x), con)
+        data, _, _ = prob.get_problem_data(solver='PDLP')
+        self.assertEqual(data["num_vars"], 3)
+        self.assertEqual(data["num_constraints"], 4)
+
+        val_pdlp = prob.solve(solver='PDLP')
+        x_pdlp = x.value.copy()
+        dual_pdlp = con[0].dual_value
+
+        val_clar = prob.solve(solver='CLARABEL')
+        np.testing.assert_allclose(val_pdlp, val_clar, atol=1e-4)
+        np.testing.assert_allclose(x_pdlp, x.value, atol=1e-4)
+        np.testing.assert_allclose(dual_pdlp, con[0].dual_value, atol=1e-4)
+
+    def test_pdlp_qp_nondiagonal_rank_deficient(self) -> None:
+        """Non-diagonal rank-2 QP reduces via sparse Cholesky with 2 auxiliary variables."""
+        rng = np.random.default_rng(7)
+        A = rng.standard_normal((2, 5))
+        b = rng.standard_normal(2)
+        y = cp.Variable(5)
+        con = [y >= -0.5, cp.sum(y) == 1.0]
+        prob = cp.Problem(cp.Minimize(cp.sum_squares(A @ y - b) + 0.1 * cp.sum(y)), con)
+
+        data, _, _ = prob.get_problem_data(solver='PDLP')
+        self.assertEqual(data["num_vars"], 7)
+        self.assertEqual(data["num_constraints"], 8)
+
+        val_pdlp = prob.solve(solver='PDLP')
+        dual_pdlp = con[1].dual_value
+
+        val_clar = prob.solve(solver='CLARABEL')
+        np.testing.assert_allclose(val_pdlp, val_clar, atol=1e-4)
+        np.testing.assert_allclose(dual_pdlp, con[1].dual_value, atol=1e-4)
+
+    def test_pdlp_qp_parametric(self) -> None:
+        """Parametric DPP QP updates quadratic objective across re-solves."""
+        rng = np.random.default_rng(7)
+        A = rng.standard_normal((2, 5))
+        b = rng.standard_normal(2)
+        y = cp.Variable(5)
+        gamma = cp.Parameter(nonneg=True)
+        prob = cp.Problem(
+            cp.Minimize(gamma * cp.sum_squares(A @ y - b) + cp.sum_squares(y)),
+            [cp.sum(y) == 1.0],
+        )
+        for gval in (0.5, 2.0):
+            gamma.value = gval
+            val_pdlp = prob.solve(solver='PDLP')
+            y_pdlp = y.value.copy()
+            val_clar = prob.solve(solver='CLARABEL')
+            np.testing.assert_allclose(val_pdlp, val_clar, atol=1e-4)
+            np.testing.assert_allclose(y_pdlp, y.value, atol=1e-4)
+
+    def test_pdlp_qp_infeasible(self) -> None:
+        """Infeasible QP reports INFEASIBLE status cleanly."""
+        x = cp.Variable(2)
+        prob = cp.Problem(cp.Minimize(cp.sum_squares(x)), [x >= 2.0, x <= 1.0])
+        prob.solve(solver='PDLP')
+        self.assertEqual(prob.status, cp.INFEASIBLE)
+
 
 @unittest.skipUnless('QOCO' in INSTALLED_SOLVERS, 'QOCO is not installed.')
 class TestQOCO(BaseTest):
