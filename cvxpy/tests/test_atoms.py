@@ -1196,6 +1196,17 @@ class TestAtoms(BaseTest):
         prob.solve(solver=cp.CLARABEL)
         self.assertItemsAlmostEqual(np.diag(X.value, k=1), [-1, -0.5], places=3)
 
+    def test_diag_offset_sign(self) -> None:
+        """Off-diagonals inherit entrywise signs, but PSD alone does not fix their sign."""
+        squares = cp.square(self.A)
+        psd = cp.Variable((2, 2), PSD=True)
+        for k in (-1, 1):
+            diagonal = cp.diag(squares, k=k)
+            self.assertEqual(diagonal.sign, s.NONNEG)
+            self.assertTrue(cp.sum_squares(diagonal).is_dcp())
+            self.assertEqual(cp.diag(-squares, k=k).sign, s.NONPOS)
+            self.assertEqual(cp.diag(psd, k=k).sign, s.UNKNOWN)
+
     def test_trace(self) -> None:
         """Test the trace atom.
         """
