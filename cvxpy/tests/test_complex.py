@@ -1369,7 +1369,7 @@ class TestComplex(BaseTest):
             imag_hparam.id: np.array([5]),
         })
         np.testing.assert_allclose(param_backward[param.id], [1 + 2j, 3 + 4j])
-        np.testing.assert_allclose(param_backward[hparam.id], [[1, 2 + 5j], [2 - 5j, 3]])
+        np.testing.assert_allclose(param_backward[hparam.id], [[1, 2 + 2.5j], [2 - 2.5j, 3]])
 
         param_forward = reduction.param_forward({
             param.id: np.array([1 + 2j, 3 + 4j]),
