@@ -15,6 +15,7 @@ limitations under the License.
 """
 
 import numpy as np
+import scipy.sparse as sp
 
 from cvxpy.atoms.affine.affine_atom import AffAtom
 from cvxpy.atoms.axis_atom import AxisAtom
@@ -82,8 +83,35 @@ class cumprod(AffAtom, AxisAtom):
         Returns:
             A list of SciPy CSC sparse matrices or None.
         """
-        # TODO implement grad
-        return []
+        x = values[0]
+        if sp.issparse(x):
+            x = x.toarray()
+
+        # Each column tracks one independent product in CVXPY's F-order indexing.
+        indices = np.arange(x.size).reshape(x.shape, order="F")
+        if self.axis is None:
+            indices = indices.reshape(-1, 1)  # NumPy flattens in C order.
+            output_indices = np.arange(x.size).reshape(-1, 1)
+        else:
+            indices = np.moveaxis(indices, self.axis, 0).reshape(x.shape[self.axis], -1)
+            output_indices = indices
+        x = x.ravel(order="F")[indices]
+
+        # For y[j] = y[j-1] * x[j], the new partial is y[j-1] and all earlier
+        # partials are multiplied by x[j]. This also works when x[j] is zero.
+        partials = np.empty_like(x)
+        partials[0] = 1
+        partials[1:] = np.cumprod(x[:-1], axis=0)
+        rows, cols, data = [], [], []
+        for j in range(len(x)):
+            partials[:j] *= x[j]
+            i, k = np.nonzero(partials[:j + 1])
+            rows.append(indices[i, k])
+            cols.append(output_indices[j, k])
+            data.append(partials[i, k])
+
+        coords = (np.concatenate(rows), np.concatenate(cols))
+        return [sp.csc_array((np.concatenate(data), coords), shape=(x.size, x.size))]
 
     def get_data(self) -> list:
         """Returns the axis being multiplied."""

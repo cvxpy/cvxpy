@@ -578,6 +578,11 @@ SINGLE_VAR_ATOM_CONFIGS = [
                    lambda x: cp.log_sum_exp(x, axis=1), [(2, 3, 4)],
                    "unrestricted"),
     AtomTestConfig("prod", lambda x: cp.prod(x), [(3,)], "unrestricted"),
+    AtomTestConfig("cumprod", lambda x: cp.cumprod(x), [(4,)], "unrestricted"),
+    AtomTestConfig("cumprod_3d", lambda x: cp.cumprod(x, axis=-2), [(2, 3, 4)],
+                   "unrestricted"),
+    AtomTestConfig("cumprod_axis_none", lambda x: cp.cumprod(x, axis=None), [(2, 3)],
+                   "unrestricted"),
 
     # === Affine atoms ===
     AtomTestConfig("trace", lambda x: cp.trace(x), [(3, 3)], "unrestricted"),
@@ -653,8 +658,6 @@ SINGLE_VAR_ATOM_CONFIGS = [
                    skip_reason="zero gradient everywhere"),
     AtomTestConfig("sign", lambda x: cp.sign(x), [(2,)], "unrestricted",
                    skip_reason="zero gradient everywhere"),
-    AtomTestConfig("cumprod", lambda x: cp.cumprod(x), [(4,)], "positive",
-                   skip_reason="_grad returns empty list (TODO in source)"),
     AtomTestConfig("length", lambda x: cp.length(x), [(4,)], "unrestricted",
                    skip_reason="_grad returns None (discrete)"),
     AtomTestConfig("one_minus_pos", lambda x: cp.one_minus_pos(x), [(3,)],
@@ -885,6 +888,16 @@ class TestCompositeExpressions:
 
 class TestSpecialCases:
     """Tests that require specific expected values or special handling."""
+
+    def test_cumprod_grad_zeros(self):
+        """Check prefix derivatives before, between and after two zero factors."""
+        x = cp.Variable(4)
+        x.value = np.array([2., 0., -3., 0.])
+        expected = np.array([[1, 0,  0, 0],
+                             [0, 2, -6, 0],
+                             [0, 0,  0, 0],
+                             [0, 0,  0, 0]])
+        np.testing.assert_array_equal(cp.cumprod(x).grad[x].toarray(), expected)
 
     @pytest.mark.parametrize("shift", [709.5, 1000.0, -1000.0])
     def test_log_sum_exp_grad_shift_invariance(self, shift):
