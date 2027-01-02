@@ -945,7 +945,7 @@ will be the same as the class variable ``SUPPORTED_CONSTRAINTS``.
 
 .. _CVXOPT: http://cvxopt.org/
 .. _COPT: https://github.com/COPT-Public/COPT-Release
-.. _ECOS: https://www.embotech.com/ECOS
+.. _ECOS: https://github.com/embotech/ecos
 .. _SCS: http://github.com/cvxgrp/scs
 .. _SDPA: https://sdpa-python.github.io
 .. _DAQP: https://darnstrom.github.io/daqp/
