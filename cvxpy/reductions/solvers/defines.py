@@ -39,6 +39,7 @@ from cvxpy.reductions.solvers.conic_solvers.mosek_conif import MOSEK as MOSEK_co
 from cvxpy.reductions.solvers.conic_solvers.nag_conif import NAG as NAG_con
 from cvxpy.reductions.solvers.conic_solvers.pdcs_conif import PDCS as PDCS_con
 from cvxpy.reductions.solvers.conic_solvers.pdlp_conif import PDLP as PDLP_con
+from cvxpy.reductions.solvers.conic_solvers.qics_conif import QICS as QICS_con
 from cvxpy.reductions.solvers.conic_solvers.qoco_conif import QOCO as QOCO_con
 from cvxpy.reductions.solvers.conic_solvers.scip_conif import SCIP as SCIP_con
 from cvxpy.reductions.solvers.conic_solvers.scipy_conif import SCIPY as SCIPY_con
@@ -74,7 +75,7 @@ SOLVER_MAP_CONIC = {inst.name(): inst for inst in [
     NAG_con(), GLPK_MI_con(), CBC_con(), CVXOPT_con(), XPRESS_con(),
     DIFFCP_con(), SCIP_con(), SCIPY_con(), HIGHS_con(), GLOP_con(),
     PDLP_con(), QOCO_con(), CUCLARABEL_con(), CUOPT_con(), ECOS_BB_con(),
-    KNITRO_con(), COSMO_con(), PDCS_con(),
+    KNITRO_con(), COSMO_con(), PDCS_con(), QICS_con(),
 ]}
 
 SOLVER_MAP_QP = {inst.name(): inst for inst in [

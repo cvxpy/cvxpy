@@ -102,6 +102,7 @@ from cvxpy.settings import (
     DAQP as DAQP,
     PDLP as PDLP,
     QOCO as QOCO,
+    QICS as QICS,
     PIQP as PIQP,
     PROXQP as PROXQP,
     QPALM as QPALM,
