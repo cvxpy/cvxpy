@@ -58,7 +58,9 @@ class lambda_max(Atom):
         """
         _, v = np.linalg.eigh(A)
         v_max = v[..., :, -1]  # (..., n)
-        return v_max[..., :, np.newaxis] * v_max[..., np.newaxis, :]
+        # linearize uses grad.T @ vec(dA), so store the transpose of
+        # the Hermitian projector: d(lambda) = v.H @ dA @ v.
+        return v_max.conj()[..., :, np.newaxis] * v_max[..., np.newaxis, :]
 
     def _grad(self, values):
         """Gives the (sub/super)gradient of the atom w.r.t. each argument.
