@@ -18,6 +18,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import pytest
+import scipy.sparse as sp
 
 import cvxpy as cp
 from cvxpy import Maximize, Minimize, Problem
@@ -904,6 +905,82 @@ class TestSpecialCases:
         p0 = np.exp([0.0, 1.0]) / np.sum(np.exp([0.0, 1.0]))
         expected = np.array([[0.5, 0.0], [0.5, 0.0], [0.0, p0[0]], [0.0, p0[1]]])
         np.testing.assert_allclose(grad, expected)
+
+    def test_quad_over_lin_axis_grad(self):
+        """Column sums of squares have a hand-computed gradient in x and in y.
+
+        Each column of the gradient belongs to one output. It holds 2*x/y in the rows
+        of the entries that output sums over, and -sum(x**2)/y**2 in the row for y.
+        """
+        x = cp.Variable((2, 3))
+        y = cp.Variable(pos=True)
+        x.value = np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+        y.value = 2.0
+        grad = cp.quad_over_lin(x, y, axis=0).grad
+        expected_x = np.array([[1, 0, 0], [4, 0, 0], [0, 2, 0], [0, 5, 0], [0, 0, 3], [0, 0, 6]])
+        np.testing.assert_allclose(grad[x].toarray(), expected_x)
+        np.testing.assert_allclose(grad[y].toarray(), [[-17 / 4, -29 / 4, -45 / 4]])
+
+        # There is no gradient outside the domain y > 0.
+        y = cp.Variable()
+        y.value = -1.0
+        grad = cp.quad_over_lin(x, y, axis=0).grad
+        assert grad[x] is None
+        assert grad[y] is None
+
+    @pytest.mark.parametrize("shape, axis", [
+        ((2, 3), 0), ((2, 3), -1), ((2, 3), ()), ((2, 3, 4), 1), ((2, 3, 4), (0, 2)),
+        ((2, 3, 4), (2, 0)),
+    ])
+    @pytest.mark.parametrize("keepdims", [False, True])
+    def test_quad_over_lin_axis_grad_numerical(self, shape, axis, keepdims):
+        """The gradient matches finite differences for each kind of axis argument.
+
+        The dimensions all differ, so a wrong axis or flattening order changes the
+        result. The gradient checks accept None, so that is ruled out first.
+        """
+        x = cp.Variable(shape)
+        y = cp.Variable()
+        values = [AtomInputGenerator.unrestricted(shape), np.array(1.5)]
+        x.value, y.value = values
+
+        def atom(x, y):
+            return cp.quad_over_lin(x, y, axis=axis, keepdims=keepdims)
+
+        grad = atom(x, y).grad
+        assert grad[x].shape == (x.size, atom(x, y).size)
+        assert grad[y].shape == (1, atom(x, y).size)
+        passed, message = expression_gradcheck_multi(atom, [shape, ()], values)
+        assert passed, message
+
+    @pytest.mark.parametrize("factory", [
+        lambda x: 2 * cp.sum_squares(np.array([[1, 2], [3, 4], [5, 6]]) @ x, axis=0) + 1,
+        lambda x: cp.var(x, axis=1),
+    ], ids=["sum_squares_affine", "var"])
+    def test_sum_squares_axis_composition(self, factory):
+        """Sums of squares along an axis can be differentiated and linearized in a chain.
+
+        The gradient must match finite differences. The linearization must equal the
+        convex expression at the current point and lie below it at another point.
+        """
+        x = cp.Variable((2, 3))
+        x.value = np.array([[1.0, -2.0, 3.0], [4.0, 5.0, -6.0]])
+        expr = factory(x)
+        assert expr.grad[x] is not None
+        passed, message = expression_gradcheck(factory, x.shape, x.value)
+        assert passed, message
+
+        lin_expr = linearize(expr)
+        np.testing.assert_allclose(lin_expr.value, expr.value)
+        x.value = np.array([[0.0, 3.0, 1.0], [-2.0, 1.0, 2.0]])
+        assert (lin_expr.value < expr.value).all()
+
+    def test_sum_squares_axis_grad_sparse(self):
+        """A variable with a sparse value has the gradient of the same dense value."""
+        x = cp.Variable((2, 2), diag=True)
+        x.value = sp.dia_array(np.diag([1.0, 2.0]))
+        grad = cp.sum_squares(x, axis=0).grad[x]
+        np.testing.assert_allclose(grad.toarray(), [[2, 0], [0, 0], [0, 0], [0, 4]])
 
     def test_linearize(self):
         """Test linearize method."""
