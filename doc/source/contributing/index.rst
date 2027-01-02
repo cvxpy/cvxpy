@@ -67,7 +67,7 @@ Large scope projects
  - Infeasibility debugging tool (IIS or slack minimization).
  - Full parity with NumPy for ND array behavior.
  - Support for GSCOPT [`2889 <https://github.com/cvxpy/cvxpy/discussions/2889>`_].
- - Disable constraints using parameters [`3041 <https://github.com/cvxpy/cvxpy/discussions/3041>`_]
+ - Disable constraints using parameters [`3041 <https://github.com/cvxpy/cvxpy/issues/3041>`_]
  - Explicit variable/dual recovery maps in reductions. Currently, reductions use ad-hoc logic
    to map between reduced and original variables/duals during solution recovery. Reductions
    should instead return explicit forward and inverse maps for primal and dual variables.
