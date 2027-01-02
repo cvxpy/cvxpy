@@ -25,18 +25,18 @@ from cvxpy.utilities import performance_utils as perf
 from cvxpy.utilities.warn import warn
 
 
-def _sparse_triu_ones(dim: int) -> sp.csc_array:
-    """Create a sparse upper triangular matrix of ones.
-
-    This avoids allocating a dense dim x dim matrix.
-    Used for cumsum gradient in CVXPY's convention: grad[i,j] = d(out[j])/d(in[i]).
-    """
-    # Row i has entries at columns i, i+1, ..., dim-1
-    # So row 0 has dim entries, row 1 has dim-1, etc.
-    rows = np.repeat(np.arange(dim), np.arange(dim, 0, -1))
-    cols = np.concatenate([np.arange(i, dim) for i in range(dim)])
-    data = np.ones(len(rows))
-    return sp.csc_array((data, (rows, cols)), shape=(dim, dim))
+def _sparse_tril_ones(dim: int) -> sp.csc_array:
+    """Build the lower triangular cumulative sum operator directly in CSC format."""
+    # Column j contains ones in rows j through dim - 1. Write these sorted
+    # indices directly instead of constructing COO coordinates and transposing.
+    indptr = np.empty(dim + 1, dtype=np.int64)
+    indptr[0] = 0
+    np.cumsum(np.arange(dim, 0, -1), out=indptr[1:])
+    indices = np.empty(indptr[-1], dtype=np.int64)
+    rows = np.arange(dim, dtype=np.int64)
+    for j in range(dim):
+        indices[indptr[j]:indptr[j + 1]] = rows[j:]
+    return sp.csc_array((np.ones(indices.size), indices, indptr), shape=(dim, dim))
 
 
 def _cumsum_axis_op(shape: tuple[int, ...], axis: int) -> sp.csc_array:
@@ -46,7 +46,7 @@ def _cumsum_axis_op(shape: tuple[int, ...], axis: int) -> sp.csc_array:
     """
     axis = normalize_axis_index(axis, len(shape))
     dim = shape[axis]
-    tril = _sparse_triu_ones(dim).T.tocsc()
+    tril = _sparse_tril_ones(dim)
 
     pre_size = int(np.prod(shape[:axis], dtype=int))
     post_size = int(np.prod(shape[axis + 1:], dtype=int))
