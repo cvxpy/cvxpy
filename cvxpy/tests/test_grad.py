@@ -905,6 +905,21 @@ class TestSpecialCases:
         expected = np.array([[0.5, 0.0], [0.5, 0.0], [0.0, p0[0]], [0.0, p0[1]]])
         np.testing.assert_allclose(grad, expected)
 
+    @pytest.mark.parametrize("offset", [-1e20, 1e20])
+    def test_log_sum_exp_grad_huge_equal_scores(self, offset):
+        """Equal finite scores give equal weights even when log(2) is lost to rounding."""
+        x = cp.Variable(2, value=np.array([offset, offset]))
+        grad = cp.log_sum_exp(x).grad[x].toarray().ravel()
+        np.testing.assert_array_equal(grad, [0.5, 0.5])
+
+    def test_log_sum_exp_gradient_extreme_finite_range(self):
+        """Score gaps outside the float range contribute zero, not NaN."""
+        limit = np.finfo(float).max
+        x = cp.Variable(3, value=np.array([limit, limit, -limit]))
+        with np.errstate(all="raise"):
+            grad = cp.log_sum_exp(x).grad[x].toarray()[:, 0]
+        np.testing.assert_array_equal(grad, [0.5, 0.5, 0.0])
+
     def test_linearize(self):
         """Test linearize method."""
         x = cp.Variable(2)
