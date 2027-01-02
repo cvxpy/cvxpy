@@ -23,7 +23,7 @@ from cvxpy.constraints import PowCone3D
 from cvxpy.expressions.constants import Constant
 from cvxpy.expressions.variable import Variable
 from cvxpy.utilities.bounds import get_expr_bounds_if_supported
-from cvxpy.utilities.power_tools import gm_constrs, powcone_constrs
+from cvxpy.utilities.power_tools import gm_constrs, is_dyad_weight, is_power2, powcone_constrs
 from cvxpy.utilities.solver_context import SolverInfo
 
 
@@ -105,4 +105,7 @@ def power_approx_canon(expr, args, solver_context: SolverInfo | None = None):
                 stacklevel=6,
             )
 
+    # With dyadic weights, gm_constrs does not use x as a nonnegative factor.
+    if p > 1 and not is_power2(p) and is_dyad_weight(w) and not x.is_nonneg():
+        constrs.append(x >= 0)
     return t, constrs

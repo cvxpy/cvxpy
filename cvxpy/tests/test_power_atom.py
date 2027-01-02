@@ -64,16 +64,24 @@ class TestPowerAtom(BaseTest):
         self.assertEqual(soc, 0)
         self.assertGreater(p3d, 0)
 
+    def test_approx_nonneg_input(self) -> None:
+        """The 4/3 power needs only one nonnegative inequality per nonnegative entry."""
+        x = cp.Variable(3, nonneg=True)
+        prob = cp.Problem(cp.Minimize(cp.sum(x**(4/3))))
+        data, _, _ = prob.get_problem_data(cp.CLARABEL)
+        self.assertEqual(data["dims"].nonneg, x.size)
+
     def test_approx_and_exact_agree(self) -> None:
-        """Approx and exact power cones give the same answer for all p ranges."""
-        # p < 0 (low), 0 < p < 1 (mid), p > 1 non-integer (high), p > 1 even integer
+        """Compare both formulations and check the lower endpoints for 4/3 and 4."""
         cases = [
-            (-1.5, "<="),
-            (0.8, ">="),
-            (4.5, "<="),
-            (8, "<="),
+            (-1.5, "<=", None),
+            (0.8, ">=", None),
+            (4/3, "<=", 0),
+            (4.5, "<=", None),
+            (4, "<=", -1),
+            (8, "<=", None),
         ]
-        for p, direction in cases:
+        for p, direction, endpoint in cases:
             with self.subTest(p=p):
                 x = cp.Variable(3)
                 if direction == "<=":
@@ -84,6 +92,8 @@ class TestPowerAtom(BaseTest):
                 prob = cp.Problem(obj, constr)
                 prob.solve(solver=cp.CLARABEL)
                 x_approx = x.value.copy()
+                if endpoint is not None:
+                    self.assertAlmostEqual(x_approx[0], endpoint, places=5)
 
                 if direction == "<=":
                     constr = [cp.power(x, p, approx=False) <= np.ones(3)]
