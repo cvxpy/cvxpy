@@ -153,7 +153,13 @@ jobs:
       - name: Convert to cvxpy-base
         if: ${{matrix.build-cvxpy-base}}
         shell: bash
-        run: bash continuous_integration/convert_to_cvxpy_base.sh
+        run: |
+          if [[ $DEPLOY == True ]]; then
+            # Conversion dirties the tagged checkout before setuptools-scm runs.
+            echo "SETUPTOOLS_SCM_PRETEND_VERSION_FOR_CVXPY_BASE=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+            echo "CIBW_ENVIRONMENT_PASS_LINUX=SETUPTOOLS_SCM_PRETEND_VERSION_FOR_CVXPY_BASE" >> "$GITHUB_ENV"
+          fi
+          bash continuous_integration/convert_to_cvxpy_base.sh
 
       - name: Set up QEMU  # For aarch64, see https://cibuildwheel.readthedocs.io/en/stable/faq/#emulation
         if: runner.os == 'Linux'
@@ -180,6 +186,13 @@ jobs:
         run: |
           pip install --upgrade twine
           twine check wheelhouse/*
+
+      - name: Verify release artifact names and versions
+        if: ${{env.DEPLOY == 'True'}}
+        shell: bash
+        env:
+          DISTRIBUTION: ${{ matrix.build-cvxpy-base && 'cvxpy-base' || 'cvxpy' }}
+        run: python tools/check_release_metadata.py "$DISTRIBUTION" "${GITHUB_REF_NAME#v}" wheelhouse/*
 
       - name: Release to pypi
         if: ${{env.DEPLOY == 'True'}}
