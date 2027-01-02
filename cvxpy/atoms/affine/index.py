@@ -193,7 +193,19 @@ class special_index(AffAtom):
     def numeric(self, values):
         """Returns the index/slice into the given value.
         """
-        return values[0][self.key]
+        value = values[0]
+        if sp.issparse(value) and value.ndim == 2 and any(
+            isinstance(k, (bool, np.bool_))
+            or (isinstance(k, np.ndarray) and k.ndim == 0 and k.dtype == bool)
+            for k in ku.to_tuple(self.key)
+        ):
+            # SciPy treats scalar booleans as integer indices. Gather the entries
+            # NumPy selected without converting the whole sparse matrix to dense.
+            if not self._select_mat.size:
+                return np.empty(self.shape, dtype=value.dtype)
+            rows, cols = np.unravel_index(self._select_mat.ravel(), value.shape, order='F')
+            return np.asarray(value.tocsc()[rows, cols]).reshape(self.shape)
+        return value[self.key]
 
     def is_incr(self, idx) -> bool:
         return True
