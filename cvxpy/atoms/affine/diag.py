@@ -195,7 +195,7 @@ class diag_mat(AffAtom):
 
     def is_nonneg(self) -> bool:
         """Is the expression nonnegative?"""
-        return (self.args[0].is_nonneg() or self.args[0].is_psd()) and self.k == 0
+        return self.args[0].is_nonneg() or (self.k == 0 and self.args[0].is_psd())
 
     def graph_implementation(
         self, arg_objs, shape: tuple[int, ...], data=None
