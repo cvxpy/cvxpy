@@ -592,3 +592,51 @@ def test_format_labeled_parity_unlabeled():
 
     for expr in cases:
         assert expr.format_labeled() == expr.name()
+
+
+def test_constraint_format_labeled_recursive():
+    """Constraint.format_labeled substitutes labels of nested expressions."""
+    x = cp.Variable(3, name="x")
+    total = cp.sum(x).set_label("total")
+    cap = cp.Constant(10).set_label("cap")
+
+    # Equality and Inequality with labeled sub-expressions
+    eq_con = total == cap
+    assert eq_con.format_labeled() == "total == cap"
+    assert "total" not in str(eq_con)
+
+    ineq_con = total <= cap
+    assert ineq_con.format_labeled() == "total <= cap"
+    assert "total" not in str(ineq_con)
+
+    # Combined constraint label + inner expression label
+    labeled_con = (total == 10).set_label("demand")
+    assert labeled_con.format_labeled() == "demand: total == 10.0"
+    assert str(labeled_con).startswith("demand: ")
+    assert "total" not in str(labeled_con)
+
+    # Zero, NonNeg, PSD, and FiniteSet
+    assert cp.Zero(total).format_labeled() == "total == 0"
+    assert cp.NonNeg(total).format_labeled() == "total >= 0"
+
+    M = cp.Variable((2, 2), symmetric=True, name="M")
+    mat_expr = (M + 1).set_label("shifted_M")
+    assert cp.PSD(mat_expr).format_labeled() == "shifted_M >> 0"
+
+    s = cp.Variable(name="s")
+    s_expr = (s + 1).set_label("shifted_s")
+    fs_con = cp.FiniteSet(s_expr, [1, 2, 3])
+    assert fs_con.format_labeled().startswith("FiniteSet(shifted_s, ")
+
+
+def test_problem_format_labeled_nested_constraint_expr():
+    """Problem.format_labeled includes labeled sub-expressions inside constraints."""
+    x = cp.Variable(3, name="x")
+    cost = cp.sum_squares(x).set_label("cost")
+    total = cp.sum(x).set_label("total_shipped")
+    prob = cp.Problem(cp.Minimize(cost), [(total == 100).set_label("demand")])
+
+    formatted = prob.format_labeled()
+    assert "minimize cost" in formatted
+    assert "demand: total_shipped == 100.0" in formatted
+    assert "total_shipped" not in str(prob)

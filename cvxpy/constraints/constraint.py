@@ -120,12 +120,16 @@ class Constraint(u.Canonical):
         self.label = label
         return self
 
-    def format_labeled(self):
-        """Format constraint with label if available.
+    def _format_labeled_name(self) -> str:
+        """Format the constraint body with sub-expression labels substituted."""
+        return self.name()
 
-        For constraints, this is the same as str() since constraints always show labels.
-        """
-        return str(self)
+    def format_labeled(self) -> str:
+        """Format constraint with its label and any labeled sub-expressions."""
+        body = self._format_labeled_name()
+        if self._label is not None:
+            return f"{self._label}: {body}"
+        return body
 
     def _construct_dual_variables(self, args) -> None:
         self.dual_variables = [cvxtypes.variable()(arg.shape) for arg in args]
