@@ -2902,13 +2902,142 @@ class TestSCIP(unittest.TestCase):
         StandardTestLPs.test_lp_1(solver="SCIP")
 
     def test_scip_lp_2(self) -> None:
-        StandardTestLPs.test_lp_2(solver="SCIP", duals=False)
+        StandardTestLPs.test_lp_2(solver="SCIP")
 
     def test_scip_lp_3(self) -> None:
         StandardTestLPs.test_lp_3(solver="SCIP")
 
     def test_scip_lp_4(self) -> None:
         StandardTestLPs.test_lp_4(solver="SCIP")
+
+    def test_scip_lp_5(self) -> None:
+        StandardTestLPs.test_lp_5(solver="SCIP")
+
+    def test_scip_lp_6(self) -> None:
+        StandardTestLPs.test_lp_6(solver="SCIP")
+
+    def test_scip_lp_duals_kkt_edge_cases(self) -> None:
+        """Checks SCIP LP duals against KKT on degenerate and badly scaled rows.
+
+        Each case is a small LP with a fixed variable (opposing bounds, or an
+        equality plus a bound), a negative coefficient, an extreme coefficient
+        scale, or a native variable bound. The duals need not be unique, so the
+        test accepts any multipliers that satisfy primal feasibility,
+        nonnegativity for inequalities, a zero Lagrangian gradient (up to an
+        active native bound) and complementary slackness for every inequality.
+        """
+        x = cp.Variable(2)
+        bounded = cp.Variable(2, bounds=[0, 5])
+        cases = [
+            ([x[0] >= 1, x[0] <= 1, x[1] >= 0], -x[0] + x[1], x),
+            ([x[0] == 1, x[0] <= 1, x[1] >= 0], -x[0] + x[1], x),
+            ([-3 * x[0] <= -3, x[1] >= 0], x[0] + x[1], x),
+            ([1e-7 * x[0] >= 1e-7, 1e6 * x[1] >= 1e6, x[0] + x[1] <= 10], x[0] + 2 * x[1], x),
+            ([0 * x[0] <= 1, x[0] >= 1, x[1] >= 0], x[0] + x[1], x),
+            ([bounded[0] >= 1, bounded[0] + bounded[1] >= 2], bounded[0] + bounded[1], bounded),
+        ]
+        for constraints, objective, var in cases:
+            prob = cp.Problem(cp.Minimize(objective), constraints)
+            prob.solve(solver="SCIP")
+            lam = [float(np.squeeze(con.dual_value)) for con in constraints]
+            lagrangian = objective + sum(
+                multiplier * con.expr for multiplier, con in zip(lam, constraints)
+            )
+            gradient = lagrangian.grad[var].toarray().ravel()
+            if var.attributes["bounds"] is not None:
+                at_lower = np.isclose(var.value, var.attributes["bounds"][0])
+                gradient = np.where(at_lower & (gradient >= 0), 0.0, gradient)
+            np.testing.assert_allclose(gradient, 0, atol=1e-5)
+            for multiplier, con in zip(lam, constraints):
+                assert con.violation() <= 1e-6
+                if isinstance(con, cp.constraints.Inequality):
+                    assert multiplier >= -1e-6
+                    assert abs(multiplier * con.expr.value) <= 1e-5 * max(1.0, abs(multiplier))
+
+    def test_scip_linear_duals_none_fallback(self) -> None:
+        """Returns None instead of duals that cannot satisfy the KKT conditions.
+
+        Calls the dual extraction with a stub model whose reported dual is NaN,
+        has the wrong sign for an inequality, violates complementary slackness
+        (nonzero multiplier on a slack row), leaves a multiplier that no
+        binding single-variable row can absorb, or goes with a primal point
+        that violates the row. In each case the result must be None, and
+        the same data with a consistent dual must be accepted.
+        """
+        from scipy import sparse
+
+        import cvxpy.settings as s
+        from cvxpy.reductions.solvers.conic_solvers.scip_conif import SCIP
+
+        class Stub:
+            def __init__(self, value):
+                self.value = value
+
+            def getDualsolLinear(self, constraint):
+                return self.value
+
+            def getParam(self, name):
+                return {"numerics/feastol": 1e-6, "numerics/dualfeastol": 1e-7}[name]
+
+        def duals(value, A, b, c, primal, n_eq, n_leq):
+            data = {
+                s.A: sparse.csr_array(A), s.B: np.array(b), s.C: np.array(c),
+                s.LOWER_BOUNDS: None, s.UPPER_BOUNDS: None,
+            }
+            dims = {s.EQ_DIM: n_eq, s.LEQ_DIM: n_leq}
+            return SCIP._linear_duals(
+                Stub(value), [object()] * (n_eq + n_leq), np.array(primal), data, dims
+            )
+
+        # min x0 + x1 subject to -x0 - x1 <= -1, a row with two variables.
+        row = [[-1.0, -1.0]]
+        good = duals(-1.0, row, [-1.0], [1.0, 1.0], [0.5, 0.5], 0, 1)
+        np.testing.assert_allclose(good, [-1.0])
+        assert duals(np.nan, row, [-1.0], [1.0, 1.0], [0.5, 0.5], 0, 1) is None
+        assert duals(1.0, row, [-1.0], [1.0, 1.0], [0.5, 0.5], 0, 1) is None
+        assert duals(0.0, row, [-1.0], [1.0, 1.0], [0.5, 0.5], 0, 1) is None
+        assert duals(-1.0, row, [-1.0], [1.0, 1.0], [1.0, 1.0], 0, 1) is None
+        assert duals(-1.0, row, [-1.0], [1.0, 1.0], [0.2, 0.2], 0, 1) is None
+
+    def test_scip_lp_duals_single_variable_rows(self) -> None:
+        """Recovers duals of rows on one variable, which SCIP folds into bounds.
+
+        Builds an LP with binding and redundant single-variable inequalities,
+        an equality, a scaled row with a negative coefficient and a
+        multi-variable row. The duals from SCIP are checked against the KKT
+        conditions: stationarity, nonnegative inequality multipliers and
+        complementary slackness. They are also compared
+        with the duals from Clarabel, which are unique for this problem.
+        """
+        x = cp.Variable(3)
+        constraints = [
+            x[0] >= -2,
+            x[0] >= -5,
+            -2 * x[1] <= 3,
+            x[1] <= 4,
+            x[2] == 1,
+            x[0] + x[1] <= 6,
+            x[0] + x[1] >= -1,
+        ]
+        c = np.array([1.0, 2.0, 3.0])
+        prob = cp.Problem(cp.Minimize(c @ x), constraints)
+        prob.solve(solver="SCIP")
+        scip_duals = [np.asarray(con.dual_value, dtype=float).item() for con in constraints]
+        prob.solve(solver="CLARABEL")
+        ref_duals = [np.asarray(con.dual_value, dtype=float).item() for con in constraints]
+        np.testing.assert_allclose(scip_duals, ref_duals, atol=1e-4)
+
+        prob.solve(solver="SCIP")
+        rows = np.array([[-1, 0, 0], [-1, 0, 0], [0, -2, 0], [0, 1, 0],
+                         [0, 0, 1], [1, 1, 0], [-1, -1, 0]], dtype=float)
+        rhs = np.array([2, 5, 3, 4, 1, 6, 1], dtype=float)
+        # Lagrangian multipliers lambda >= 0 for rows <= rhs, free for the equality.
+        lam = np.array(scip_duals)
+        np.testing.assert_allclose(c + rows.T @ lam, 0, atol=1e-5)
+        slack = rhs - rows @ x.value
+        ineq = np.arange(7) != 4
+        assert np.all(lam[ineq] >= -1e-6)
+        np.testing.assert_allclose(lam[ineq] * slack[ineq], 0, atol=1e-5)
 
     def test_scip_socp_0(self) -> None:
         StandardTestSOCPs.test_socp_0(solver="SCIP", duals=False)
