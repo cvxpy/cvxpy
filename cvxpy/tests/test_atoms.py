@@ -2312,6 +2312,15 @@ class TestAtoms(BaseTest):
 
             assert np.allclose(expr.value, target)
 
+    def test_cumsum_gradient_action(self) -> None:
+        """Check that the transposed gradient accumulates each column independently."""
+        x = cp.Variable((4, 2))
+        x.value = np.arange(8.0).reshape(x.shape)
+        grad = cp.cumsum(x, axis=0).grad[x]
+        direction = np.array([[1., 3.], [2., -4.], [0., 5.], [-1., 2.]])
+        actual = (grad.T @ direction.ravel(order="F")).reshape(x.shape, order="F")
+        np.testing.assert_array_equal(actual, np.cumsum(direction, axis=0))
+
     def test_cumprod(self) -> None:
         for axis in [0, 1]:
             x = cp.Variable((4, 3), pos=True)
