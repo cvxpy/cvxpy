@@ -610,6 +610,31 @@ def test_warm_start(solver):
     np.testing.assert_allclose(result, result2, atol=1e-5)
 
 
+@pytest.mark.parametrize(
+    "solver, max_iter",
+    [(s, k) for s, k in [(cp.PROXQP, "max_iter"), (cp.QOCO, "max_iters")]
+     if s in INSTALLED_SOLVERS],
+)
+def test_warm_start_solver_opts(solver, max_iter):
+    """Solver options passed to a re-solve apply to that solve only."""
+    np.random.seed(1)
+    A = np.random.randn(30, 20)
+    b = cp.Parameter(30, value=np.random.randn(30))
+    x = cp.Variable(20)
+    prob = cp.Problem(cp.Minimize(cp.sum_squares(A @ x - b)), [x >= 0, cp.sum(x) == 1])
+
+    prob.solve(solver=solver)
+    assert prob.status == cp.OPTIMAL
+
+    b.value = -b.value
+    with pytest.warns(UserWarning, match="inaccurate"):
+        prob.solve(solver=solver, **{max_iter: 1})
+    assert prob.solver_stats.num_iters == 1
+
+    prob.solve(solver=solver)
+    assert prob.status == cp.OPTIMAL
+
+
 @pytest.mark.skipif(cp.GUROBI not in INSTALLED_SOLVERS, reason="GUROBI is not installed")
 def test_gurobi_warmstart():
     """Test Gurobi warm start with a user provided point."""

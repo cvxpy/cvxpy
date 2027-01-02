@@ -242,6 +242,9 @@ class QOCO(ConicSolver):
                 A_data = A.data if A is not None else None
                 G_data = G.data if G is not None else None
                 solver.update_matrix_data(P=P_data, A=A_data, G=G_data)
+                # Start from the defaults so options from earlier solves do not persist.
+                solver.ext.set_default_settings(solver.settings)
+                solver.update_settings(verbose=verbose, **solver_opts)
                 return solver
 
         # Try to get allocated solver object if available.

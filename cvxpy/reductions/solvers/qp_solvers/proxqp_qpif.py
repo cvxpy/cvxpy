@@ -126,6 +126,13 @@ class PROXQP(QpSolver):
         solver_opts['rho'] = solver_opts.get('rho', 1e-6)
         solver_opts['mu_eq'] = solver_opts.get('mu_eq', 1e-3)
         solver_opts['mu_in'] = solver_opts.get('mu_in', 1e-1)
+
+        def update_solver_settings(solver):
+            solver.settings.eps_abs = solver_opts['eps_abs']
+            solver.settings.eps_rel = solver_opts['eps_rel']
+            solver.settings.max_iter = solver_opts['max_iter']
+            solver.settings.verbose = verbose
+
         # Use cached data
         if warm_start and solver_cache is not None and self.name() in solver_cache:
             solver, old_data, results = solver_cache[self.name()]
@@ -150,8 +157,14 @@ class PROXQP(QpSolver):
             if x_ub is not None and (old_x_ub is None or any(x_ub != old_x_ub)):
                 new_args['u_box'] = x_ub
 
+            for key in ['rho', 'mu_eq', 'mu_in']:
+                if solver_opts[key] != getattr(solver.settings, 'default_' + key):
+                    new_args[key] = solver_opts[key]
+
             if new_args:
                 solver.update(**new_args)
+
+            update_solver_settings(solver)
 
             status = self.STATUS_MAP.get(results.info.status.name, s.SOLVER_ERROR)
 
@@ -183,10 +196,7 @@ class PROXQP(QpSolver):
                 init_kwargs['u_box'] = x_ub
             solver.init(**init_kwargs)
 
-            solver.settings.eps_abs = solver_opts['eps_abs']
-            solver.settings.eps_rel = solver_opts['eps_rel']
-            solver.settings.max_iter = solver_opts['max_iter']
-            solver.settings.verbose = verbose
+            update_solver_settings(solver)
 
             solver.solve()
 
