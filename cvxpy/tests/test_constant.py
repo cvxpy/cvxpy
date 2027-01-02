@@ -250,6 +250,32 @@ def test_sparse_prod_duplicate_entries(axis):
     assert A.value.nnz == 5
 
 
+@pytest.mark.parametrize("sparse_type", [sp.csc_array, sp.csr_array, sp.coo_array,
+                                         sp.csc_matrix, sp.csr_matrix, sp.coo_matrix])
+def test_norm_atoms_of_sparse_values(sparse_type):
+    # The norm atoms must evaluate sparse values, including along an axis.
+    A = np.array([[1.0, -2.0, 0.0], [0.0, 3.0, -4.0]])
+    # Real, complex and no stored entries.
+    for dense in [A, (1 + 2j) * A, np.zeros((2, 3))]:
+        S = sparse_type(dense)
+        for axis, keepdims in [(None, False), (0, False), (1, False), (1, True)]:
+            for atom in [cp.norm1, cp.norm_inf, cp.pnorm]:
+                value = atom(S, axis=axis, keepdims=keepdims).value
+                expected = atom(dense, axis=axis, keepdims=keepdims).value
+                assert np.shape(value) == np.shape(expected)
+                np.testing.assert_allclose(value, expected)
+
+
+@pytest.mark.parametrize("canon_backend", ["CPP", "SCIPY", "COO"])
+def test_solve_norm1_of_sparse_weights(canon_backend):
+    # The reported objective value evaluates norm1 of a sparse-valued expression.
+    W = sp.csc_array([[1.0, -2.0, 0.0], [0.0, 3.0, -4.0]])
+    X = cp.Variable((2, 3))
+    prob = cp.Problem(cp.Minimize(cp.norm1(cp.multiply(W, X))), [X >= 1])
+    prob.solve(solver=cp.CLARABEL, canon_backend=canon_backend)
+    assert np.isclose(prob.value, 10)
+
+
 def test_sparse_expression_values_are_sparse_arrays():
     lhs = cp.Constant(sp.csc_matrix(np.eye(2)))
     rhs = cp.Constant(np.ones((2, 2)))
