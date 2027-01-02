@@ -2411,7 +2411,7 @@ class CooCanonBackend(PythonCanonBackend):
 
         Builds a Toeplitz-like matrix from the convolution kernel and multiplies.
 
-        Note: conv currently doesn't support parameters.
+        Note: the kernel must be free of parameters. The other operand may depend on them.
         """
         # Compute target shape (2D shape, or row vector for 1D, or (1,1) for 0D)
         data_shape = lin_op.data.shape
@@ -2455,7 +2455,6 @@ class CooCanonBackend(PythonCanonBackend):
         conv_compact = self._to_coo_tensor(conv_matrix)
 
         def conv_func(compact, p):
-            assert compact.param_size == 1, "conv doesn't support parametrized input"
             return coo_matmul(conv_compact, compact)
 
         view.accumulate_over_variables(conv_func, is_param_free_function=True)

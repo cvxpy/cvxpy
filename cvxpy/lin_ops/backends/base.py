@@ -964,7 +964,7 @@ class PythonCanonBackend(CanonBackend):
         If lin_data is a row vector, we must transform the lhs to become a column vector before
         applying the convolution.
 
-        Note: conv currently doesn't support parameters.
+        Note: the kernel must be free of parameters. The other operand may depend on them.
         """
         pass  # noqa
 

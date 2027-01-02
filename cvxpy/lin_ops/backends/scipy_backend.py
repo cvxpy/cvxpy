@@ -1111,7 +1111,7 @@ class SciPyCanonBackend(PythonCanonBackend):
         If lin_data is a row vector, we must transform the lhs to become a column vector before
         applying the convolution.
 
-        Note: conv currently doesn't support parameters.
+        Note: the kernel must be free of parameters. The other operand may depend on them.
         """
         # Compute target shape (2D shape, or row vector for 1D, or (1,1) for 0D)
         data_shape = lin.data.shape
@@ -1142,9 +1142,10 @@ class SciPyCanonBackend(PythonCanonBackend):
         lhs = sp.csr_array((data, (row_idx, col_idx)), shape=(rows, cols))
 
         def func(x, p):
-            assert p == 1, \
-                "SciPy backend does not support parametrized right operand for conv."
-            return lhs @ x
+            if p == 1:
+                return lhs @ x
+            else:
+                return (sp.kron(sp.eye_array(p, format="csc"), lhs) @ x).tocsc()
 
         return view.accumulate_over_variables(func, is_param_free_function=is_param_free_lhs)
 
