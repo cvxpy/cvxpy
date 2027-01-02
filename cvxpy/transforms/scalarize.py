@@ -119,6 +119,13 @@ def targets_and_priorities(
             return Maximize(obj_expr)
         raise ValueError("Scalarized objective is neither convex nor concave.")
 
+
+def _minimize_expr(objective: Minimize | Maximize, weight):
+    """Return the weighted objective as an expression to be minimized."""
+    expr = objective.args[0]*weight
+    return -expr if isinstance(objective, Maximize) else expr
+
+
 def max(objectives: list[Minimize | Maximize], weights) -> Minimize:
     """Combines objectives as max of weighted terms.
 
@@ -130,7 +137,7 @@ def max(objectives: list[Minimize | Maximize], weights) -> Minimize:
       A Minimize objective.
     """
     num_objs = len(objectives)
-    expr = atoms.maximum(*[(objectives[i]*weights[i]).args[0] for i in range(num_objs)])
+    expr = atoms.maximum(*[_minimize_expr(objectives[i], weights[i]) for i in range(num_objs)])
     return Minimize(expr)
 
 
@@ -154,6 +161,6 @@ def log_sum_exp(
       A Minimize objective.
     """
     num_objs = len(objectives)
-    terms = [(objectives[i]*weights[i]).args[0] for i in range(num_objs)]
+    terms = [_minimize_expr(objectives[i], weights[i]) for i in range(num_objs)]
     expr = atoms.log_sum_exp(gamma*atoms.vstack(terms))/gamma
     return Minimize(expr)
