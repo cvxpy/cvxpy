@@ -132,8 +132,11 @@ class norm1(AxisAtom):
             A NumPy ndarray matrix or None.
         """
         rows = value.size
-        D_null = sp.csc_array((rows, 1), dtype='float64')
         value = value.reshape((rows, 1))
+        if np.iscomplexobj(value):
+            # d|z| = Re(conj(sign(z)) dz), where sign(z) = z/|z|.
+            return np.conj(np.sign(value))
+        D_null = sp.csc_array((rows, 1), dtype='float64')
         D_null += (value > 0)
         D_null -= (value < 0)
         return D_null

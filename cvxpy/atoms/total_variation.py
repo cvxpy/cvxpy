@@ -40,6 +40,9 @@ def tv(value, *args) -> Expression:
         An Expression representing the total variation.
     """
     value = Expression.cast(value)
+    # A single row or column is a vector.
+    if value.ndim == 2 and 1 in value.shape and not args:
+        value = reshape(value, (value.size,), order='F')
     if value.ndim == 0:
         raise ValueError("tv cannot take a scalar argument.")
     # L1 norm for vectors.
@@ -52,11 +55,17 @@ def tv(value, *args) -> Expression:
         values = [value] + list(args)
         diffs = []
         for mat in values:
-            diffs += [
-                mat[0:rows-1, 1:cols] - mat[0:rows-1, 0:cols-1],
-                mat[1:rows, 0:cols-1] - mat[0:rows-1, 0:cols-1],
-            ]
-        length = diffs[0].shape[0]*diffs[1].shape[1]
+            if mat.shape != value.shape:
+                raise ValueError("All matrices passed to tv must have the same shape.")
+            if rows == 1 or cols == 1:
+                # Row and column vectors only have a gradient in one direction.
+                diffs.append(mat[:, 1:] - mat[:, :-1] if rows == 1 else mat[1:, :] - mat[:-1, :])
+            else:
+                diffs += [
+                    mat[0:rows-1, 1:cols] - mat[0:rows-1, 0:cols-1],
+                    mat[1:rows, 0:cols-1] - mat[0:rows-1, 0:cols-1],
+                ]
+        length = diffs[0].size
         stacked = vstack([reshape(diff, (1, length), order='F') for diff in diffs])
         return sum(norm(stacked, p=2, axis=0))
     else:

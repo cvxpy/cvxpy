@@ -2735,6 +2735,24 @@ class TestAtoms(BaseTest):
         self.assertEqual(str(cm.exception),
                          "Input matrix was not Hermitian/symmetric.")
 
+    def test_tv_row_and_column(self) -> None:
+        """Test that tv of a row or a column equals tv of the vector.
+        """
+        v = np.array([1.0, 3.0, 0.0, 4.0])
+        w = np.array([2.0, 2.0, 5.0, 1.0])
+        for shape in [(4,), (1, 4), (4, 1)]:
+            self.assertAlmostEqual(cp.tv(v.reshape(shape)).value, 9)
+
+            x = cp.Variable(shape)
+            prob = cp.Problem(cp.Minimize(cp.sum_squares(x - v.reshape(shape)) + 5*cp.tv(x)))
+            prob.solve(solver=cp.CLARABEL)
+            self.assertItemsAlmostEqual(x.value, 2*np.ones(4), places=4)
+
+        # Several matrices are combined with the L2 norm at every position.
+        expected = np.sum(np.sqrt(np.diff(v)**2 + np.diff(w)**2))
+        for shape in [(1, 4), (4, 1)]:
+            self.assertAlmostEqual(cp.tv(v.reshape(shape), w.reshape(shape)).value, expected)
+
     def test_diff(self) -> None:
         """Test the diff atom.
         """
@@ -3844,3 +3862,48 @@ def test_geo_mean_rejects_invalid_weights(approx, weights) -> None:
     """Check that constructing either mean rejects negative and all-zero weights."""
     with pytest.raises(ValueError, match="powers must be nonnegative and not all zero"):
         cp.geo_mean(cp.Variable(3), weights, approx=approx)
+
+
+@pytest.mark.parametrize("shape", [(1, 4), (4, 1)], ids=["row", "column"])
+def test_tv_single_channel_qp(shape) -> None:
+    """The tv of one row or column is a QP, like the tv of a vector.
+
+    The optimum is x == 2, so the objective is 1 + 1 + 4 + 4 = 10.
+    """
+    x = cp.Variable(shape)
+    v = np.array([1., 3., 0., 4.]).reshape(shape)
+    prob = cp.Problem(cp.Minimize(cp.sum_squares(x - v) + 5 * cp.tv(x)))
+    assert prob.is_qp()
+    assert prob.solve(solver=cp.OSQP) == pytest.approx(10, abs=1e-4)
+
+
+@pytest.mark.parametrize("shape", [(2, 3), (5, 1), (5,)], ids=["equal_edges", "column", "vector"])
+def test_tv_rejects_mismatched_channels(shape) -> None:
+    """Matrices of different shapes raise an error, even with equal numbers of differences."""
+    with pytest.raises(ValueError, match="same shape"):
+        cp.tv(np.zeros((1, 5)), np.zeros(shape))
+
+
+@pytest.mark.parametrize("row", [False, True])
+@pytest.mark.parametrize("n", [2, 3])
+def test_complex_tv_support(row, n) -> None:
+    """Linearizing the tv of a complex row or column gives a lower bound."""
+    x = cp.Variable(2, value=[0., 1.])
+    z = cp.vstack([0., cp.sum(x), 0.]) + 1j * np.arange(3.)[:, None]
+    z = z[:n, :]
+    f = cp.tv(z.T if row else z)
+    line = cp.real(cp.linearize(f))
+    x.value = [0., 2.]
+    np.testing.assert_allclose(f.value, (n - 1) * np.sqrt(5))
+    assert line.value.item() <= f.value
+
+
+def test_complex_tv_support_imaginary() -> None:
+    """The lower bound also holds when the variable is in the imaginary part."""
+    x = cp.Variable(2, value=[0., 1.])
+    f = cp.tv(cp.hstack([0., 1. + 1j * cp.sum(x)]))
+    line = cp.real(cp.linearize(f))
+    x.value = [0., 2.]
+    np.testing.assert_allclose(f.value, np.sqrt(5))
+    np.testing.assert_allclose(line.value, 1.5 * np.sqrt(2))
+    assert line.value.item() <= f.value
