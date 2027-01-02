@@ -16,8 +16,8 @@ limitations under the License.
 
 
 import numpy as np
-import scipy as scipy
 import scipy.sparse as sp
+from numpy.lib.array_utils import normalize_axis_tuple
 
 import cvxpy.utilities as u
 from cvxpy.atoms.atom import Atom
@@ -85,28 +85,31 @@ class quad_over_lin(AxisAtom):
         Returns:
             A list of SciPy CSC sparse matrices or None.
         """
-        # Gradient not implemented for axis case
-        if self.axis is not None:
-            return [None, None]
-
         X = values[0]
         y = values[1]
         if y <= 0:
             return [None, None]
         else:
-            # DX = 2X/y, Dy = -||X||^2_2/y^2
+            # DX = 2X/y, Dy = -||X||^2_2/y^2, with one column per output entry.
             if self.args[0].is_complex():
-                Dy = -(np.square(X.real) + np.square(X.imag)).sum()/np.square(y)
+                squared = np.square(X.real) + np.square(X.imag)
             else:
-                Dy = -np.square(X).sum()/np.square(y)
-
-            # Ensure Dy is a scalar for proper sparse array construction
-            Dy = float(np.asarray(Dy).item() if np.asarray(Dy).ndim > 0 else Dy)
-            Dy = sp.csc_array([[Dy]])
-            DX = 2.0*X/y
+                squared = np.square(X)
+            Dy = -squared.sum(axis=self.axis)/np.square(y)
             # Use F-order to match CVXPY's vectorization convention
+            Dy = sp.csc_array(np.reshape(Dy, (1, self.size), order='F'), dtype=float)
+            DX = 2.0*X/y
             DX = np.reshape(DX, (self.args[0].size, 1), order='F')
-            DX = scipy.sparse.csc_array(DX)
+            DX = sp.csc_array(DX)
+            if self.axis is not None:
+                # Move each entry to the column of the output it contributes to.
+                shape = self.args[0].shape
+                axes = normalize_axis_tuple(self.axis, len(shape))
+                kept = [1 if i in axes else dim for i, dim in enumerate(shape)]
+                cols = np.reshape(np.arange(self.size), kept, order='F')
+                cols = np.broadcast_to(cols, shape).ravel(order='F')
+                rows = DX.indices
+                DX = sp.csc_array((DX.data, (rows, cols[rows])), shape=(len(cols), self.size))
             return [DX, Dy]
 
     def sign_from_args(self) -> tuple[bool, bool]:
