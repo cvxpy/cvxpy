@@ -16,14 +16,26 @@ Before sending a pull request, make sure you do the following:
 
 ## Building CVXPY from source
 You'll need to build CVXPY locally in order to start editing code. We recommend
-that you do this in a fresh [virtual
-environment](https://virtualenv.pypa.io/en/latest/).
+using Python 3.11 or newer in a fresh [virtual
+environment](https://docs.python.org/3/library/venv.html).
 
-To install CVXPY from source, clone the Github repository, navigate to the
-repository root, and run the following command:
+To install CVXPY from source, clone the GitHub repository, navigate to the
+repository root, and run one of the following:
 
+Using `pip`:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+python -m pip install -e ".[testing]"
 ```
-python setup.py develop
+
+Using [`uv`](https://docs.astral.sh/uv/):
+
+```bash
+uv venv
+source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+uv pip install -e ".[testing]"
 ```
 
 ## Contributing code
